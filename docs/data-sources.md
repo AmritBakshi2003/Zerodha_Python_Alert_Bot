@@ -38,6 +38,11 @@ hardcoded "15 minutes".
 | `NSE:BANK NIFTY` (or `NSE:BANKNIFTY`, `NSE:NIFTY BANK`) | `^NSEBANK` | `BANK NIFTY` |
 | `NFO:*` | — | **Unsupported**: Yahoo has no free NFO futures/options mapping here |
 
+**Default picker list** (used when `SYMBOLS` is empty): `NSE:RELIANCE`, `NSE:TCS`,
+`NSE:INFY`, `NSE:HDFCBANK`, `NSE:ICICIBANK`, `NSE:SBIN`, `NSE:ITC`,
+`NSE:BHARTIARTL`, `NSE:MARUTI`, `NSE:ASIANPAINT`, `NSE:BAJFINANCE`, `NSE:TITAN`,
+`NSE:NIFTY 50`, `NSE:BANK NIFTY` — all verified against Yahoo.
+
 NFO is refused with a plain-language reason rather than silently remapped. The
 OI panel is hidden because this source has no open interest; the page says "No
 OI data from this source".
@@ -72,8 +77,12 @@ Kraken documents a public-call rate of roughly one request per second and return
 up to 720 candles, including the forming candle. The dashboard's short cache
 (about 1.5 s) and its 2-second live poll stay well below that.
 
-**Pairs.** `BTC -> XBTUSD`, `ETH -> ETHUSD`. The response's provider-specific key
-(for example `XXBTZUSD`) is accepted as well as the requested key.
+**Pairs** (all verified against Kraken's public OHLC endpoint):
+`BTC -> XBTUSD`, `ETH -> ETHUSD`, `SOL -> SOLUSD`, `XRP -> XRPUSD`,
+`ADA -> ADAUSD`, `DOGE -> DOGEUSD`, `LINK -> LINKUSD`, `AVAX -> AVAXUSD`,
+`DOT -> DOTUSD`, `BCH -> BCHUSD`, `LTC -> LTCUSD`, `UNI -> UNIUSD`,
+`ATOM -> ATOMUSD`. The response's provider-specific key (for example
+`XXBTZUSD`) is accepted as well as the requested key.
 
 **Timeframes.** 1, 5 and 15 minute are native; 3 minute is resampled from 1 minute.
 The forming candle is polled by the backend and pushed to the page every 2

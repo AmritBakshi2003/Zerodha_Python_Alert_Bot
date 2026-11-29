@@ -159,13 +159,13 @@ class UiContext:
         if source == "crypto_showcase":
             from .chart.symbols import crypto_symbols
 
-            return tuple(info.symbol for info in crypto_symbols()[:2])
+            return tuple(info.symbol for info in crypto_symbols())
         configured = tuple(self.settings.symbols) if self.settings else ()
         if configured:
-            return configured[:3]
+            return configured
         from .chart.symbols import delayed_symbols
 
-        return tuple(info.symbol for info in delayed_symbols(())[:3])
+        return tuple(info.symbol for info in delayed_symbols(()))
 
     def _source_candles(self, source: str) -> dict[str, list[dict[str, Any]]]:
         if self.chart is None:
