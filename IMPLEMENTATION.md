@@ -17,8 +17,8 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/h3-live-deployment-fix` (H3, base `main` = `dc74ac2`, the
-merge of PR #37), Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
+Verified on branch `fix/h4-live-verification` (H4, base `main` = `8eac785`, the
+merge of PR #38), Python 3.14.7, 982 tests collected (972 run + 10 deselected `e2e_ui`),
 full suite green, coverage **92.79%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
@@ -34,7 +34,7 @@ merges and **STILL FAILS**: probe -> `FAIL: /healthz: server error 500`;
 `/api/about`, `/`, `/api/data-sources` -> 500 with generic error body; Vercel reports
 `FUNCTION_INVOCATION_FAILED` / 500 (runtime crash / unhandled exception).
 
-H3 (this branch): **root cause found in the real Vercel build log** (deployment
+H3 (PR #38, merged): **root cause found in the real Vercel build log** (deployment
 `dpl_EuzcoUGGAPum3fbadCEaxsZAxP5f`): `Installing required dependencies from
 pyproject.toml...` — Vercel installs ONLY `[project.dependencies]`, so fastapi,
 uvicorn, yfinance and httpx (previously only in the `ui`/`dev` extras) were absent
@@ -43,6 +43,24 @@ and `asgi.py` crashed at cold start with `ModuleNotFoundError: fastapi` ->
 `[project.dependencies]`; failing-first test added and green. Redeploy + re-probe
 remain owner-side.
 
+
+
+H4 (this branch, complete): after PR #38 merged and Vercel redeployed **main**:
+
+```
+$ py -3 scripts/probe_hosted.py https://zerodha-python-alert-bot.vercel.app/
+ok  /healthz ok (hosted=True)
+ok  /api/about hosted=True
+ok  / serves the dashboard HTML
+ok  all 6 mutating routes are read-only
+PASS: 4 checks against the deployment
+```
+
+Browser check: banner visible, `body.is-hosted` set, chart source picker offers only
+`demo` (badge DEMO), every `/static/*` asset returns 200, zero console errors. The
+500 FUNCTION_INVOCATION_FAILED is **resolved**. All static assets are served by the
+app bundle (the "FastAPI static file collection failed" build warning is harmless
+for this deployment).
 
 | Item | Status | Where |
 |---|---|---|
