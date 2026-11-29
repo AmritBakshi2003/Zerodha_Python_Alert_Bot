@@ -58,6 +58,7 @@ from ..core.errors import ConfigError
 from ..news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 from ..news.store import NewsStore
 from ..news.worker import NewsWorker
+from ..prediction.profiles import enabled_prediction_profiles
 from .alert_worker import SourceAlertWorker
 from .chart.service import ChartService
 from .demo_player import DemoTimeline, warm_demo_timeline
@@ -186,6 +187,10 @@ class UiContext:
             from .chart.symbols import forex_symbols
 
             return tuple(info.symbol for info in forex_symbols())
+        if source == "nse_model":
+            from ..prediction.nse_model import nse_targets
+
+            return nse_targets(self.settings)
         configured = tuple(self.settings.symbols) if self.settings else ()
         if configured:
             return configured
@@ -309,9 +314,10 @@ class UiContext:
         # applied to the resulting alert still comes from the model profile.
         source = MODEL_FEED.get(source, source)
         result: dict[str, list[dict[str, Any]]] = {}
+        fetch_source = MODEL_FEED.get(source, source)
         for symbol in self._alert_symbols(source):
             try:
-                payload = self.chart.candles(source, symbol, interval=5, limit=80)
+                payload = self.chart.candles(fetch_source, symbol, interval=5, limit=80)
             except Exception:
                 continue
             candles = payload.get("candles") if isinstance(payload, dict) else None
@@ -410,6 +416,7 @@ class UiContext:
                     self.ui_alert_store = MultiSourceAlertStore(scratch)
                 except OSError:
                     self.ui_alert_store = None
+<<<<<<< HEAD
         self._configure_source_worker(start=False)
 
         if self.news_store is None:
@@ -456,6 +463,7 @@ class UiContext:
             dict.fromkeys(
                 [
                     *enabled_sources(settings=self.settings),
+                    *enabled_prediction_profiles(),
                     *self.runtime_alert_sources,
                     *pair_sources,
                 ]

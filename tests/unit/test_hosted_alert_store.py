@@ -28,4 +28,4 @@ class TestHostedAlertStoreFallback:
         payload = client.get("/api/ui-alerts").json()
         assert payload["available"] is True
         assert payload["items"] == []
-        assert {"DELAYED", "SHOWCASE"} <= {source["badge"] for source in payload["sources"]}
+        assert {"DELAYED", "SHOWCASE", "DELAYED-MODEL", "SHOWCASE-MODEL"} <= {source["badge"] for source in payload["sources"]}
