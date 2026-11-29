@@ -1,0 +1,192 @@
+"""Source-labelled, informational alerts for the chart and history surfaces.
+
+This is deliberately separate from the bot's ``Engine``/``NotifierHub``:
+delayed, crypto and simulated data only produce **display-only** alerts, and
+never a notification unless the owner explicitly opts a source in via
+``KITE_ALERTS_NOTIFY_SOURCES``. Every alert carries its source badge and market
+so no surface can mistake a delayed or crypto signal for a live Kite alert.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import pandas as pd
+
+from ..config.defaults import RULE_IDS
+from ..config.settings import RuleSettings, StrategyParams
+from ..core.calendar import SessionWindow
+from ..core.clock import to_ist_ts
+from ..core.models import Alert, Side
+from .evaluator_bridge import evaluate  # injected for tests; see module
+
+SOURCE_ENV = "KITE_ALERTS_ALERT_SOURCES"
+NOTIFY_ENV = "KITE_ALERTS_NOTIFY_SOURCES"
+
+
+@dataclass(frozen=True, slots=True)
+class AlertSourceProfile:
+    """Signal policy for one data source — labels are contractual."""
+
+    source_id: str
+    label: str
+    badge: str
+    market: str
+    rule_ids: tuple[str, ...]
+    min_agree: int
+
+
+SOURCE_PROFILES: dict[str, AlertSourceProfile] = {
+    "kite_live": AlertSourceProfile(
+        source_id="kite_live",
+        label="Kite live",
+        badge="LIVE",
+        market="NSE / Kite Connect",
+        rule_ids=("ema_cross", "rsi_zone", "macd", "orb", "oi"),
+        min_agree=4,
+    ),
+    "nse_delayed": AlertSourceProfile(
+        source_id="nse_delayed",
+        label="Delayed NSE",
+        badge="DELAYED",
+        market="NSE (delayed, unofficial)",
+        rule_ids=("ema_cross", "rsi_zone", "macd", "orb"),
+        min_agree=3,
+    ),
+    "crypto_showcase": AlertSourceProfile(
+        source_id="crypto_showcase",
+        label="Crypto showcase",
+        badge="SHOWCASE",
+        market="Crypto (Kraken, 24x7)",
+        rule_ids=("ema_cross", "rsi_zone", "macd"),
+        min_agree=2,
+    ),
+}
+
+
+def _csv_env(name: str, environ: Mapping[str, str] | None) -> tuple[str, ...]:
+    env = os.environ if environ is None else environ
+    return tuple(
+        item
+        for raw in str(env.get(name, "") or "").split(",")
+        if (item := raw.strip()) in SOURCE_PROFILES
+    )
+
+
+def enabled_sources(environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """Sources the owner explicitly activated; platform vars never activate any."""
+    return _csv_env(SOURCE_ENV, environ)
+
+
+def notify_sources(environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """Sources whose alerts may surface as in-app notifications (still no external send)."""
+    return _csv_env(NOTIFY_ENV, environ)
+
+
+@dataclass(frozen=True, slots=True)
+class SourceAlert:
+    """One labelled informational alert, safe to store and render."""
+
+    source_id: str
+    symbol: str
+    side: Side
+    ts: pd.Timestamp
+    price: float
+    reasons: tuple[str, ...]
+    rules_used: tuple[str, ...]
+    rules_available: int
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ts", to_ist_ts(self.ts))
+        object.__setattr__(self, "reasons", tuple(self.reasons))
+        object.__setattr__(self, "rules_used", tuple(self.rules_used))
+
+    @property
+    def profile(self) -> AlertSourceProfile:
+        return SOURCE_PROFILES[self.source_id]
+
+    @property
+    def badge(self) -> str:
+        return self.profile.badge
+
+    @property
+    def market(self) -> str:
+        return self.profile.market
+
+    @property
+    def day(self) -> str:
+        return str(self.ts.strftime("%Y-%m-%d"))
+
+    @property
+    def dedup_key(self) -> str:
+        return f"{self.source_id}|{self.symbol}|{self.side.value}|{self.ts.isoformat()}"
+
+    @classmethod
+    def from_alert(cls, alert: Alert, source_id: str) -> SourceAlert:
+        return cls(
+            source_id=source_id,
+            symbol=alert.symbol,
+            side=alert.side,
+            ts=alert.ts,
+            price=alert.price,
+            reasons=alert.reasons,
+            rules_used=alert.rules_used,
+            rules_available=alert.rules_available,
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source_id,
+            "badge": self.badge,
+            "market": self.market,
+            "symbol": self.symbol,
+            "side": self.side.value,
+            "ts": self.ts.isoformat(),
+            "day": self.day,
+            "price": float(self.price),
+            "reasons": list(self.reasons),
+            "rules_used": list(self.rules_used),
+            "rules_available": self.rules_available,
+            "dedup_key": self.dedup_key,
+            "message": (
+                f"{self.side.icon} {self.side.value} {self.symbol} @ {self.price:.2f} "
+                f"[{self.ts.strftime('%H:%M')}] — {'; '.join(self.reasons)}"
+            ),
+        }
+
+
+def profile_params(
+    profile: AlertSourceProfile, base: StrategyParams | None = None
+) -> StrategyParams:
+    """Apply a source profile without touching the evaluator's rule semantics."""
+    params = base or StrategyParams()
+    rules = {rule_id: RuleSettings(enabled=rule_id in profile.rule_ids) for rule_id in RULE_IDS}
+    return params.model_copy(
+        update={
+            "rules": rules,
+            "min_agree": profile.min_agree,
+            "oi_enabled": "oi" in profile.rule_ids,
+        }
+    )
+
+
+def evaluate_frame(
+    source_id: str,
+    symbol: str,
+    frame: pd.DataFrame,
+    *,
+    params: StrategyParams | None = None,
+    session: SessionWindow | None = None,
+) -> SourceAlert | None:
+    """Evaluate a closed-candle frame with the source's policy; label the result."""
+    profile = SOURCE_PROFILES[source_id]
+    alert = evaluate(
+        symbol,
+        frame,
+        profile_params(profile, params),
+        session=session or SessionWindow(),
+    )
+    return SourceAlert.from_alert(alert, source_id) if alert is not None else None
