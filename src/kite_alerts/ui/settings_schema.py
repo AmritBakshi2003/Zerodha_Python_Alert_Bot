@@ -161,6 +161,14 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             advanced=True,
         ),
         FieldSpec(
+            "KITE_ALERTS_PREDICTION_PROFILES",
+            ("prediction_profiles",),
+            "advanced",
+            "Prediction profiles (opt-in, future)",
+            "Comma-separated: nse_model, crypto_model. Display-only model signals.",
+            advanced=True,
+        ),
+        FieldSpec(
             "OVERRIDES_FILE",
             ("overrides_file",),
             "instruments",

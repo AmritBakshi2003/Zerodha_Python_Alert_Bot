@@ -395,6 +395,8 @@ class Settings(BaseModel):
     #: Opt-in labelled chart alerts (display-only). Read from .env via these keys.
     alert_sources: str = ""
     notify_sources: str = ""
+    #: Future opt-in prediction signal profiles (P16+).
+    prediction_profiles: str = ""
     env_warnings: tuple[str, ...] = ()
 
     @model_validator(mode="after")
@@ -589,6 +591,7 @@ def _build(env: _Env) -> dict[str, Any]:
         "warmup_days": env.integer("WARMUP_DAYS", 4),
         "alert_sources": env.text("KITE_ALERTS_ALERT_SOURCES", ""),
         "notify_sources": env.text("KITE_ALERTS_NOTIFY_SOURCES", ""),
+        "prediction_profiles": env.text("KITE_ALERTS_PREDICTION_PROFILES", ""),
     }
 
 
