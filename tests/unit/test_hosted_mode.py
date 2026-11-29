@@ -293,3 +293,36 @@ def test_t3_hosted_requirements_exclude_the_trading_sdk() -> None:
     }
     assert "kiteconnect" not in packages
     assert {"fastapi", "uvicorn", "pandas", "yfinance"} <= packages
+
+
+# --------------------------------------------------------------------------- H2 (fix phase)
+def test_unhandled_error_in_hosted_mode_returns_the_hosted_aware_payload(
+    tmp_path: Path,
+) -> None:
+    """An unhandled exception must not leak the framework default error body.
+
+    H2 regression contract for the live 500: inside a hosted deployment an
+    unhandled error has to come back as the hosted-aware JSON envelope
+    (``ok=false``, ``code="internal_error"``, message, ``request_id``) with
+    status 500 — never the bare framework default.
+    """
+    from fastapi import APIRouter
+
+    failing = APIRouter()
+
+    @failing.get("/boom")
+    def boom() -> dict[str, object]:
+        raise RuntimeError("boom")
+
+    app = create_app(_context(tmp_path))
+    app.include_router(failing, prefix="/api/_h2_check")
+    client = TestClient(app, base_url=BASE_URL, raise_server_exceptions=False)
+
+    response = client.get("/api/_h2_check/boom")
+    assert response.status_code == 500
+    payload = response.json()
+    assert payload.get("ok") is False
+    assert payload.get("code") == "internal_error"
+    assert "unexpected error" in str(payload.get("message", "")).lower()
+    assert isinstance(payload.get("request_id"), str)
+    assert payload["request_id"]
