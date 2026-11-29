@@ -372,6 +372,24 @@ when a contract has ≤2 days left.
 - After a reconnect, the gap is back-filled without re-alerting already-seen minutes.
 - Rule exceptions are logged and treated as "unavailable", never as a crash.
 
+## Hosted (read-only) demo
+
+The same dashboard can be deployed for public viewing on Vercel. In that mode it
+becomes a **read-only demo**: every settings / connect / alert / watchlist /
+login mutation is refused with `403 hosted_read_only`, the chart defaults to the
+offline demo replay, the read-only banner is shown and the frontend hides the
+controls that would only fail.
+
+```bash
+pip install -r requirements-hosted.txt   # the set for the hosted function (no kiteconnect)
+py -3 scripts/smoke_hosted.py            # in-process hosted smoke checks
+py -3 scripts/probe_hosted.py https://your-deployment.vercel.app   # against a live deployment
+```
+
+Deployment wiring lives in `vercel.json`, `asgi.py` and `[tool.vercel]` in
+`pyproject.toml` (entrypoint `asgi:app`, Python 3.12, static bundle + config
+shipped, tests/scripts/data/logs excluded). See `docs/hosted-demo.md`.
+
 ## Development
 
 ```bash

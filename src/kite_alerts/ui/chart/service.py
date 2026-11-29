@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import logging
 import math
 import os
 import threading
@@ -40,6 +41,8 @@ from .transforms import (
     to_frame,
 )
 from .types import ChartError, SourceError, SourceInfo, SourceSeries, SymbolInfo
+
+log = logging.getLogger(__name__)
 
 RULE_LABELS: dict[str, str] = {
     "ema_cross": "EMA",
@@ -317,6 +320,17 @@ class ChartService:
             series = source.fetch(info.symbol, interval, settings)
         except SourceError as exc:
             raise ChartError(exc.message, status=503, code=exc.code) from None
+        except ChartError:
+            raise
+        except Exception as exc:
+            # A provider bug (or an unexpected library error) must never become
+            # a bare 500 on a hosted deployment (H1 / CP6).
+            log.warning("chart source %s failed (%s)", source.id, type(exc).__name__)
+            raise ChartError(
+                f"{source.label} is temporarily unavailable. Try Demo replay.",
+                status=503,
+                code="source_unavailable",
+            ) from None
         if not series.candles:
             raise ChartError(f"No candles are available from {source.label} right now.", status=503)
         return info, series

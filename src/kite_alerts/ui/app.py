@@ -35,6 +35,7 @@ C3 adds ``/api/replay`` and ``/api/run`` (start/stop + log stream).
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -52,6 +53,13 @@ from ..core.errors import ConfigError
 from .chart.service import ChartService
 from .demo_player import DemoTimeline, warm_demo_timeline
 from .history import AlertHistoryReader
+from .hosted import (
+    HOSTED_READ_ONLY_MESSAGE,
+    INTERNAL_ERROR_MESSAGE,
+    STORAGE_UNAVAILABLE_MESSAGE,
+    HostedReadOnlyError,
+    is_hosted,
+)
 from .kite_connect import KiteConnectService, default_kite_factory
 from .notifications import TelegramSetupService
 from .routes import (
@@ -137,8 +145,13 @@ class UiContext:
     ticker_factory: Any = None
     resolver_factory: Any = None
     feed_controller: Any = None
+    #: True inside a hosted (read-only) deployment. ``None`` means "detect from
+    #: the environment", which keeps a local run writable by default.
+    hosted: bool | None = None
 
     def __post_init__(self) -> None:
+        if self.hosted is None:
+            self.hosted = is_hosted()
         if self.settings_store is None:
             self.settings_store = SettingsStore(self.env_file)
         if self.kite is None:
@@ -193,7 +206,12 @@ class UiContext:
             if hasattr(live_src, "feed_provider"):
                 live_src.feed_provider = lambda: self.feed
 
-        if self.simulate_kite and self.simulator is None and self.feed is not None:
+        if (
+            self.simulate_kite
+            and not self.hosted
+            and self.simulator is None
+            and self.feed is not None
+        ):
             from .simulator import KiteSimulator
 
             self.simulator = KiteSimulator(self.feed)
@@ -249,6 +267,7 @@ def build_context(
     feed: Any = None,
     ticker_factory: Any = None,
     simulate_kite: bool = False,
+    hosted: bool | None = None,
 ) -> UiContext:
     """Load settings once; a broken ``.env`` must not stop the practice replay."""
     settings: Settings | None = None
@@ -284,6 +303,7 @@ def build_context(
         feed=feed,
         ticker_factory=ticker_factory,
         simulate_kite=simulate_kite,
+        hosted=hosted,
     )
 
 
@@ -302,13 +322,17 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         # F1: nothing used to start the feed, so ``live`` was advertised but dead.
-        if context.feed_controller is not None:
+        # A hosted deployment is read-only: starting a ticker there would open a
+        # websocket that Vercel cuts after 30 s and could write cache files, so
+        # it starts nothing at all (H1 / T4).
+        if not context.hosted and context.feed_controller is not None:
             context.feed_controller.ensure_started()
         yield
-        if context.simulator is not None:
-            context.simulator.stop()
-        if context.feed is not None:
-            context.feed.stop()
+        if not context.hosted:
+            if context.simulator is not None:
+                context.simulator.stop()
+            if context.feed is not None:
+                context.feed.stop()
 
     app = FastAPI(
         title="kite-alerts dashboard",
@@ -332,6 +356,43 @@ def create_app(
             item.pop("url", None)
             errors.append(item)
         return JSONResponse({"detail": errors}, status_code=422)
+
+    @app.exception_handler(HostedReadOnlyError)
+    async def hosted_read_only_handler(request: Request, exc: HostedReadOnlyError) -> JSONResponse:
+        return _error(403, HOSTED_READ_ONLY_MESSAGE, "hosted_read_only")
+
+    @app.exception_handler(OSError)
+    async def storage_error_handler(request: Request, exc: OSError) -> JSONResponse:
+        # A read-only bundle (Vercel) or a locked/absent data directory. Never
+        # echo the path or the exception text: it can name a secret file.
+        log.warning(
+            "storage write failed (%s) on %s %s",
+            type(exc).__name__,
+            request.method,
+            request.url.path,
+        )
+        return _error(503, STORAGE_UNAVAILABLE_MESSAGE, "storage_unavailable")
+
+    @app.exception_handler(Exception)
+    async def internal_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        # Log the traceback (no headers, no body, no query string) so the owner
+        # can find it in the Vercel runtime log; return a correlatable id only.
+        request_id = uuid.uuid4().hex
+        log.exception(
+            "unhandled error request_id=%s on %s %s",
+            request_id,
+            request.method,
+            request.url.path,
+        )
+        return JSONResponse(
+            {
+                "ok": False,
+                "code": "internal_error",
+                "message": INTERNAL_ERROR_MESSAGE,
+                "request_id": request_id,
+            },
+            status_code=500,
+        )
 
     app.include_router(dashboard_router())
     app.include_router(overview_router(context))

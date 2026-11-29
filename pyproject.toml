@@ -60,6 +60,8 @@ dev = [
   "httpx>=0.27,<1",
   # Playwright for e2e_ui browser tests.
   "playwright>=1.40,<2",
+  # TOML parsing for the Vercel config tests; `tomllib` is Python 3.11+.
+  "tomli>=2.0; python_version < '3.11'",
 ]
 
 [project.scripts]
@@ -145,6 +147,16 @@ ignore_missing_imports = true
 # --------------------------------------------------------------------------- #
 # pytest / coverage
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# Vercel's Python builder
+# --------------------------------------------------------------------------- #
+# Vercel runs the module named here (root-level, exposing a module-level ``app``)
+# instead of installing the project. ``requirements-hosted.txt`` is the slimmer
+# dependency set for that bundle; see docs/hosted-demo.md for how to point the
+# project's build settings at it.
+[tool.vercel]
+entrypoint = "asgi:app"
+
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests"]

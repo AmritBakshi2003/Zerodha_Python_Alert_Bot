@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from ..hosted import write_guard
 from ..security import require_csrf_token, require_same_origin
 from ..settings_schema import connect_payload, settings_payload
 from .shared import SettingsUpdate
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 def settings_router(context: UiContext) -> APIRouter:
     """Build the router for the settings surface (read, validate, write)."""
     router = APIRouter()
+    guard = write_guard(bool(context.hosted))
 
     @router.get("/api/settings")
     def get_settings() -> dict[str, Any]:
@@ -30,7 +32,7 @@ def settings_router(context: UiContext) -> APIRouter:
             connect=connect_payload(context.settings, settings_error=context.settings_error),
         )
 
-    @router.put("/api/settings")
+    @router.put("/api/settings", dependencies=[Depends(guard)])
     def put_settings(request: Request, update: SettingsUpdate) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)

@@ -31,4 +31,8 @@ from kite_alerts.ui.app import build_context, create_app  # noqa: E402
 
 app = create_app(build_context())
 
+# Vercel's Python builder looks for the module-level ``app`` (see
+# ``[tool.vercel] entrypoint`` in pyproject.toml). Importing this module therefore
+# builds a real, fully-wired application; ``hosted`` is detected from the
+# platform's own environment variables inside ``build_context``.
 __all__ = ["app"]

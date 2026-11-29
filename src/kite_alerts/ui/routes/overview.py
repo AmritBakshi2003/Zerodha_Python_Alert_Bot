@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import platform
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request, Response
 
-from ..security import resolve_csrf, set_csrf_cookie
+from ..security import request_is_https, resolve_csrf, set_csrf_cookie
 from .shared import (
     ALERTS_ONLY_STATEMENT,
     ATTRIBUTION,
@@ -29,12 +30,13 @@ def overview_router(context: UiContext) -> APIRouter:
         settings = context.settings
         token, issued = resolve_csrf(request)
         if issued:
-            set_csrf_cookie(response, token)
+            set_csrf_cookie(response, token, secure=request_is_https(request))
         payload: dict[str, Any] = {
             "version": context.version,
             "mode": MODE,
             "alerts_only": True,
             "alerts_only_statement": ALERTS_ONLY_STATEMENT,
+            "hosted": bool(context.hosted),
             "checklist": list(FIRST_DAY_CHECKLIST),
             "attribution": dict(ATTRIBUTION),
             "settings_error": context.settings_error,
@@ -63,6 +65,16 @@ def overview_router(context: UiContext) -> APIRouter:
             "alerts_only": True,
             "settings_error": context.settings_error,
             "warnings": context.settings.warnings_list() if context.settings else [],
+        }
+
+    @router.get("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, Any]:
+        """Cheap liveness probe: no secrets, no network, no filesystem writes."""
+        return {
+            "ok": True,
+            "version": context.version,
+            "hosted": bool(context.hosted),
+            "python": platform.python_version(),
         }
 
     return router
