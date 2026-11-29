@@ -1,13 +1,11 @@
-# Hosted (read-only) demo deployment
+# Hosted deployment (full app by default)
 
-The dashboard is designed to be *viewed*, not operated, when it runs somewhere
-else. This page documents the hosted mode added in phase `H1` and what a
-deployment owner has to do to get a working read-only demo.
+The dashboard can run on Vercel. It was originally deployed as a **read-only
+demo**, but per the owner's decision the demo mode is now **opt-in**: a hosted
+deployment runs the **full app** — every page and every route — unless
+`KITE_ALERTS_HOSTED=1` is set explicitly.
 
-The deployed instance is a **read-only demo shell**: it has no `.env`, no alert
-database and no bot process in the bundle, so it cannot place orders, read
-credentials or send notifications. It serves the dashboard, the offline demo
-replay and the delayed / showcase chart, and refuses to change anything.
+This page documents both modes and the limits of a serverless filesystem.
 
 ## What the deployment answers
 
@@ -26,16 +24,32 @@ replay and the delayed / showcase chart, and refuses to change anything.
 Storage failures (read-only filesystem, unwritable `.env`) are answered with
 `503 {"ok": false, "code": "storage_unavailable", ...}` instead of a bare `500`.
 
-## How hosted mode is detected
+## How demo mode is detected
 
 `src/kite_alerts/ui/hosted.py` is the single source of truth:
 
-* `VERCEL`, `VERCEL_ENV` or `VERCEL_URL` being set → hosted;
-* `KITE_ALERTS_HOSTED=1` → forced hosted (used by tests and local rehearsals);
-* `KITE_ALERTS_HOSTED=0` → forced off (a local run stays fully writable).
+* `KITE_ALERTS_HOSTED=1` → **read-only demo** (explicit opt-in only);
+* unset, `0`, `false`, `no` or `off` → **full app**, on Vercel or locally.
 
-The manual override exists so the browser tests and local rehearsals can drive
-the read-only surface without a platform.
+The `VERCEL`, `VERCEL_ENV` and `VERCEL_URL` variables are **not** used to detect
+demo mode any more. They are used only by `ui.security` to decide which
+`Host` headers to trust, so the public URL still reaches the app.
+
+## Important limits of the full hosted app
+
+* **No user authentication.** The CSRF cookie is not a login: anyone who can
+  load the URL can use the Settings, Connect, watchlist and test-alert pages.
+* **Ephemeral storage.** `.env`, `data/chart_watchlist.json`, the SQLite alert
+  database and logs are on the function's read-only/ephemeral filesystem.
+  Writes that cannot succeed return `503 {"code":"storage_unavailable"}`;
+  anything written to `/tmp` disappears with the instance.
+* **No bot process.** The alert engine runs on the owner's PC; the hosted
+  dashboard shows status/history read-only and cannot run live alerts itself.
+* **BYOK.** The Connect page uses the visitor's *own* Kite Connect API key and
+  Zerodha login — there is no shared key or stored secret on the platform.
+
+If you want the read-only showcase back, set `KITE_ALERTS_HOSTED=1` as a Vercel
+environment variable and redeploy.
 
 ## Frontend behaviour
 

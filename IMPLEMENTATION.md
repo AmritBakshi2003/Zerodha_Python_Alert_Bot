@@ -17,9 +17,9 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/h4-live-verification` (H4, base `main` = `8eac785`, the
-merge of PR #38), Python 3.14.7, 982 tests collected (972 run + 10 deselected `e2e_ui`),
-full suite green, coverage **92.79%** (floor 85%), `ruff check` clean,
+Verified on branch `fix/h5-full-app-mode` (H5, base `main` = `aa0dd98`, the
+merge of PR #39), Python 3.14.7, 984 tests collected (974 run + 10 deselected `e2e_ui`),
+full suite green, coverage **92.83%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
 `tests/test_alerts_only.py` green, 33 Node JS tests green, hosted Playwright suite
@@ -61,6 +61,15 @@ Browser check: banner visible, `body.is-hosted` set, chart source picker offers 
 500 FUNCTION_INVOCATION_FAILED is **resolved**. All static assets are served by the
 app bundle (the "FastAPI static file collection failed" build warning is harmless
 for this deployment).
+
+
+H5 (this branch): per the owner's decision, **demo mode is now opt-in only**.
+`ui/hosted.py::is_hosted` no longer auto-detects Vercel variables; only
+`KITE_ALERTS_HOSTED=1` enables the read-only demo. The deployed app therefore runs
+the full app (Settings, Connect, watchlist, test alerts, all routes). Failing-first
+tests: 2 failed on base (`is_hosted({'VERCEL':'1'})` was True), now green. Docs
+updated with the security/storage caveats (no dashboard auth, ephemeral FS, no
+bot process). Host-trust is unchanged (`ui.security` still accepts Vercel hosts).
 
 | Item | Status | Where |
 |---|---|---|
