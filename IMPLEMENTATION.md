@@ -115,6 +115,35 @@ P11 (this branch): correctness fixes from the Telegram/Kite and Settings reviews
 - Failing-first: 9 tests failed on base, all green after the fix.
 
 
+
+P12 (this branch): **simpler Settings page**, metadata/rendering only (no env key,
+default, bound or validation semantics changed). Added a `tier` to every field:
+basic (6 onboarding fields visible immediately), tune (collapsed "Fine-tune
+alerts"), expert (collapsed "Advanced"), hidden (HTTP bind and Kite token —
+still writable via API/.env). Added per-field "Reset to default", conditional
+Telegram/Slack reveal based on selected channels, `read_only` in the settings
+payload with an on-page hosted explanation, a broken-config recovery panel with
+an explicit reset-all confirmation, `aria-describedby` links and fieldset/legend
+for multi-fields. Failing-first: 9 tests failed on base, now green.
+Browser check: Settings renders with no console errors and the new collapsed
+sections. Full suite **1020 passed**, coverage **92.25%**.
+
+
+P12 follow-up (functional verification of Settings): end-to-end probe of
+GET/PUT/check/secret flows found three real inconsistencies, now fixed with
+failing-first tests:
+
+- `POST /api/settings/check` validated with the live process environment while
+  `PUT` validated the file with a clean environment — a shell variable could
+  mask a broken `.env`. Check now uses `environ={}` like Save.
+- The 1-second save limit returned "Please wait a moment" without saying how
+  long; the message now names the wait in seconds and the UI already shows it.
+- Secret saves said "Saved securely. Saved."; fixed.
+- Hosted read-only now disables every control on the Settings page, not just
+  the form inputs.
+
+Full suite **1025 passed**, coverage **92.25%**; ruff/black/mypy clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

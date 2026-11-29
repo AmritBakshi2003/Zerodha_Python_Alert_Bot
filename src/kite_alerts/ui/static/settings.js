@@ -200,11 +200,12 @@ function choiceField(field) {
 }
 
 function multiField(field) {
-  const wrap = make("div", "field");
+  const wrap = document.createElement("fieldset");
+  wrap.className = "field";
   wrap.id = fieldId(field.key);
-  wrap.setAttribute("role", "group");
-  wrap.setAttribute("aria-label", field.label);
-  const legend = make("span", "field-label", field.label);
+  const legend = document.createElement("legend");
+  legend.className = "field-label";
+  legend.textContent = field.label;
   wrap.appendChild(legend);
 
   const row = make("div", "channel-row");
@@ -258,7 +259,7 @@ function multiField(field) {
   return wrap;
 }
 
-function renderField(field) {
+function renderFieldBase(field) {
   if (field.type === "secret") {
     return secretField(field);
   }
@@ -316,6 +317,50 @@ function renderField(field) {
   return wrap;
 }
 
+function renderField(field) {
+  const wrap = renderFieldBase(field);
+  const control = wrap.querySelector("input, select, textarea");
+  if (control) {
+    control.setAttribute("aria-describedby", "h-" + field.key + " e-" + field.key);
+  }
+  const entry = state.entries.get(field.key);
+  if (entry && field.default !== null && field.default !== undefined) {
+    const reset = make("button", "button button-quiet button-small", "Reset to default");
+    reset.type = "button";
+    reset.title = "Default: " + String(field.default);
+    reset.addEventListener("click", function () {
+      entry.set(field.default);
+      setDirty(true);
+    });
+    wrap.appendChild(reset);
+  }
+  if (field.key === "NOTIFY_CHANNELS") {
+    wrap.addEventListener("change", toggleChannelFields);
+  }
+  wrap.dataset.tier = field.tier || (field.advanced ? "expert" : "tune");
+  return wrap;
+}
+
+function toggleChannelFields() {
+  const entry = state.entries.get("NOTIFY_CHANNELS");
+  if (!entry) {
+    return;
+  }
+  const channels = entry.get() || [];
+  const showTelegram = channels.indexOf("telegram") >= 0;
+  const showSlack = channels.indexOf("slack") >= 0;
+  ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"].forEach(function (key) {
+    const field = state.entries.get(key);
+    if (field) {
+      show(field.container, showTelegram);
+    }
+  });
+  const slack = state.entries.get("SLACK_WEBHOOK_URL");
+  if (slack) {
+    show(slack.container, showSlack);
+  }
+}
+
 function renderAdvanced(fields) {
   const box = document.createElement("details");
   box.className = "advanced-box";
@@ -344,20 +389,41 @@ function renderGroups(data) {
     box.appendChild(make("p", "group-note", group.description));
 
     const grid = make("div", "field-grid");
-    const advanced = [];
+    const tune = [];
+    const expert = [];
     group.fields.forEach(function (field) {
-      if (field.advanced) {
-        advanced.push(field);
+      const tier = field.tier || (field.advanced ? "expert" : "tune");
+      if (tier === "hidden") {
+        return;
+      }
+      if (tier === "expert") {
+        expert.push(field);
+      } else if (tier === "tune") {
+        tune.push(field);
       } else {
         grid.appendChild(renderField(field));
       }
     });
     box.appendChild(grid);
-    if (advanced.length) {
-      box.appendChild(renderAdvanced(advanced));
+    if (tune.length) {
+      const tuneBox = document.createElement("details");
+      tuneBox.className = "advanced-box";
+      const tuneSummary = document.createElement("summary");
+      tuneSummary.textContent = "Fine-tune alerts (optional — " + tune.length + " settings)";
+      tuneBox.appendChild(tuneSummary);
+      const tuneGrid = make("div", "field-grid");
+      tune.forEach(function (field) {
+        tuneGrid.appendChild(renderField(field));
+      });
+      tuneBox.appendChild(tuneGrid);
+      box.appendChild(tuneBox);
+    }
+    if (expert.length) {
+      box.appendChild(renderAdvanced(expert));
     }
     container.appendChild(box);
   });
+  toggleChannelFields();
 }
 
 function collectValues() {
@@ -603,10 +669,77 @@ async function sendTestAlert() {
 
 /* --------------------------------------------------------------------- load */
 
+function applyReadOnly(container) {
+  container.querySelectorAll("input, select, textarea, button").forEach(function (node) {
+    node.disabled = true;
+  });
+}
+
+function renderRecoveryPanel(data) {
+  const panel = byId("settings-recovery") || make("div", "notice", null);
+  panel.id = "settings-recovery";
+  clear(panel);
+  if (!data.settings_error) {
+    show(panel, false);
+    return;
+  }
+  panel.textContent =
+    "Your settings file has a problem. Defaults are shown below, not your saved values. " +
+    "Fix the named field first — do not just press Save, or unrelated values will be reset. " +
+    data.settings_error;
+  const confirm = document.createElement("input");
+  confirm.type = "checkbox";
+  confirm.id = "reset-all-confirm";
+  const confirmLabel = make("label", "small", " I want to reset everything to defaults");
+  confirmLabel.htmlFor = confirm.id;
+  const reset = make("button", "button button-quiet", "Reset everything to defaults");
+  reset.type = "button";
+  reset.disabled = true;
+  confirm.addEventListener("change", function () {
+    reset.disabled = !confirm.checked;
+  });
+  reset.addEventListener("click", function () {
+    state.entries.forEach(function (entry, key) {
+      if (entry.field.default !== undefined && entry.field.default !== null) {
+        entry.set(entry.field.default);
+      }
+    });
+    setDirty(true);
+    reset.textContent = "Defaults filled in — press Save settings to keep them";
+  });
+  panel.appendChild(document.createElement("br"));
+  panel.appendChild(confirm);
+  panel.appendChild(confirmLabel);
+  panel.appendChild(document.createElement("br"));
+  panel.appendChild(reset);
+  const form = byId("settings-form");
+  if (form && !panel.parentNode) {
+    form.parentNode.insertBefore(panel, form);
+  }
+  show(panel, true);
+}
+
+function applyReadOnlySettings(data) {
+  const banner = byId("settings-readonly") || make("p", "notice notice-quiet");
+  banner.id = "settings-readonly";
+  banner.textContent =
+    "Settings are read-only on this hosted page. Run the dashboard on your own PC to change them.";
+  const form = byId("settings-form");
+  if (form && !banner.parentNode) {
+    form.parentNode.insertBefore(banner, form);
+  }
+  show(banner, data.read_only);
+  if (data.read_only) {
+    applyReadOnly(byId("page-settings"));
+  }
+}
+
 async function load() {
   const data = await api("/api/settings");
   state.data = data;
   renderGroups(data);
+  applyReadOnlySettings(data);
+  renderRecoveryPanel(data);
   state.loaded = true;
   setDirty(false);
 
@@ -614,7 +747,7 @@ async function load() {
   if (data.settings_error) {
     warning.textContent =
       "Your settings need attention: " + data.settings_error +
-      " The practice page still works; fix the value below and save again.";
+      " The practice page still works. Follow the recovery choices below.";
     show(warning, true);
   } else {
     show(warning, false);

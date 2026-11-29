@@ -30,6 +30,7 @@ def settings_router(context: UiContext) -> APIRouter:
             settings_error=context.settings_error,
             env_file=str(context.settings_store.path),
             connect=connect_payload(context.settings, settings_error=context.settings_error),
+            read_only=bool(context.hosted),
         )
 
     @router.put("/api/settings", dependencies=[Depends(guard)])
