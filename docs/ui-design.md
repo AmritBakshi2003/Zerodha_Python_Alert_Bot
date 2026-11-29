@@ -238,9 +238,9 @@ when the account has a market-data plan.
 `symbols()` and `fetch()`. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
 and the two indices to `^NSEI`/`^NSEBANK` through `yfinance` (Apache-2.0, lazily
 imported); NFO is refused with a reason. `CryptoShowcaseSource` calls Kraken's
-fixed public OHLC host with allowlisted pairs (`BTC`, `ETH`); `DemoSource` reuses
-`synthetic_day()`; `KiteLiveSource` is disabled and its `fetch` only explains
-that C4 will add streaming. See [data-sources.md](data-sources.md).
+fixed public OHLC host with allowlisted pairs; `DemoSource` reuses
+`synthetic_day()`; `KiteLiveSource` is enabled by the guided Connect flow and
+streams ticks through `LiveFeedService`. See [data-sources.md](data-sources.md).
 
 **Normalised data.** A `Candle` carries a true UTC epoch second plus the original
 values; the browser formats IST with `Intl.DateTimeFormat` for the axis, tooltip

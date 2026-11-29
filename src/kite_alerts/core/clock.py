@@ -30,7 +30,6 @@ def _load_ist() -> dt.tzinfo:
 IST: dt.tzinfo = _load_ist()
 
 #: Values arrive from Kite as naive IST wall-clock datetimes.
-NAIVE_ASSUMED_ZONE = IST
 
 
 def to_ist(value: dt.datetime | pd.Timestamp | str) -> dt.datetime:
@@ -55,12 +54,6 @@ def to_ist_ts(value: dt.datetime | pd.Timestamp | str) -> pd.Timestamp:
 def floor_minute(value: dt.datetime | pd.Timestamp) -> pd.Timestamp:
     """Floor to the start of the IST minute."""
     return cast(pd.Timestamp, to_ist_ts(value).floor("min"))
-
-
-def ceil_minute(value: dt.datetime | pd.Timestamp) -> pd.Timestamp:
-    ts = to_ist_ts(value)
-    floored = cast(pd.Timestamp, ts.floor("min"))
-    return floored if floored == ts else floored + pd.Timedelta(minutes=1)
 
 
 def seconds_until_next_minute(value: dt.datetime | pd.Timestamp) -> float:

@@ -36,21 +36,8 @@ STATE_WEEKEND = "weekend"
 STATE_HOLIDAY = "holiday"
 STATE_SPECIAL = "special-session"
 
-SESSION_STATES = frozenset(
-    {
-        STATE_CLOSED,
-        STATE_PRE_OPEN,
-        STATE_OPEN,
-        STATE_CLOSING,
-        STATE_WEEKEND,
-        STATE_HOLIDAY,
-        STATE_SPECIAL,
-    }
-)
-
 #: NSE pre-open sub-phases (nseindia.com: entry 09:00-09:10, matching 09:10-09:12,
 #: buffer 09:12-09:15).
-PRE_OPEN_PHASES = ("entry", "matching", "buffer")
 
 
 def parse_hhmm(value: str) -> dt.time:

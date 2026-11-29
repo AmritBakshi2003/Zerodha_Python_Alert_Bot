@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import datetime as dt
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +21,11 @@ from kite_alerts.config.settings import (
 )
 from kite_alerts.core.calendar import SessionWindow, TradingCalendar
 from kite_alerts.core.clock import FrozenClock
-from kite_alerts.demo import synthetic_day
 from kite_alerts.observability.metrics import Metrics
-from kite_alerts.persistence.store import InMemoryAlertStore, SqliteAlertStore
+from kite_alerts.persistence.store import SqliteAlertStore
 
 #: A Monday inside the default session (no holiday configured).
 SESSION_DAY = "2026-11-16"
-PREVIOUS_DAY = "2026-11-13"
 
 
 def ist(value: str) -> pd.Timestamp:
@@ -85,11 +82,6 @@ def metrics() -> Metrics:
 
 
 @pytest.fixture
-def memory_store() -> InMemoryAlertStore:
-    return InMemoryAlertStore()
-
-
-@pytest.fixture
 def sqlite_store(tmp_path: Path) -> SqliteAlertStore:
     store = SqliteAlertStore(tmp_path / "alerts.db")
     yield store
@@ -112,32 +104,8 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-@pytest.fixture
-def demo_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(warm-up rows, session rows) from the deterministic synthetic day."""
-    data = synthetic_day()
-    return data.iloc[:50], data.iloc[50:]
-
-
-@pytest.fixture
-def trending_up_frame() -> pd.DataFrame:
-    """A rally strong enough to make every rule bullish at the last bar."""
-    prices = np.r_[np.linspace(100, 99, 40), np.linspace(99, 106, 25)]
-    return make_frame(prices, start=f"{SESSION_DAY} 09:15")
-
-
-def make_holidays(path: Path, days: Iterable[str]) -> Path:
-    path.write_text("holidays:\n" + "".join(f"  - {day}\n" for day in days), encoding="utf-8")
-    return path
-
-
 def write_env(path: Path, values: dict[str, Any]) -> Path:
     path.write_text(
         "\n".join(f"{key}={value}" for key, value in values.items()) + "\n", encoding="utf-8"
     )
     return path
-
-
-@pytest.fixture
-def monday() -> dt.date:
-    return dt.date(2026, 11, 16)

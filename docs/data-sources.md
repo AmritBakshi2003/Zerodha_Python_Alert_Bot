@@ -186,12 +186,13 @@ and indicator toggles in `localStorage`; no secret is stored there. Rows show th
 last price, change %, a small sparkline, freshness, and are cached for 15 seconds
 plus the provider cache.
 
-## Kite live (C4, not implemented)
+## Kite live (implemented)
 
 Live Kite data needs the user's **own** Kite Connect app and a market-data plan
-(bring-your-own-key). The C2 Connect page already handles the login and data-plan
-probe. C4 will add the streaming feed; C3 deliberately does not open a Kite
-websocket, poll Kite quotes for the chart, or accept a Kite API key anywhere new.
+(bring-your-own-key). The Connect page handles the login and data-plan probe;
+`LiveFeedService` opens the `KiteTicker` websocket and streams forming candles
+to the chart. The feed is for visualisation only — it never reaches the alert
+engine, the notifier or the alert store.
 
 ## Security and alert isolation
 

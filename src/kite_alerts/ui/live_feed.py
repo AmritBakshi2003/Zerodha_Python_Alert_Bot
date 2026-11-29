@@ -84,10 +84,7 @@ log = logging.getLogger(__name__)
 # Transport-only limits (the shared limits/states are re-exported above)
 # ---------------------------------------------------------------------------
 _TICK_THROTTLE_PER_SYMBOL = 0.25  # seconds between SSE pushes (max 4/s)
-_HEARTBEAT_INTERVAL = 15.0  # seconds
 _STALE_THRESHOLD = 30.0  # seconds since last tick before badge → stale
-_CLOCK_SKEW_WARN = 30.0  # seconds of apparent negative or huge latency
-
 
 # ---------------------------------------------------------------------------
 # History bootstrap helpers
