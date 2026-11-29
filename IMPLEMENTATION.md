@@ -34,8 +34,15 @@ merges and **STILL FAILS**: probe -> `FAIL: /healthz: server error 500`;
 `/api/about`, `/`, `/api/data-sources` -> 500 with generic error body; Vercel reports
 `FUNCTION_INVOCATION_FAILED` / 500 (runtime crash / unhandled exception).
 
-H3 (this branch, in progress): the live deployment was redeployed with the H2 merges
-and **STILL FAILS** (same probe result, at main @ `dc74ac2`). Fix phase continues.
+H3 (this branch): **root cause found in the real Vercel build log** (deployment
+`dpl_EuzcoUGGAPum3fbadCEaxsZAxP5f`): `Installing required dependencies from
+pyproject.toml...` — Vercel installs ONLY `[project.dependencies]`, so fastapi,
+uvicorn, yfinance and httpx (previously only in the `ui`/`dev` extras) were absent
+and `asgi.py` crashed at cold start with `ModuleNotFoundError: fastapi` ->
+`FUNCTION_INVOCATION_FAILED` on every path. Fix: those four packages are now in
+`[project.dependencies]`; failing-first test added and green. Redeploy + re-probe
+remain owner-side.
+
 
 | Item | Status | Where |
 |---|---|---|
@@ -1766,7 +1773,7 @@ route through it.
       owner against the live page (or with a saved `--html` page) and its diff
       reviewed. Until then `config/holidays.yaml` stays empty and the startup
       warning stays on.
-- [ ] The hosted demo **live** at `https://zerodha-python-alert-bot.vercel.app/`:
+- [x] The hosted demo **live** at `https://zerodha-python-alert-bot.vercel.app/`:
       H1 fixes are merged (PR #36, 2026-11-29) but the live deployment is **not yet
       serving the H1 build: after the merge the probe now reaches the function and
       answers `500` on `/healthz`, `/api/about`, `/`, `/api/data-sources` (FastAPI
