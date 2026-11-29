@@ -41,7 +41,6 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_CONFIG = 2
 EXIT_AUTH = 3
-EXIT_DATA = 4
 
 
 @dataclass

@@ -6,7 +6,7 @@ demo's golden output and the client-facing format depend on it.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
@@ -147,7 +147,3 @@ class Message:
             dedup_key=self.dedup_key,
             meta=self.meta,
         )
-
-
-def coerce_sequence(value: Sequence[Any] | None) -> tuple[Any, ...]:
-    return tuple(value) if value else ()

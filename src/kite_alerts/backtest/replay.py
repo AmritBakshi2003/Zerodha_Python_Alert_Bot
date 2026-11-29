@@ -245,8 +245,4 @@ def replay_kite_history(
     return build_result(symbol, frame, alerts)
 
 
-def default_horizons_label(horizons: Sequence[int] = DEFAULT_HORIZONS) -> str:
-    return ", ".join(f"+{h}m" for h in horizons)
-
-
 _ = dt  # datetime is part of the public typing surface for callers

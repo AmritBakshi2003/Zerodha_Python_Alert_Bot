@@ -40,10 +40,6 @@ class NotificationError(KiteAlertsError):
     """A channel failed to deliver after exhausting its retries."""
 
 
-class OrderApiForbiddenError(KiteAlertsError):
-    """Defensive: raised if anything ever attempts an order-side API call."""
-
-
 TOKEN_ERROR_NAMES = frozenset({"TokenException", "PermissionException", "UserException"})
 RATE_LIMIT_MARKERS = ("429", "too many request", "rate limit", "rate-limit")
 RETRYABLE_NAMES = frozenset(

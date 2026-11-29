@@ -144,6 +144,18 @@ failing-first tests:
 
 Full suite **1025 passed**, coverage **92.25%**; ruff/black/mypy clean.
 
+
+P10 (this branch, `fix/p10-cleanup-final`): **cleanup and documentation accuracy**.
+README rewritten for non-technical readers (with the CSRF/curl technical note
+restored for the F6 acceptance test). Removed 20 mechanically proven dead
+symbols (see `tests/unit/test_repo_cleanup.py`) and their now-unused imports;
+corrected stale route claims in `docs/ROADMAP.md`, the "Kite live not
+implemented" claims in `docs/data-sources.md` and `docs/ui-design.md`. Removed
+generated/ignored local artifacts from the working tree. Public `__all__`
+exports with no internal callers were deliberately kept (API stability).
+Failing-first: 4 cleanup tests failed on base, now green.
+Full suite **1029 passed**, coverage **92.28%**; ruff/black/mypy clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

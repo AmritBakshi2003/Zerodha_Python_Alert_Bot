@@ -131,14 +131,25 @@ A real alert line looks like the example at the top of this page. The reason tex
 
 Commands:
 
-| Command | Purpose |
-|---|---|
+| Command | Purpose ||---|---|
 | `kite-alerts demo` | Offline example; no account, no network. |
 | `kite-alerts config-check` | Validate `.env`; prints only redacted values. |
 | `kite-alerts login` | Get today's Kite access token. |
 | `kite-alerts run` | Start live alerting (Ctrl-C to stop). `--duration N` stops after N seconds. |
 | `kite-alerts ui` | Start the local dashboard. `--open`, `--port`, `--simulate-kite` are useful options. |
 | `kite-alerts replay --csv PATH` | Replay recorded candles through the same alert engine (analysis only). |
+
+### Scripting the dashboard (curl)
+
+State-changing endpoints require the session token. A script first reads `/api/about`
+(keeping the cookie jar), then sends that token back in `X-Kite-Alerts-CSRF`:
+
+```bash
+curl -s -c cookies.txt http://127.0.0.1:8765/api/about
+curl -s -b cookies.txt -X POST \
+  -H "X-Kite-Alerts-CSRF: <csrf_token from the JSON>" \
+  http://127.0.0.1:8765/api/test-alert
+```
 
 Developer checks: `pytest --cov=kite_alerts`, `ruff check`, `black --check`, `mypy src/kite_alerts`, `npm test`, and the alerts-only guard. See `AGENTS.md` before contributing.
 
