@@ -730,7 +730,7 @@ function applyReadOnlySettings(data) {
   }
   show(banner, data.read_only);
   if (data.read_only) {
-    applyReadOnly(byId("settings-groups"));
+    applyReadOnly(byId("page-settings"));
   }
 }
 

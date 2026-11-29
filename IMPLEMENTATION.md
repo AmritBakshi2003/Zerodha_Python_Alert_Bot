@@ -128,6 +128,22 @@ for multi-fields. Failing-first: 9 tests failed on base, now green.
 Browser check: Settings renders with no console errors and the new collapsed
 sections. Full suite **1020 passed**, coverage **92.25%**.
 
+
+P12 follow-up (functional verification of Settings): end-to-end probe of
+GET/PUT/check/secret flows found three real inconsistencies, now fixed with
+failing-first tests:
+
+- `POST /api/settings/check` validated with the live process environment while
+  `PUT` validated the file with a clean environment — a shell variable could
+  mask a broken `.env`. Check now uses `environ={}` like Save.
+- The 1-second save limit returned "Please wait a moment" without saying how
+  long; the message now names the wait in seconds and the UI already shows it.
+- Secret saves said "Saved securely. Saved."; fixed.
+- Hosted read-only now disables every control on the Settings page, not just
+  the form inputs.
+
+Full suite **1025 passed**, coverage **92.25%**; ruff/black/mypy clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

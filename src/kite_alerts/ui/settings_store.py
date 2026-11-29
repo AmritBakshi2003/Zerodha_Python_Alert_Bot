@@ -199,7 +199,9 @@ class SettingsStore:
             if remaining > 0:
                 return SaveResult(
                     ok=False,
-                    message=SAVE_RATE_MESSAGE,
+                    message=(
+                        f"Please wait about {int(remaining) + 1} second(s) before saving again."
+                    ),
                     retry_after=max(0.0, remaining),
                 )
 
@@ -272,7 +274,10 @@ class SettingsStore:
             "them immediately."
         )
         if any(key in SECRET_KEYS for key in updates):
-            message = "Saved securely. " + message
+            message = (
+                "Saved securely. Changes apply the next time the bot starts; the "
+                "practice replay uses them immediately."
+            )
         return SaveResult(
             ok=True,
             message=message,
@@ -293,7 +298,7 @@ class SettingsStore:
     def check(self) -> CheckResult:
         """The same validation ``kite-alerts config-check`` performs."""
         try:
-            settings = load_settings(self.env_file)
+            settings = load_settings(self.env_file, environ={})
         except ConfigError as exc:
             return CheckResult(
                 ok=False,
