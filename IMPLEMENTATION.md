@@ -17,24 +17,25 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/h2-live-deployment-verify` (H2, base `main` = `f31a6850`, the
-merge of PR #36), Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
-full suite green, coverage **92.76%** (floor 85%), `ruff check` clean,
+Verified on branch `fix/h3-live-deployment-fix` (H3, base `main` = `dc74ac2`, the
+merge of PR #37), Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
+full suite green, coverage **92.79%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
 `tests/test_alerts_only.py` green, 33 Node JS tests green, hosted Playwright suite
 green, `scripts/smoke_hosted.py` green (6 steps).
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
-Vercel config. Deployment note: the live deployment at
-`https://zerodha-python-alert-bot.vercel.app/` is **UNVERIFIED** (see §8.1); the H1
-phase fixes are merged but the live deployment still returns 500 — H2 verifies it.
+Vercel config.
 
-H2 status (this branch, in progress): the live probe
-`scripts/probe_hosted.py https://zerodha-python-alert-bot.vercel.app/` **FAILS** —
-`/healthz` answers `server error 500`; `/api/about`, `/` and `/api/data-sources`
-also 500 with FastAPI's generic `{"error": {"code": "500", ...}}` body (not the
-hosted-aware handler). Deployment is therefore still not serving the H1 build.
+H2 (PR #36 + #37): the fix-phase landed the hosted unhandled-error regression test
+(`tests/unit/test_hosted_mode.py`); the live deployment was redeployed with those
+merges and **STILL FAILS**: probe -> `FAIL: /healthz: server error 500`;
+`/api/about`, `/`, `/api/data-sources` -> 500 with generic error body; Vercel reports
+`FUNCTION_INVOCATION_FAILED` / 500 (runtime crash / unhandled exception).
+
+H3 (this branch, in progress): the live deployment was redeployed with the H2 merges
+and **STILL FAILS** (same probe result, at main @ `dc74ac2`). Fix phase continues.
 
 | Item | Status | Where |
 |---|---|---|
