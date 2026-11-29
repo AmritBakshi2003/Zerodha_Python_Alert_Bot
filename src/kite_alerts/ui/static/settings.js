@@ -6,6 +6,7 @@
  */
 
 import { api, byId, clear, make, setStatus, show } from "./dom.js";
+import { attachTooltips, tipForAction, tipForField } from "./tooltip.js";
 
 const state = {
   data: null,
@@ -338,6 +339,7 @@ function renderField(field) {
     wrap.addEventListener("change", toggleChannelFields);
   }
   wrap.dataset.tier = field.tier || (field.advanced ? "expert" : "tune");
+  wrap.dataset.tip = tipForField(field);
   return wrap;
 }
 
@@ -766,6 +768,14 @@ async function load() {
 }
 
 export function initSettings() {
+  const actions = ["settings-save", "settings-check", "telegram-find", "test-alert-button"];
+  actions.forEach(function (id) {
+    const button = byId(id);
+    if (button) {
+      button.dataset.tip = tipForAction(id);
+    }
+  });
+  attachTooltips(document);
   byId("settings-form").addEventListener("submit", submitSettings);
   byId("settings-check").addEventListener("click", checkSettings);
   byId("telegram-find").addEventListener("click", findChatId);

@@ -924,6 +924,22 @@ code {
 .clock-next { margin: 0.3rem 0 0; font-variant-numeric: tabular-nums; }
 .badge-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; font-size: 0.8rem; color: var(--muted); }
 
+.ui-tooltip {
+  position: fixed;
+  z-index: 50;
+  max-width: 300px;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.ui-tooltip[hidden] { display: none; }
+
 @media (max-width: 1050px) {
   .chart-lower { grid-template-columns: 1fr 1fr; }
   .clock-panel { grid-column: span 2; }

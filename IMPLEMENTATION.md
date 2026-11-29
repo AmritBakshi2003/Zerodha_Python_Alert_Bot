@@ -144,6 +144,17 @@ failing-first tests:
 
 Full suite **1025 passed**, coverage **92.25%**; ruff/black/mypy clean.
 
+
+P13 (this branch): **Settings hover hints**. Added `ui/static/tooltip.js` with a
+pure `tipForField` / `tipForAction` mapping and delegated `mouseover`/`mouseout`
+handlers; the `#ui-tooltip` element and CSS use `pointer-events: none` so the
+hint never steals the hover. Every generated field carries its plain-language
+help text as `data-tip`, and the Save/Check/Find-chat-id/Test-alert buttons carry
+short explanations. Moving the pointer away hides the hint immediately.
+Failing-first: 6 tests failed on base (4 Python static, 2 Node), now green;
+Playwright e2e (forced hover then mouseout) passed. Full suite **1029 passed**,
+coverage **92.25%**; ruff/black/mypy clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |
