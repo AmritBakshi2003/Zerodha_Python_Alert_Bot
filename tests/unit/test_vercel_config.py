@@ -34,6 +34,7 @@ class TestVercelConfig:
     def test_the_python_version_is_pinned_to_one_the_package_supports(self) -> None:
         version = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
         assert version == "3.12"
+        assert (ROOT / ".gitignore").read_text(encoding="utf-8").count("!.python-version") == 1
         classifiers = _pyproject()["project"]["classifiers"]
         assert f"Programming Language :: Python :: {version}" in classifiers
 

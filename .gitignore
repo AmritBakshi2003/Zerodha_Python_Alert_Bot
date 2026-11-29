@@ -26,7 +26,9 @@ build/
 dist/
 .venv/
 venv/
-.python-version
+# Not ignored: Vercel's Python builder reads the runtime version from the repo
+# root, so the pinned version must reach the deployment (H1).
+!.python-version
 
 # --- tooling -----------------------------------------------------------------
 .pytest_cache/
