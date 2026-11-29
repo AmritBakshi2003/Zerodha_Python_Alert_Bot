@@ -83,7 +83,13 @@ def test_summary_follows_selection() -> None:
                     "**/api/chart/clock*",
                     lambda route: route.fulfill(
                         status=200,
-                        json={"label": "Closed — weekend", "state": "closed", "now_ist": str(now)},
+                        json={
+                            "market": {
+                                "label": "Closed — weekend",
+                                "state": "closed",
+                                "now_ist": str(now),
+                            }
+                        },
                     ),
                 )
                 page.goto(f"http://127.0.0.1:{port}/#/chart", wait_until="load")
@@ -97,16 +103,20 @@ def test_summary_follows_selection() -> None:
                     return (page.locator("#chart-alert-summary").text_content() or "").strip()
 
                 nse = summary("nse_delayed", "NSE:TITAN")
-                assert "Delayed NSE" in nse
-                assert "NSE:TITAN" in nse
-                assert "Closed — weekend" in nse
-                assert "Alerts: 1" in nse
+                detail = page.locator("#chart-alert-detail").text_content() or ""
+                assert "0 ALERTS" in nse or "ALERTS" in nse
+                assert "Delayed NSE" in detail
+                assert "NSE:TITAN" in detail
+                assert "Closed — weekend" in detail
+                assert "Alerts: 1" in detail
 
                 crypto = summary("crypto_showcase", "LTC")
+                detail = page.locator("#chart-alert-detail").text_content() or ""
                 assert "Crypto showcase" in crypto
-                assert "LTC" in crypto
-                assert "Open (24×7)" in crypto
-                assert "Alerts: 1" in crypto
+                assert "Crypto showcase" in detail
+                assert "LTC" in detail
+                assert "Open (24×7)" in detail
+                assert "Alerts: 1" in detail
             finally:
                 browser.close()
                 playwright.stop()

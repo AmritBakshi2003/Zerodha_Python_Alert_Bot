@@ -25,6 +25,15 @@ export function countToday(items, day) {
   return { buys: buys, sells: sells, total: buys + sells };
 }
 
+export function formatShortSummary(options) {
+  const value = options || {};
+  return (
+    (value.alerts || 0) + " ALERTS · " +
+    (value.sourceLabel || "Chart") + " / " + (value.symbol || "") +
+    " · " + (value.marketState || "Market state unknown")
+  );
+}
+
 export function formatAlertSummary(options) {
   const value = options || {};
   return (

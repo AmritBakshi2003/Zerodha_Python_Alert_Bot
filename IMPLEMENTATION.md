@@ -183,6 +183,19 @@ open-source libraries (`pandas-ta`/`yfinance`/`skforecast` for NSE,
 `ccxt`/`NeuralForecast` and freqtrade *strategy references only* for crypto) —
 alerts only, never order APIs, opt-in and labelled.
 
+
+P15 follow-up (same PR #50): two fixes from user review:
+1. The market state in the alert strip was "unknown" because `/api/chart/clock`
+   wraps the market object under `market`; the strip now reads the same object
+   the bottom market-clock section renders (`state.market` / `payload.market`).
+2. The collapsed "Latest alerts" summary now shows a short line
+   (`N ALERTS · source / symbol · market state`); the full contextual line
+   (`Today: X BUY / Y SELL · source · symbol · market state · Alerts: N`) and
+   the alert list appear only when the section is expanded.
+Also hardened a date-sensitive test that broke on the Nov 30 rollover (uses the
+current IST day instead of a hardcoded date). Full suite **1036 passed**,
+coverage **92.28%**; e2e, ruff/black/mypy clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

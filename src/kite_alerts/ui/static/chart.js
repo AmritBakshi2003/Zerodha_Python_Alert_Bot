@@ -7,7 +7,7 @@
 
 import { alertRow, api, byId, clear, make, show } from "./dom.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
-import { countToday, formatAlertSummary, marketStateFor } from "./chart_alert_summary.js";
+import { countToday, formatAlertSummary, formatShortSummary, marketStateFor } from "./chart_alert_summary.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -231,11 +231,13 @@ async function refreshAlerts() {
   const requested = { source: state.source, symbol: state.symbol };
   const feed = byId("chart-alert-feed");
   const summary = byId("chart-alert-summary");
+  const detail = byId("chart-alert-detail");
   const label = (sourceById(requested.source) || {}).label || requested.source;
   if (!requested.symbol) {
     clear(feed);
     byId("chart-alert-count").textContent = "Alerts: 0";
-    summary.textContent = "Choose a symbol to see " + label + " alerts.";
+    summary.textContent = "Choose a symbol";
+    detail.textContent = "Choose a symbol to see " + label + " alerts.";
     return;
   }
   const params = new URLSearchParams();
@@ -250,9 +252,11 @@ async function refreshAlerts() {
       api("/api/chart/clock"),
     ]);
     rows = (result[0].alerts || []).map(asChartAlert);
-    clock = result[1] || {};
+    // /api/chart/clock wraps the market object; use the same data the
+    // bottom-of-chart market clock renders so both surfaces agree.
+    clock = (result[1] && result[1].market) || state.market || {};
   } catch (error) {
-    /* the status strip already reports an unreachable dashboard */
+    clock = state.market || {};
   }
   if (requested.source !== state.source || requested.symbol !== state.symbol) {
     return; // a newer selection won the race
@@ -268,14 +272,16 @@ async function refreshAlerts() {
   }
   rows = alertsForSelection(rows, requested.source, requested.symbol);
   const counts = countToday(rows, String(clock.now_ist || "").slice(0, 10) || istDay());
-  summary.textContent = formatAlertSummary({
+  const context = {
     sourceLabel: label,
     symbol: requested.symbol,
     marketState: marketStateFor(requested.source, clock),
     buys: counts.buys,
     sells: counts.sells,
     alerts: rows.length,
-  });
+  };
+  summary.textContent = formatShortSummary(context);
+  detail.textContent = formatAlertSummary(context);
   clear(feed);
   rows.forEach(function (item) {
     feed.appendChild(alertRow(item));

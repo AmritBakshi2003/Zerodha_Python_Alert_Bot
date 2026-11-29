@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   countToday,
   formatAlertSummary,
+  formatShortSummary,
   marketStateFor,
 } from "../../src/kite_alerts/ui/static/chart_alert_summary.js";
 
@@ -25,6 +26,25 @@ test("counts only today's alerts", () => {
   assert.deepEqual(countToday([], "2026-11-29"), { buys: 0, sells: 0, total: 0 });
 });
 
+test("collapsed summary is short; expanded detail carries the full context", () => {
+  const short = formatShortSummary({
+    sourceLabel: "Crypto showcase",
+    symbol: "LTC/USD",
+    marketState: "Open (24×7)",
+    alerts: 0,
+  });
+  assert.equal(short, "0 ALERTS · Crypto showcase / LTC/USD · Open (24×7)");
+  const full = formatAlertSummary({
+    sourceLabel: "Crypto showcase",
+    symbol: "LTC/USD",
+    marketState: "Open (24×7)",
+    buys: 0,
+    sells: 0,
+    alerts: 0,
+  });
+  assert.ok(full.length > short.length);
+  assert.ok(full.startsWith("Today: 0 BUY / 0 SELL"));
+});
 test("summary names source, symbol, market state and counts", () => {
   const summary = formatAlertSummary({
     sourceLabel: "Crypto showcase",

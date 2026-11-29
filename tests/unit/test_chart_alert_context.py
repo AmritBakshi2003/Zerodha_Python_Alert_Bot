@@ -12,7 +12,8 @@ def test_two_alert_areas_exist() -> None:
     html = HTML.read_text(encoding="utf-8")
     assert 'id="alert-feed"' in html  # Dashboard/bot alerts area
     assert 'id="chart-alert-feed"' in html  # chart source/symbol area
-    assert 'id="chart-alert-summary"' in html  # contextual status line
+    assert 'id="chart-alert-summary"' in html  # short collapsed line
+    assert 'id="chart-alert-detail"' in html  # full line when expanded
 
 
 def test_chart_alerts_use_the_labelled_endpoint_and_clock() -> None:
@@ -20,7 +21,10 @@ def test_chart_alerts_use_the_labelled_endpoint_and_clock() -> None:
     function = js.split("async function refreshAlerts()", 1)[1].split("/* ---", 1)[0]
     assert '"/api/chart/alerts?"' in function
     assert '"/api/chart/clock"' in function
+    assert "state.market" in function
     assert "formatAlertSummary" in function
+    assert "formatShortSummary" in function
+    assert "chart-alert-detail" in function
     assert "countToday" in function
     assert "none yet" not in function
 
