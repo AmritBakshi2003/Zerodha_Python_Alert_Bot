@@ -145,16 +145,15 @@ failing-first tests:
 Full suite **1025 passed**, coverage **92.25%**; ruff/black/mypy clean.
 
 
-P10 (this branch, `fix/p10-cleanup-final`): **cleanup and documentation accuracy**.
-README rewritten for non-technical readers (with the CSRF/curl technical note
-restored for the F6 acceptance test). Removed 20 mechanically proven dead
-symbols (see `tests/unit/test_repo_cleanup.py`) and their now-unused imports;
-corrected stale route claims in `docs/ROADMAP.md`, the "Kite live not
-implemented" claims in `docs/data-sources.md` and `docs/ui-design.md`. Removed
-generated/ignored local artifacts from the working tree. Public `__all__`
-exports with no internal callers were deliberately kept (API stability).
-Failing-first: 4 cleanup tests failed on base, now green.
-Full suite **1029 passed**, coverage **92.28%**; ruff/black/mypy clean.
+P13 (this branch): **Settings hover hints**. Added `ui/static/tooltip.js` with a
+pure `tipForField` / `tipForAction` mapping and delegated `mouseover`/`mouseout`
+handlers; the `#ui-tooltip` element and CSS use `pointer-events: none` so the
+hint never steals the hover. Every generated field carries its plain-language
+help text as `data-tip`, and the Save/Check/Find-chat-id/Test-alert buttons carry
+short explanations. Moving the pointer away hides the hint immediately.
+Failing-first: 6 tests failed on base (4 Python static, 2 Node), now green;
+Playwright e2e (forced hover then mouseout) passed. Full suite **1029 passed**,
+coverage **92.25%**; ruff/black/mypy clean.
 
 | Item | Status | Where |
 |---|---|---|
