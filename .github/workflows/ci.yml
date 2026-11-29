@@ -274,7 +274,7 @@ jobs:
       # The JS tests use Node's built-in runner with no dependencies, so there
       # is nothing to cache; setup-node with `cache: npm` fails here because the
       # repo has no package-lock.json.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
 
@@ -299,7 +299,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
 
