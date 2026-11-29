@@ -164,6 +164,25 @@ now carries a purpose hint. Failing-first: 2 Node assertions + 1 Python static
 assertion failed on base, now green; the browser e2e was extended to cover
 buttons. Full suite **1033 passed**, coverage **92.28%**.
 
+
+P15 (this branch): **Chart page keeps two distinct alert areas**. The top bot
+status strip stays unchanged (user-defined bot alerts). The "Latest alerts"
+panel now shows a contextual line for the exact selected source + symbol:
+`Today: X BUY / Y SELL · <source label> · <symbol> · <market state> · Alerts: N`,
+with NSE state from `/api/chart/clock` and crypto always `Open (24×7)`. The
+list below still contains only labelled alerts for that source/symbol (newest
+first); `/api/alerts/recent` is used only for `kite_live`, labelled LIVE and
+filtered by symbol. PR #49 (earlier variant) was closed/deleted by the owner;
+this phase supersedes it. Backend untouched.
+Failing-first: 2 static + 4 Node assertions failed on base, now green;
+Playwright e2e with a faked clock and seeded alerts passed. Full suite
+**1036 passed**, coverage **92.28%**; ruff/black/mypy clean.
+
+Future (needs separate approvals): optional prediction-alert profiles using
+open-source libraries (`pandas-ta`/`yfinance`/`skforecast` for NSE,
+`ccxt`/`NeuralForecast` and freqtrade *strategy references only* for crypto) —
+alerts only, never order APIs, opt-in and labelled.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

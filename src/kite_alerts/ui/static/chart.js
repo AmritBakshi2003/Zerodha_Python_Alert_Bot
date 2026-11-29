@@ -6,6 +6,8 @@
  */
 
 import { alertRow, api, byId, clear, make, show } from "./dom.js";
+import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
+import { countToday, formatAlertSummary, marketStateFor } from "./chart_alert_summary.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -226,20 +228,59 @@ async function refreshStatus() {
 }
 
 async function refreshAlerts() {
-  try {
-    const data = await api("/api/alerts/recent?limit=8");
-    const items = data.items || [];
-    const feed = byId("chart-alert-feed");
+  const requested = { source: state.source, symbol: state.symbol };
+  const feed = byId("chart-alert-feed");
+  const summary = byId("chart-alert-summary");
+  const label = (sourceById(requested.source) || {}).label || requested.source;
+  if (!requested.symbol) {
     clear(feed);
-    items.forEach(function (item) {
-      feed.appendChild(alertRow(item));
-    });
-    byId("chart-alert-count").textContent = "Alerts: " + items.length;
-    byId("chart-alert-summary").textContent = items.length
-      ? "newest " + items.length : "none yet";
-  } catch (error) {
-    /* the status strip already shows that the dashboard is unreachable */
+    byId("chart-alert-count").textContent = "Alerts: 0";
+    summary.textContent = "Choose a symbol to see " + label + " alerts.";
+    return;
   }
+  const params = new URLSearchParams();
+  params.set("source", requested.source);
+  params.set("symbol", requested.symbol);
+  params.set("limit", "100");
+  let rows = [];
+  let clock = {};
+  try {
+    const result = await Promise.all([
+      api("/api/chart/alerts?" + params.toString()),
+      api("/api/chart/clock"),
+    ]);
+    rows = (result[0].alerts || []).map(asChartAlert);
+    clock = result[1] || {};
+  } catch (error) {
+    /* the status strip already reports an unreachable dashboard */
+  }
+  if (requested.source !== state.source || requested.symbol !== state.symbol) {
+    return; // a newer selection won the race
+  }
+  if (requested.source === "kite_live") {
+    // Kite live alerts come from the bot's journal; label and filter here.
+    try {
+      const bot = await api("/api/alerts/recent?limit=20");
+      rows = (bot.items || []).map(asChartAlert);
+    } catch (error) {
+      /* keep the last known live rows */
+    }
+  }
+  rows = alertsForSelection(rows, requested.source, requested.symbol);
+  const counts = countToday(rows, String(clock.now_ist || "").slice(0, 10) || istDay());
+  summary.textContent = formatAlertSummary({
+    sourceLabel: label,
+    symbol: requested.symbol,
+    marketState: marketStateFor(requested.source, clock),
+    buys: counts.buys,
+    sells: counts.sells,
+    alerts: rows.length,
+  });
+  clear(feed);
+  rows.forEach(function (item) {
+    feed.appendChild(alertRow(item));
+  });
+  byId("chart-alert-count").textContent = "Alerts: " + rows.length;
 }
 
 /* ------------------------------------------------------------- data sources */
@@ -1265,12 +1306,14 @@ function bindControls() {
     await loadSymbols();
     await loadChart();
     await loadWatchlist();
+    await refreshAlerts();
     startLivePolling();
   });
   byId("chart-symbol").addEventListener("change", function (event) {
     state.symbol = event.target.value;
     savePreferences();
     loadChart();
+    refreshAlerts();
   });
   byId("chart-interval").addEventListener("change", function (event) {
     state.interval = Number(event.target.value);
