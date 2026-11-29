@@ -41,6 +41,20 @@ class TestVercelConfig:
         classifiers = _pyproject()["project"]["classifiers"]
         assert f"Programming Language :: Python :: {version}" in classifiers
 
+    def test_pyproject_main_dependencies_cover_the_asgi_runtime(self) -> None:
+        """Vercel installs from [project.dependencies] only, never the `ui` extra.
+
+        Build log (dpl_EuzcoUGGAPum3fbadCEaxsZAxP5f):
+        "Installing required dependencies from pyproject.toml..." -> cold-start
+        ModuleNotFoundError: fastapi -> 500 FUNCTION_INVOCATION_FAILED on every path.
+        """
+        deps = _pyproject()["project"]["dependencies"]
+        names = {
+            str(dep).split(">=")[0].split("<")[0].split("=")[0].strip().lower() for dep in deps
+        }
+        for package in ("fastapi", "uvicorn", "yfinance", "httpx"):
+            assert package in names, f"{package} missing from [project.dependencies]"
+
     def test_the_static_bundle_and_config_are_shipped_but_tests_are_not(self) -> None:
         function = _vercel_config()["functions"]["asgi.py"]
         includes = function["includeFiles"]

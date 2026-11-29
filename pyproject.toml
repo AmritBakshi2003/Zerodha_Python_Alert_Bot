@@ -32,6 +32,16 @@ dependencies = [
   "PyYAML>=6.0",
   "requests>=2.31",
   "tzdata>=2024.1",
+  # Vercel's Python builder installs ONLY [project.dependencies] from here
+  # (build log: "Installing required dependencies from pyproject.toml...").
+  # The hosted ASGI entrypoint imports fastapi/uvicorn/yfinance/httpx at cold
+  # start; listing them only in the `ui` extra produced
+  # ModuleNotFoundError: fastapi -> 500 FUNCTION_INVOCATION_FAILED on every
+  # path. The extras below repeat them for local installs.
+  "fastapi>=0.110,<1",
+  "uvicorn>=0.29,<1",
+  "yfinance>=0.2.54,<1.9",
+  "httpx>=0.27,<1",
 ]
 
 [project.optional-dependencies]

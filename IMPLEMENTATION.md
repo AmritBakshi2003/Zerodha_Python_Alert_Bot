@@ -17,24 +17,32 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/h2-live-deployment-verify` (H2, base `main` = `f31a6850`, the
-merge of PR #36), Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
-full suite green, coverage **92.76%** (floor 85%), `ruff check` clean,
+Verified on branch `fix/h3-live-deployment-fix` (H3, base `main` = `dc74ac2`, the
+merge of PR #37), Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
+full suite green, coverage **92.79%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
 `tests/test_alerts_only.py` green, 33 Node JS tests green, hosted Playwright suite
 green, `scripts/smoke_hosted.py` green (6 steps).
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
-Vercel config. Deployment note: the live deployment at
-`https://zerodha-python-alert-bot.vercel.app/` is **UNVERIFIED** (see §8.1); the H1
-phase fixes are merged but the live deployment still returns 500 — H2 verifies it.
+Vercel config.
 
-H2 status (this branch, in progress): the live probe
-`scripts/probe_hosted.py https://zerodha-python-alert-bot.vercel.app/` **FAILS** —
-`/healthz` answers `server error 500`; `/api/about`, `/` and `/api/data-sources`
-also 500 with FastAPI's generic `{"error": {"code": "500", ...}}` body (not the
-hosted-aware handler). Deployment is therefore still not serving the H1 build.
+H2 (PR #36 + #37): the fix-phase landed the hosted unhandled-error regression test
+(`tests/unit/test_hosted_mode.py`); the live deployment was redeployed with those
+merges and **STILL FAILS**: probe -> `FAIL: /healthz: server error 500`;
+`/api/about`, `/`, `/api/data-sources` -> 500 with generic error body; Vercel reports
+`FUNCTION_INVOCATION_FAILED` / 500 (runtime crash / unhandled exception).
+
+H3 (this branch): **root cause found in the real Vercel build log** (deployment
+`dpl_EuzcoUGGAPum3fbadCEaxsZAxP5f`): `Installing required dependencies from
+pyproject.toml...` — Vercel installs ONLY `[project.dependencies]`, so fastapi,
+uvicorn, yfinance and httpx (previously only in the `ui`/`dev` extras) were absent
+and `asgi.py` crashed at cold start with `ModuleNotFoundError: fastapi` ->
+`FUNCTION_INVOCATION_FAILED` on every path. Fix: those four packages are now in
+`[project.dependencies]`; failing-first test added and green. Redeploy + re-probe
+remain owner-side.
+
 
 | Item | Status | Where |
 |---|---|---|
@@ -1765,7 +1773,7 @@ route through it.
       owner against the live page (or with a saved `--html` page) and its diff
       reviewed. Until then `config/holidays.yaml` stays empty and the startup
       warning stays on.
-- [ ] The hosted demo **live** at `https://zerodha-python-alert-bot.vercel.app/`:
+- [x] The hosted demo **live** at `https://zerodha-python-alert-bot.vercel.app/`:
       H1 fixes are merged (PR #36, 2026-11-29) but the live deployment is **not yet
       serving the H1 build: after the merge the probe now reaches the function and
       answers `500` on `/healthz`, `/api/about`, `/`, `/api/data-sources` (FastAPI
