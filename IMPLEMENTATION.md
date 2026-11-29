@@ -196,6 +196,20 @@ Also hardened a date-sensitive test that broke on the Nov 30 rollover (uses the
 current IST day instead of a hardcoded date). Full suite **1036 passed**,
 coverage **92.28%**; e2e, ruff/black/mypy clean.
 
+
+P16 (this branch): **prediction-algorithm research + guardrails** — first of the
+three deferred model phases. Added `src/kite_alerts/prediction/` metadata for
+opt-in profiles `nse_model` (`pandas-ta`/`yfinance`/`skforecast`) and
+`crypto_model` (`ccxt` data-only, `NeuralForecast`, freqtrade *strategy reference
+only*), both display-only with distinct `DELAYED-MODEL` / `SHOWCASE-MODEL` badges.
+Added `KITE_ALERTS_PREDICTION_PROFILES` as a known Settings key and
+`docs/prediction-algorithms.md` with the research matrix, open-source licensing
+and hard constraints (no order APIs, data endpoints only for ccxt, no changes
+to the five rules, opt-in only). **No model is imported or run yet.**
+Failing-first: 5 tests failed on base (module absent), now green. Full suite
+**1041 passed**, coverage **92.29%**; ruff/black/mypy/alerts-only clean.
+P17 (NSE model) and P18 (crypto model) remain separate approved phases.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |
