@@ -60,6 +60,7 @@ function startDashboardTimer() {
     if (currentRoute() === "dashboard") {
       refreshStatus();
       refreshFeed();
+      refreshNews();
     }
   }, 5000);
 }
@@ -89,6 +90,7 @@ function showPage(route, focus) {
   if (route === "dashboard") {
     refreshStatus();
     refreshFeed();
+    refreshNews();
     startDashboardTimer();
   } else {
     stopDashboardTimer();
@@ -249,6 +251,60 @@ async function refreshFeed() {
   } catch (error) {
     // The status card already reports a connectivity problem.
   }
+}
+
+let newsRegion = "india";
+
+function renderNews(data) {
+  const feed = byId("news-feed");
+  clear(feed);
+  const items = data.items || [];
+  if (!items.length) {
+    feed.appendChild(make("li", "muted", "No matching headlines yet for " + newsRegion + "."));
+  }
+  items.forEach(function (item) {
+    const row = make("li", "news-item");
+    const headline = make("a", "news-headline", item.title);
+    headline.href = item.link || "#";
+    headline.target = "_blank";
+    headline.rel = "noopener noreferrer";
+    row.appendChild(headline);
+    row.appendChild(make("span", "news-time", formatTimestamp(item.published_at)));
+    const tag = (item.matched_tickers || []).concat(item.matched_keywords || []).join(", ");
+    if (tag) {
+      row.appendChild(make("span", "news-tag", tag));
+    }
+    const sentiment = String(item.sentiment || "NEUTRAL").toLowerCase();
+    row.appendChild(make("span", "news-sentiment " + sentiment, sentiment));
+    const trust = String(item.badge || "LOW").toLowerCase();
+    row.appendChild(make("span", "news-trust " + trust, (item.badge || "LOW") + " " + (item.score || 0)));
+    row.appendChild(make("span", "news-source", item.source || ""));
+    feed.appendChild(row);
+  });
+}
+
+async function refreshNews() {
+  try {
+    renderNews(await api("/api/news?region=" + encodeURIComponent(newsRegion) + "&limit=25"));
+  } catch (error) {
+    /* the dashboard status already reports a disconnected backend */
+  }
+}
+
+function bindNewsTabs() {
+  ["india", "world"].forEach(function (region) {
+    const button = byId("news-" + region);
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", function () {
+      newsRegion = region;
+      ["india", "world"].forEach(function (other) {
+        byId("news-" + other).setAttribute("aria-selected", other === region ? "true" : "false");
+      });
+      refreshNews();
+    });
+  });
 }
 
 /* ------------------------------------------------------------------ history */
@@ -428,6 +484,7 @@ async function loadAbout(force) {
 
 function init() {
   bindHistoryControls();
+  bindNewsTabs();
   byId("status-refresh").addEventListener("click", refreshStatus);
   window.addEventListener("hashchange", routeChange);
   loadAbout(false);

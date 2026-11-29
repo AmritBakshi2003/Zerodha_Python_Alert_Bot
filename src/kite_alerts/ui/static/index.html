@@ -252,6 +252,14 @@
             <h2 class="subhead">Latest alerts</h2>
             <p class="muted" id="feed-empty">No alerts yet. Try the Practice page.</p>
             <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest alerts"></ul>
+
+            <h2 class="subhead">Market &amp; Industry News</h2>
+            <p class="muted small" id="news-note">Live RSS headlines, labelled by source trust.</p>
+            <div class="news-tabs" role="tablist" aria-label="News region">
+              <button type="button" class="button button-quiet" id="news-india" data-region="india" aria-selected="true">India</button>
+              <button type="button" class="button button-quiet" id="news-world" data-region="world" aria-selected="false">World</button>
+            </div>
+            <ul class="news-feed" id="news-feed" aria-live="polite"></ul>
           </section>
 
           <!-- ----------------------------------------------------------- practice -->
@@ -412,6 +420,23 @@
             <p class="notice notice-quiet" id="settings-applies" hidden></p>
             <p class="notice notice-quiet" id="alert-sources-note" hidden></p>
             <ul class="setup-hints" id="settings-warnings" hidden></ul>
+
+            <article class="panel" id="news-keywords-panel">
+              <div class="panel-head">
+                <h2>Market News keywords</h2>
+                <p class="panel-note">Headlines matching these words or tickers appear on the Dashboard's News section. Changes apply on the next poll — no restart.</p>
+              </div>
+              <form id="news-keyword-form" class="news-keyword-form">
+                <label class="control">Keyword
+                  <input type="text" id="news-keyword" maxlength="60" placeholder="rally">
+                </label>
+                <label class="control">Ticker (optional)
+                  <input type="text" id="news-ticker" maxlength="40" placeholder="NSE:NIFTY 50">
+                </label>
+                <button type="submit" class="button">Add keyword</button>
+              </form>
+              <ul id="news-keyword-list" class="news-keyword-list"></ul>
+            </article>
 
             <form id="settings-form" novalidate>
               <div id="settings-groups" class="settings-groups"></div>

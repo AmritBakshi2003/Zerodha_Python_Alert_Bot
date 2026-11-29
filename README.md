@@ -106,6 +106,10 @@ A real alert line looks like the example at the top of this page. The reason tex
 
 ---
 
+## Market & Industry News
+
+The Dashboard shows a free, near-real-time news section with **India** and **World** tabs. Each headline carries a matched keyword/ticker tag, sentiment, a source-trust badge and a link to the original source. Add or edit keywords in **Settings → Market News keywords**; changes apply on the next poll, no restart needed. See [docs/market-news.md](docs/market-news.md). It is informational only — news never creates an alert or a trade.
+
 ## Troubleshooting
 
 | What you see | What to do |

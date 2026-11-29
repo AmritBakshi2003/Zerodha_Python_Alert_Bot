@@ -567,6 +567,72 @@ async function checkSettings() {
   }
 }
 
+/* ------------------------------------------------------------- news keywords */
+
+async function loadNewsKeywords() {
+  try {
+    const data = await api("/api/news/keywords");
+    renderNewsKeywords(data.items || []);
+  } catch (error) {
+    setStatus(byId("settings-status"), error.message, "error");
+  }
+}
+
+function renderNewsKeywords(items) {
+  const list = byId("news-keyword-list");
+  clear(list);
+  if (!items.length) {
+    list.appendChild(make("li", "muted", "No keywords yet."));
+    return;
+  }
+  items.forEach(function (item) {
+    const row = make("li", "news-keyword-row");
+    row.appendChild(make("span", null, item.keyword));
+    if (item.ticker) {
+      row.appendChild(make("span", "news-tag", item.ticker));
+    }
+    const toggle = make("button", "button button-quiet button-small",
+      item.enabled ? "Disable" : "Enable");
+    toggle.type = "button";
+    toggle.addEventListener("click", async function () {
+      await api("/api/news/keywords/" + item.id, {
+        method: "PUT",
+        body: JSON.stringify({ enabled: !item.enabled }),
+      });
+      loadNewsKeywords();
+    });
+    const remove = make("button", "button button-quiet button-small", "Delete");
+    remove.type = "button";
+    remove.addEventListener("click", async function () {
+      await api("/api/news/keywords/" + item.id, { method: "DELETE" });
+      loadNewsKeywords();
+    });
+    row.appendChild(toggle);
+    row.appendChild(remove);
+    list.appendChild(row);
+  });
+}
+
+async function addNewsKeyword(event) {
+  event.preventDefault();
+  const keyword = byId("news-keyword").value.trim();
+  const ticker = byId("news-ticker").value.trim();
+  if (!keyword) {
+    return;
+  }
+  try {
+    await api("/api/news/keywords", {
+      method: "POST",
+      body: JSON.stringify({ keyword: keyword, ticker: ticker }),
+    });
+    byId("news-keyword").value = "";
+    byId("news-ticker").value = "";
+    loadNewsKeywords();
+  } catch (error) {
+    setStatus(byId("settings-status"), error.message, "error");
+  }
+}
+
 /* ------------------------------------------------------------- notifications */
 
 async function findChatId() {
@@ -774,6 +840,8 @@ async function load() {
 }
 
 export function initSettings() {
+  byId("news-keyword-form").addEventListener("submit", addNewsKeyword);
+  loadNewsKeywords();
   const actions = ["settings-save", "settings-check", "telegram-find", "test-alert-button"];
   actions.forEach(function (id) {
     const button = byId(id);

@@ -35,11 +35,13 @@ The dashboard never starts or stops the bot; alerts are produced by the
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -52,6 +54,8 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config.settings import Settings, load_settings
 from ..core.errors import ConfigError
+from ..news.store import NewsStore
+from ..news.worker import NewsWorker
 from .alert_worker import SourceAlertWorker
 from .chart.service import ChartService
 from .demo_player import DemoTimeline, warm_demo_timeline
@@ -72,6 +76,7 @@ from .routes import (
     chart_router,
     dashboard_router,
     kite_router,
+    news_router,
     notifications_router,
     overview_router,
     practice_router,
@@ -155,6 +160,8 @@ class UiContext:
     hosted: bool | None = None
     ui_alert_store: MultiSourceAlertStore | None = None
     source_alert_worker: SourceAlertWorker | None = None
+    news_store: NewsStore | None = None
+    news_worker: NewsWorker | None = None
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
         if source == "crypto_showcase":
@@ -285,6 +292,24 @@ class UiContext:
                 notify_sources=notify_sources(settings=self.settings),
             )
 
+        if self.news_store is None:
+            try:
+                self.news_store = NewsStore(self.env_file.parent / "data" / "news.db")
+            except OSError:
+                try:
+                    self.news_store = NewsStore(
+                        Path(tempfile.gettempdir()) / "kite-alerts-ui" / "news.db"
+                    )
+                except OSError:
+                    self.news_store = None
+        if (
+            self.news_worker is None
+            and self.news_store is not None
+            and str(os.environ.get("KITE_ALERTS_NEWS", "1")).strip().lower()
+            not in {"0", "false", "no", "off"}
+        ):
+            self.news_worker = NewsWorker(store=self.news_store)
+
     # ------------------------------------------------------------------ lifecycle
     def reload(self) -> None:
         """Re-read .env after a save or a successful login."""
@@ -388,7 +413,16 @@ def create_app(
             context.feed_controller.ensure_started()
         if context.source_alert_worker is not None:
             context.source_alert_worker.start()
+        news_task: asyncio.Task[None] | None = None
+        if context.news_worker is not None:
+            news_task = asyncio.create_task(context.news_worker.run())
         yield
+        if news_task is not None:
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
+            news_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await news_task
         if context.source_alert_worker is not None:
             context.source_alert_worker.stop()
         if not context.hosted:
@@ -463,6 +497,7 @@ def create_app(
     app.include_router(settings_router(context))
     app.include_router(kite_router(context))
     app.include_router(notifications_router(context))
+    app.include_router(news_router(context))
     app.include_router(chart_router(context))
     app.include_router(practice_router(context))
 

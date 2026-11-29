@@ -28,6 +28,12 @@ from kite_alerts.persistence.store import SqliteAlertStore
 SESSION_DAY = "2026-11-16"
 
 
+@pytest.fixture(autouse=True)
+def _no_live_news(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Automated tests never poll real RSS feeds; they inject fakes instead."""
+    monkeypatch.setenv("KITE_ALERTS_NEWS", "0")
+
+
 def ist(value: str) -> pd.Timestamp:
     return pd.Timestamp(value).tz_localize("Asia/Kolkata")
 

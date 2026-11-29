@@ -220,6 +220,22 @@ Failing-first: 8 tests failed on base (module absent), now green. Full suite
 **1049 passed**, coverage **92.34%**; ruff/black/mypy clean.
 `aiohttp`/`feedparser` optional dependency extra lands with the async worker in N2.
 
+
+N2–N4 (same PR #54, completing the news engine):
+
+- **N2:** optional `news` extra (`aiohttp`, `feedparser`); non-blocking
+  `news/parser.py` (`asyncio.to_thread`) and `news/worker.py` (fixed feeds,
+  keyword funnel, GUID dedup, per-ticker cooldown, trust/sentiment labelling).
+  Runs as an `asyncio` task in the dashboard lifespan, cancelled on shutdown;
+  `KITE_ALERTS_NEWS=0` disables it. Tests inject fake fetch data; no sleeps.
+- **N3:** `ui/routes/news.py` (`/api/news`, `/api/news/status`,
+  `/api/news/keywords` CRUD with CSRF/same-origin/write-guard), Dashboard
+  "Market & Industry News" section with India/World tabs and labelled cards,
+  Settings "Market News keywords" live editor.
+- **N4:** `docs/market-news.md`, README section.
+Failing-first: 15 new tests failed on base, now green. Full suite **1056 passed**,
+coverage **92.03%**; ruff/black/mypy/alerts-only/npm clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

@@ -45,6 +45,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Free live RSS news engine (dashboard process only; no paid API).
+news = [
+  "aiohttp>=3.9,<4",
+  "feedparser>=6.0,<7",
+]
+
 # The dashboard is optional: the headless bot never imports FastAPI/uvicorn.
 ui = [
   "fastapi>=0.110,<1",
@@ -151,7 +157,7 @@ disallow_untyped_defs = true
 disallow_any_unimported = false
 
 [[tool.mypy.overrides]]
-module = ["kiteconnect.*", "dotenv.*", "yaml.*", "pandas", "yfinance.*"]
+module = ["kiteconnect.*", "dotenv.*", "yaml.*", "pandas", "yfinance.*", "feedparser.*"]
 ignore_missing_imports = true
 
 # --------------------------------------------------------------------------- #
