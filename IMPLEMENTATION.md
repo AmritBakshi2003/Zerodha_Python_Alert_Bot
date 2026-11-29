@@ -17,14 +17,18 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/p6-docs` (base `main` = `2a875cf`), Python
-3.14.7, 919 tests collected (912 run + 7 `e2e_ui` browser tests), full suite green,
-coverage **92.74%** (floor 85%), `ruff check` + `black --check` clean,
-`mypy src/kite_alerts` clean (83 source files), `tests/test_alerts_only.py` green,
-19 Node JS tests green, and 7 Playwright browser tests green.
+Verified on branch `fix/hosted-readonly-mode` (H1, base `main` = `eed7004`, PR pending),
+Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
+full suite green, coverage **92.76%** (floor 85%), `ruff check` clean,
+`ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
+`black --check` clean, `mypy src/kite_alerts` clean (96 source files),
+`tests/test_alerts_only.py` green, 33 Node JS tests green, and the new hosted
+Playwright suite green (Chromium was installed and executed here).
 
-Deployment note: PRs #28/#29 are merged; the Vercel runtime still needs the
-`requirements.txt` UI dependencies (PR #30, `fix/vercel-runtime-deps`).
+Deployment note: the H1 phase adds the hosted read-only mode, the Vercel
+hardening (`vercel.json`, `[tool.vercel]`, `.python-version`,
+`requirements-hosted.txt`) and the probe/smoke scripts. The live deployment at
+`https://zerodha-python-alert-bot.vercel.app/` is **UNVERIFIED** (see §8.1).
 
 | Item | Status | Where |
 |---|---|---|
@@ -60,6 +64,7 @@ Deployment note: PRs #28/#29 are merged; the Vercel runtime still needs the
 | N3 SSE loop untested | **DONE** (P0.1; tests pass on `main` by design) | §2.N |
 | N4 holiday list empty on this machine | **RECORDED** — manual owner step | §2.N |
 | N5 phase assignments for leftover findings | **RECORDED** | §2.N |
+| H1 hosted Vercel 500 + missing read-only mode | **DONE** (H1, this branch) | `ui/hosted.py`, `ui/app.py`, routers, frontend, Vercel config |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -1591,6 +1596,36 @@ Still manual (recorded, not automatable here): F3/N4 — run
 `scripts/refresh_holidays.py` once with real NSE access, and complete the §8.3 live
 checklist with real credentials during market hours.
 
+### H1 — hosted read-only mode and Vercel hardening (this branch: `fix/hosted-readonly-mode`)
+
+**Status: implemented.** Goal: make the dashboard deployable to Vercel as a read-only
+demo without the bare 500s (storage writes on a read-only filesystem, missing
+`/healthz`, no hosted awareness anywhere).
+
+1. **Failing-first tests** — `tests/unit/test_hosted_mode.py` (T1–T8, T3): mutating
+   routes, storage failures, lifespan, static fallback, healthz, CSRF `Secure`, host
+   message, hosted requirements. 11 of 13 failed on `main`; failing output captured in the
+   PR.
+2. **Hosted mode** — `ui/hosted.py` (`is_hosted`, `write_guard`), `UiContext.hosted`,
+   lifespan skips the feed in hosted mode, three exception handlers (403
+   `hosted_read_only`, 503 `storage_unavailable`, 500 `internal_error` with request id).
+   Chart sources redirect the yfinance cache to `/tmp` when hosted.
+3. **Frontend** — `ui/static/hosted.js` (pure gates), banner + `body.is-hosted` CSS
+   hiding every writable control, chart defaults to the `demo` source and never opens the
+   SSE stream, settings/connect nav hidden, `#/settings` redirects to `#/chart`.
+4. **Vercel config** — `vercel.json` (`includeFiles` + `excludeFiles`),
+   `[tool.vercel] entrypoint = "asgi:app"`, `.python-version` = 3.12, new
+   `requirements-hosted.txt` (no `kiteconnect`).
+5. **Scripts / docs** — `scripts/probe_hosted.py` (external probe),
+   `scripts/smoke_hosted.py` (in-process smoke), `docs/hosted-demo.md`, README section.
+
+Out of scope (unchanged): dead code, dedup constants, complexity reduction, LICENSE /
+CHANGELOG / ARCHITECTURE / SECURITY, lock file.
+
+**Acceptance:** full suite green, coverage 92.76%, ruff/black/mypy clean, alerts-only
+green, 13 hosted unit tests green, hosted Playwright suite green, `scripts/smoke_hosted.py`
+green (6 steps), `scripts/probe_hosted.py` green against an in-process base URL.
+
 ---
 
 ## 6. Test strategy
@@ -1710,6 +1745,17 @@ route through it.
       owner against the live page (or with a saved `--html` page) and its diff
       reviewed. Until then `config/holidays.yaml` stays empty and the startup
       warning stays on.
+- [ ] The hosted demo **live** at `https://zerodha-python-alert-bot.vercel.app/`:
+      the deployment still returns `FUNCTION_INVOCATION_FAILED` on `main` today, and
+      the H1 phase fixes are not yet deployed. Whether Vercel picks
+      `requirements-hosted.txt` over `requirements.txt` must be read from the build
+      log.
+- [ ] Which dependency file the Vercel Python builder installs (pyproject
+      `[project.dependencies]` vs the two requirements mirrors) — owner action.
+- [ ] Real Kite credentials and a live market session for the §8.3 checklist
+      (now partly superseded by the hosted/demo surfaces, which are offline).
+- [ ] Whether the hosted `yfinance` timezone cache relocation to `/tmp` is enough
+      for the real delayed-NSE fetch on the serverless filesystem.
 
 ### 8.2 Risks of this plan
 
