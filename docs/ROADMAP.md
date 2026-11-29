@@ -47,7 +47,7 @@ The project is built on strict design principles that must be maintained across 
 - **Local Dashboard & Practice Demo**:
   - FastAPI server serving lightweight single-page application (vanilla JS, modern CSS).
   - Offline synthetic demo player reproducing the golden demo output (`kite-alerts demo`).
-  - Read-only SQLite alert history explorer (`/api/alerts`).
+  - Read-only SQLite alert history explorer (`/api/alerts/history`).
 
 ### Phase C2: Settings Management, Guided Connect & Diagnostic Notifier Setup
 - **Atomic Settings Engine**:
@@ -101,7 +101,7 @@ The project is built on strict design principles that must be maintained across 
    - Persistent drawing tools overlaid on the canvas: Trendlines, Horizontal Support/Resistance lines, Ray lines, and Fibonacci Retracements.
    - Local storage in SQLite (`data/chart_drawings.db`) so annotations persist across sessions.
 3. **Historical Alert Markers on Chart**:
-   - Fetch historical fired alerts from `/api/alerts` and plot visual Buy (🟢) and Sell (🔴) markers directly onto corresponding candle timestamps, with tooltip details showing agreeing rules.
+   - Fetch historical fired alerts from `/api/alerts/history` and plot visual Buy (🟢) and Sell (🔴) markers directly onto corresponding candle timestamps, with tooltip details showing agreeing rules.
 4. **Additional Indicator Overlays**:
    - **Session VWAP** (Volume-Weighted Average Price) with standard deviation bands.
    - **Bollinger Bands** (20-period SMA ± 2 standard deviations).

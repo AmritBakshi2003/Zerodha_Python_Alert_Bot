@@ -59,7 +59,6 @@ TOKEN_REJECTED = (
     "Zerodha rejected that request token. It is single-use and short-lived — " + START_AGAIN
 )
 UNREACHABLE = "Kite is unreachable right now. Check your internet connection and try again."
-CANCELLED = "The Zerodha login was cancelled before it finished."
 
 
 class ConnectError(Exception):

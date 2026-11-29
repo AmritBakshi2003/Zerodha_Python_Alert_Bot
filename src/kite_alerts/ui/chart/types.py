@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -97,14 +97,6 @@ class SourceInfo:
             "notice": self.notice,
             "supports_oi": self.supports_oi,
         }
-
-
-@dataclass(frozen=True, slots=True)
-class FetchOutcome:
-    """What a service call returns: payload plus HTTP-ish status."""
-
-    status: int
-    payload: dict[str, Any] = field(default_factory=dict)
 
 
 class SourceError(Exception):

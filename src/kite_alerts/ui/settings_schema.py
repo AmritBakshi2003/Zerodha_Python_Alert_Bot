@@ -51,8 +51,6 @@ SETTINGS_GROUPS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
-CONNECT_GROUP = ("connect", "Kite Connect", "Your own Kite Connect app.")
-
 #: Fields that must never be returned by an endpoint.
 SECRET_KEYS: frozenset[str] = frozenset(
     {

@@ -11,7 +11,6 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -94,18 +93,3 @@ def login(
     print(f"Saved KITE_ACCESS_TOKEN to {path} (valid until ~06:00 IST tomorrow).")
     print("Restart the bot: `kite-alerts run`.")
     return 0
-
-
-def login_main(args: object) -> int:
-    ns = vars(args) if not isinstance(args, dict) else args
-    try:
-        return login(
-            env_file=ns.get("env_file") or ".env",
-            api_key=ns.get("api_key"),
-            api_secret=ns.get("api_secret"),
-            request_token=ns.get("request_token"),
-            print_only=bool(ns.get("stdout")),
-        )
-    except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
