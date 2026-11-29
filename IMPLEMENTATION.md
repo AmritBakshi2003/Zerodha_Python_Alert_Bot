@@ -210,6 +210,16 @@ Failing-first: 5 tests failed on base (module absent), now green. Full suite
 **1041 passed**, coverage **92.29%**; ruff/black/mypy/alerts-only clean.
 P17 (NSE model) and P18 (crypto model) remain separate approved phases.
 
+
+N1 (this branch): **news engine core** — fixed free RSS allowlist (URLs verified
+live: ET/Mint RSS work; NSE/Moneycontrol/Reuters use Google News RSS queries and
+are labelled tier-3 aggregators), deterministic sentiment lexicon, tier+badge
+trust scoring with corroboration, and a SQLite store for labelled news items
+plus live-editable keywords (dedup, region filter, 7-day prune).
+Failing-first: 8 tests failed on base (module absent), now green. Full suite
+**1049 passed**, coverage **92.34%**; ruff/black/mypy clean.
+`aiohttp`/`feedparser` optional dependency extra lands with the async worker in N2.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |
