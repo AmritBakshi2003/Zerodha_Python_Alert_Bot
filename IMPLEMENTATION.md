@@ -210,6 +210,20 @@ Failing-first: 5 tests failed on base (module absent), now green. Full suite
 **1041 passed**, coverage **92.29%**; ruff/black/mypy/alerts-only clean.
 P17 (NSE model) and P18 (crypto model) remain separate approved phases.
 
+
+P17 (this branch, stacked on P16 until PR #51 is merged): **NSE model signal
+profile**. `prediction/nse_model.py` computes a pandas/numpy feature+adapter
+forecast (skforecast-style, no heavy dependency) from closed candles and emits
+labelled `DELAYED-MODEL` alerts. `nse_targets()` covers **every configured NSE
+symbol** (defaults when none configured); NFO/other symbols are excluded.
+Opt-in via `KITE_ALERTS_PREDICTION_PROFILES=nse_model`; the alert worker
+evaluates the model source using Delayed NSE candles. No order APIs, no changes
+to the five rules, display-only. P16 guardrail tests were explicitly re-run:
+**5 passed**. Failing-first: 4 new tests failed on base, now green; two existing
+characterization tests updated for the two new labelled source profiles.
+Full suite **1045 passed**, coverage **92.15%**; ruff/black/mypy clean.
+P18 (crypto model profile) remains a separate approved phase.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

@@ -52,6 +52,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config.settings import Settings, load_settings
 from ..core.errors import ConfigError
+from ..prediction.profiles import enabled_prediction_profiles
 from .alert_worker import SourceAlertWorker
 from .chart.service import ChartService
 from .demo_player import DemoTimeline, warm_demo_timeline
@@ -161,6 +162,10 @@ class UiContext:
             from .chart.symbols import crypto_symbols
 
             return tuple(info.symbol for info in crypto_symbols())
+        if source == "nse_model":
+            from ..prediction.nse_model import nse_targets
+
+            return nse_targets(self.settings)
         configured = tuple(self.settings.symbols) if self.settings else ()
         if configured:
             return configured
@@ -172,9 +177,10 @@ class UiContext:
         if self.chart is None:
             return {}
         result: dict[str, list[dict[str, Any]]] = {}
+        fetch_source = "nse_delayed" if source == "nse_model" else source
         for symbol in self._source_symbols(source):
             try:
-                payload = self.chart.candles(source, symbol, interval=5, limit=80)
+                payload = self.chart.candles(fetch_source, symbol, interval=5, limit=80)
             except Exception:
                 continue
             candles = payload.get("candles") if isinstance(payload, dict) else None
@@ -273,15 +279,12 @@ class UiContext:
                     self.ui_alert_store = MultiSourceAlertStore(scratch)
                 except OSError:
                     self.ui_alert_store = None
-        if (
-            self.source_alert_worker is None
-            and self.ui_alert_store is not None
-            and enabled_sources(settings=self.settings)
-        ):
+        active_sources = enabled_sources(settings=self.settings) + enabled_prediction_profiles()
+        if self.source_alert_worker is None and self.ui_alert_store is not None and active_sources:
             self.source_alert_worker = SourceAlertWorker(
                 store=self.ui_alert_store,
                 fetcher=self._source_candles,
-                sources=enabled_sources(settings=self.settings),
+                sources=active_sources,
                 notify_sources=notify_sources(settings=self.settings),
             )
 
