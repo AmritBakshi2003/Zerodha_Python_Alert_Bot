@@ -158,7 +158,7 @@ class UiContext:
     source_alert_worker: SourceAlertWorker | None = None
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
-        if source == "crypto_showcase":
+        if source in ("crypto_showcase", "crypto_model"):
             from .chart.symbols import crypto_symbols
 
             return tuple(info.symbol for info in crypto_symbols())
@@ -177,7 +177,11 @@ class UiContext:
         if self.chart is None:
             return {}
         result: dict[str, list[dict[str, Any]]] = {}
-        fetch_source = "nse_delayed" if source == "nse_model" else source
+        fetch_source = source
+        if source == "nse_model":
+            fetch_source = "nse_delayed"
+        elif source == "crypto_model":
+            fetch_source = "crypto_showcase"
         for symbol in self._source_symbols(source):
             try:
                 payload = self.chart.candles(fetch_source, symbol, interval=5, limit=80)
