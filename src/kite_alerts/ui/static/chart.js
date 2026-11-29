@@ -50,6 +50,8 @@ const state = {
   chartType: "candles",
   indicators: { ema: true, rsi: true, macd: true, volume: true, orb: true, oi: true },
   log: false,
+  /** Bounded retries for a transient symbol-list failure. */
+  symbolRetries: 0,
   sources: [],
   symbols: [],
   payload: null,
@@ -363,19 +365,28 @@ async function loadSources() {
 async function loadSymbols() {
   const requestedSource = state.source;
   const select = byId("chart-symbol");
-  clear(select);
   let data = null;
   try {
     data = await api("/api/chart/symbols?source=" + encodeURIComponent(requestedSource));
   } catch (error) {
     if (requestedSource === state.source) {
-      message(error.message, "error");
+      state.symbolRetries = (state.symbolRetries || 0) + 1;
+      message(error.message + " — keeping the last symbol list.", "warning");
+      if (state.symbolRetries <= 3) {
+        window.setTimeout(function () {
+          if (requestedSource === state.source) {
+            loadSymbols();
+          }
+        }, 2000 * state.symbolRetries);
+      }
     }
     return;
   }
   if (requestedSource !== state.source) {
     return;
   }
+  state.symbolRetries = 0;
+  clear(select);
   state.symbols = data.symbols || [];
   state.symbols.forEach(function (info) {
     const option = document.createElement("option");
