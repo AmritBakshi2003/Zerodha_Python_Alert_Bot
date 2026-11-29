@@ -72,6 +72,40 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .skip-link:focus { left: 0; }
 
+/* ------------------------------------------------------------- hosted banner */
+
+.hosted-banner {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 0.86rem;
+}
+.hosted-banner[hidden] { display: none; }
+.hosted-banner strong { text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* A hosted deployment is read-only: hide the controls that would only 403. */
+body.is-hosted .side-nav a[data-route="settings"],
+body.is-hosted .side-nav a[data-route="connect"],
+body.is-hosted #settings-save,
+body.is-hosted .save-bar,
+body.is-hosted #connect-save,
+body.is-hosted #connect-start,
+body.is-hosted #connect-disconnect,
+body.is-hosted #connect-manual-button,
+body.is-hosted #telegram-find,
+body.is-hosted #test-alert-button,
+body.is-hosted #watchlist,
+body.is-hosted #watchlist-add,
+body.is-hosted #watchlist-status {
+  display: none;
+}
+
 /* ------------------------------------------------------------------- layout */
 
 .layout {

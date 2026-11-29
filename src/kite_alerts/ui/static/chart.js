@@ -9,6 +9,12 @@ import { alertRow, api, byId, clear, make, show } from "./dom.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
+import {
+  preferredSource,
+  shouldOpenLiveStream,
+  shouldShowWatchlist,
+  sourceAllowed,
+} from "./hosted.js";
 
 const KEYS = {
   source: "kiteAlertsChartSource",
@@ -64,6 +70,8 @@ const state = {
   statusVisible: true,
   market: null,
   clockSeconds: 0,
+  /** True on a read-only deployment: demo replay only, no live websocket. */
+  hosted: false,
 };
 
 /* --------------------------------------------------------------- persistence */
@@ -86,8 +94,9 @@ function store(key, value) {
 }
 
 function loadPreferences() {
-  const source = stored(KEYS.source, "nse_delayed");
-  state.source = SOURCE_IDS.indexOf(source) >= 0 ? source : "nse_delayed";
+  const source = stored(KEYS.source, preferredSource(state.hosted));
+  state.source = sourceAllowed(state.hosted, source) && SOURCE_IDS.indexOf(source) >= 0
+    ? source : preferredSource(state.hosted);
   state.symbol = stored(KEYS.symbol, "");
   const interval = Number(stored(KEYS.interval, "5"));
   state.interval = [1, 3, 5, 15].indexOf(interval) >= 0 ? interval : 5;
@@ -241,6 +250,9 @@ function renderSourceOptions() {
   const select = byId("chart-source");
   clear(select);
   state.sources.forEach(function (source) {
+    if (!sourceAllowed(state.hosted, source.id)) {
+      return;  // a hosted deployment must not offer the sources it cannot serve
+    }
     const option = document.createElement("option");
     option.value = source.id;
     option.textContent = source.label;
@@ -253,8 +265,10 @@ function renderSourceOptions() {
   });
   const current = sourceById(state.source);
   if (!current || current.enabled === false) {
-    const enabled = state.sources.filter(function (source) { return source.enabled !== false; });
-    state.source = enabled.length ? enabled[0].id : "nse_delayed";
+    const enabled = state.sources.filter(function (source) {
+      return source.enabled !== false && sourceAllowed(state.hosted, source.id);
+    });
+    state.source = enabled.length ? enabled[0].id : preferredSource(state.hosted);
     savePreferences();
   }
   select.value = state.source;
@@ -816,7 +830,7 @@ function renderWatchlist(data) {
     }
     list.appendChild(item);
   });
-  show(byId("watchlist-add"), state.source === "nse_delayed");
+  show(byId("watchlist-add"), shouldShowWatchlist(state.hosted) && state.source === "nse_delayed");
   byId("watchlist-status").textContent = "Updated " + (data.checked_at || "") + ".";
 }
 
@@ -1064,7 +1078,7 @@ function renderTickLatency(data) {
 
 function startLiveStream() {
   stopLiveStream();
-  if (state.source !== "kite_live" || !state.symbol) {
+  if (!shouldOpenLiveStream(state.hosted, state.source) || !state.symbol) {
     renderFeedStatus({ state: "disconnected" });
     return;
   }
@@ -1138,13 +1152,17 @@ function startLivePolling() {
     window.clearInterval(state.liveTimer);
     state.liveTimer = null;
   }
-  if (state.source === "kite_live") {
+  if (shouldOpenLiveStream(state.hosted, state.source)) {
     startLiveStream();
     return;
   }
   stopLiveStream();
   const bar = byId("live-feed-bar");
   if (bar) bar.hidden = true;
+  if (state.hosted) {
+    // A hosted instance serves the demo replay only; it never polls a provider.
+    return;
+  }
 
   const interval = pollIntervalMs(state.source);
   if (!interval) {
@@ -1349,6 +1367,7 @@ async function initChart() {
     if (about && about.simulate_kite) {
       state.isSimulated = true;
     }
+    state.hosted = Boolean(about && about.hosted === true);
   } catch (err) {}
   loadPreferences();
   applyPreferencesToControls();

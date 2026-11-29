@@ -9,6 +9,7 @@ import { initConnect, onShowConnect } from "./connect.js";
 import { initPractice, onShowPractice } from "./practice.js";
 import { initSettings, onShowSettings } from "./settings.js";
 import { onShowChart } from "./chart.js";
+import { HOSTED_BANNER_TEXT, isHosted, navRouteVisible } from "./hosted.js";
 
 const ROUTES = ["chart", "dashboard", "practice", "alerts", "settings", "connect", "help"];
 const TITLES = {
@@ -29,6 +30,7 @@ let practiceStarted = false;
 let settingsStarted = false;
 let connectStarted = false;
 let aboutLoaded = false;
+let hostedMode = false;
 
 /* ------------------------------------------------------------------ router */
 
@@ -126,7 +128,34 @@ function showPage(route, focus) {
 }
 
 function routeChange() {
-  showPage(currentRoute(), true);
+  const route = currentRoute();
+  if (hostedMode && !navRouteVisible(true, route)) {
+    // A bookmarked /#/settings on a read-only deployment: send the reader to a
+    // page that actually works instead of showing dead controls.
+    window.location.hash = "#/chart";
+    return;
+  }
+  showPage(route, true);
+}
+
+/* ------------------------------------------------------------- hosted mode */
+
+function applyHostedMode(data) {
+  if (!isHosted(data)) {
+    return;
+  }
+  hostedMode = true;
+  document.body.classList.add("is-hosted");
+  const text = byId("hosted-banner-text");
+  if (text) {
+    text.textContent = HOSTED_BANNER_TEXT;
+  }
+  show(byId("hosted-banner"), true);
+  document.querySelectorAll(".side-nav a").forEach(function (link) {
+    if (!navRouteVisible(true, link.dataset.route)) {
+      link.parentElement.hidden = true;
+    }
+  });
 }
 
 /* --------------------------------------------------------------- dashboard */
@@ -311,6 +340,7 @@ async function loadAbout(force) {
   try {
     const data = await api("/api/about");
     aboutLoaded = true;
+    applyHostedMode(data);
     byId("about-version").textContent = data.version;
     byId("about-mode").textContent = data.mode;
     byId("about-alerts-only").textContent = data.alerts_only_statement;
