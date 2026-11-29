@@ -54,7 +54,7 @@ class SourceAlertWorker:
     store: MultiSourceAlertStore
     fetcher: Callable[[str], Mapping[str, Sequence[CandleRow]]]
     sources: tuple[str, ...]
-    interval_seconds: float = 5.0
+    interval_seconds: float = 30.0
     clock: Callable[[], pd.Timestamp] = lambda: pd.Timestamp.now(tz=IST)
     notify_sources: tuple[str, ...] = ()
     on_notify: Callable[[SourceAlert], None] | None = None

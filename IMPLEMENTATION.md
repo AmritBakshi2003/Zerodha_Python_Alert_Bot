@@ -19,6 +19,8 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 Verified on branch `fix/p7-multisource-alerts` (P7, base `main` = `28f58d2`, the
 merge of PR #40), Python 3.14.7, new failing-first tests added (see P7 below),
+
+P9 branch `fix/p9-symbol-universe`: expanded symbol universes (see below).
 full suite green, coverage **92.83%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
@@ -93,6 +95,25 @@ labelled `/api/alerts/history`, and chart/dashboard/alerts UI surfaces.
 Note: the bot's existing 365-day alert retention is **unchanged**; the 7-day cap
 applies to the new labelled chart-alert store (characterisation tests for the
 bot's history still pass).
+
+
+P8 (this branch): live verification of P7 surfaces passed (all `/api/ui-alerts*`,
+`/api/chart/alerts`, `/api/chart/symbols`, `/api/alerts/history` → 200 with labels),
+but `/api/ui-alerts` reported `available: false` because a hosted function has a
+read-only filesystem. Failing-first tests reproduced the unavailable store;
+`UiContext` now falls back to `<tmp>/kite-alerts-ui/ui_alerts.db` when the project
+path cannot be created, so opted-in labelled alerts can be shown on Vercel
+(ephemeral by design). Also fixed the chart symbol picker: it used to clear the
+dropdown before fetching, so a transient 502 left it empty; it now keeps the
+last list, shows an honest warning and retries up to three times.
+
+
+P9 (this branch): **larger symbol universe** for the free chart sources. Delayed
+NSE default picker grew from 2 to 14 symbols (12 equities + NIFTY 50 / BANK NIFTY);
+Crypto showcase grew from 2 to 13 Kraken pairs. Every ticker/pair was verified
+against the live provider before adding it. The opt-in alert worker now evaluates
+the whole universe (not the first 2-3 symbols) at a 30-second poll to stay inside
+the free providers' rate limits. Docs updated.
 
 | Item | Status | Where |
 |---|---|---|

@@ -20,11 +20,37 @@ NSE_INDEX_MAP: dict[str, tuple[str, str]] = {
     "NSE:NIFTY BANK": ("^NSEBANK", "BANK NIFTY"),
 }
 
-DEFAULT_NSE_SYMBOLS: tuple[str, ...] = ("NSE:RELIANCE", "NSE:NIFTY 50")
+DEFAULT_NSE_SYMBOLS: tuple[str, ...] = (
+    "NSE:RELIANCE",
+    "NSE:TCS",
+    "NSE:INFY",
+    "NSE:HDFCBANK",
+    "NSE:ICICIBANK",
+    "NSE:SBIN",
+    "NSE:ITC",
+    "NSE:BHARTIARTL",
+    "NSE:MARUTI",
+    "NSE:ASIANPAINT",
+    "NSE:BAJFINANCE",
+    "NSE:TITAN",
+    "NSE:NIFTY 50",
+    "NSE:BANK NIFTY",
+)
 
 CRYPTO_SYMBOLS: tuple[SymbolInfo, ...] = (
     SymbolInfo("BTC", "BTC / USD", "XBTUSD"),
     SymbolInfo("ETH", "ETH / USD", "ETHUSD"),
+    SymbolInfo("SOL", "SOL / USD", "SOLUSD"),
+    SymbolInfo("XRP", "XRP / USD", "XRPUSD"),
+    SymbolInfo("ADA", "ADA / USD", "ADAUSD"),
+    SymbolInfo("DOGE", "DOGE / USD", "DOGEUSD"),
+    SymbolInfo("LINK", "LINK / USD", "LINKUSD"),
+    SymbolInfo("AVAX", "AVAX / USD", "AVAXUSD"),
+    SymbolInfo("DOT", "DOT / USD", "DOTUSD"),
+    SymbolInfo("BCH", "BCH / USD", "BCHUSD"),
+    SymbolInfo("LTC", "LTC / USD", "LTCUSD"),
+    SymbolInfo("UNI", "UNI / USD", "UNIUSD"),
+    SymbolInfo("ATOM", "ATOM / USD", "ATOMUSD"),
 )
 
 DEMO_SYMBOL = SymbolInfo("DEMO:FUT", "DEMO:FUT", "DEMO:FUT")
