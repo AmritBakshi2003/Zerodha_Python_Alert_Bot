@@ -1,18 +1,18 @@
-"""Hosted (Vercel) read-only mode.
+"""Hosted (Vercel) read-only mode — now OPT-IN only.
 
 The dashboard was designed to run on the owner's own PC: it writes ``.env``, a
 SQLite alert database, ``data/chart_watchlist.json`` and ``logs/``. A Vercel
 Function is stateless and its filesystem is read-only except ``/tmp``, so those
-writes are the source of the bare ``500 Internal Server Error`` the owner saw.
+writes can be unavailable there.
 
-This module is the single place that answers "is this a hosted deployment?" and
-the single guard that turns every mutating route into a clear ``403`` there.
-Local behaviour is unchanged: with no hosting variable set, ``is_hosted`` is
-false and every route works exactly as before.
+This module used to auto-detect hosting from Vercel's environment variables and
+turn every mutating route into a ``403 hosted_read_only``. Per the owner's
+decision, hosted/demo mode is now **opt-in**: the platform variables no longer
+switch it on, so a deployment runs the full app (all pages, all routes) unless
+``KITE_ALERTS_HOSTED=1`` is set explicitly.
 
-The hosted mode is deliberately *read-only*, not "writable into /tmp": settings
-and tokens saved into an ephemeral instance would silently disappear, and a
-demo deployment must never claim to connect a real Zerodha account.
+Host-trust is separate: ``ui.security.is_hosted_deployment`` still accepts
+Vercel's own host names, so the full app remains reachable on the public URL.
 """
 
 from __future__ import annotations
@@ -20,11 +20,13 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping
 
-#: Manual switch: ``1`` forces hosted mode, ``0`` forces it off. It overrides the
-#: platform variables, which is what the browser tests and a local rehearsal use.
+#: Manual, opt-in switch: ``1`` turns the read-only demo on, ``0`` leaves the
+#: full app running. Nothing else enables it.
 HOSTED_OVERRIDE_ENV = "KITE_ALERTS_HOSTED"
 
-#: Vercel sets at least one of these in every Function invocation.
+#: Platform variables are deliberately NOT used to detect demo mode any more:
+#: they only tell ``ui.security`` which Host headers to trust. Kept here as a
+#: documented list so the two concepts are not confused.
 HOSTED_ENV_VARS = ("VERCEL", "VERCEL_ENV", "VERCEL_URL")
 
 HOSTED_READ_ONLY_MESSAGE = (
@@ -49,19 +51,16 @@ class HostedReadOnlyError(Exception):
 
 
 def is_hosted(environ: Mapping[str, str] | None = None) -> bool:
-    """True when this process runs inside a hosted deployment.
+    """True only when ``KITE_ALERTS_HOSTED`` explicitly opts into the demo.
 
-    ``KITE_ALERTS_HOSTED=0`` (or ``false``/``no``/``off``) forces the answer to
-    false even when Vercel variables are present, so a test or a local rehearsal
-    can opt out. ``KITE_ALERTS_HOSTED=1`` forces it on.
+    Vercel's ``VERCEL``/``VERCEL_ENV``/``VERCEL_URL`` variables are ignored here;
+    they are used by the host-trust check in ``ui.security`` instead. A hosted
+    deployment therefore runs the **full app** by default, and the read-only demo
+    can be switched on deliberately if the owner wants it back.
     """
     env = os.environ if environ is None else environ
     override = str(env.get(HOSTED_OVERRIDE_ENV, "") or "").strip().lower()
-    if override in {"0", "false", "no", "off"}:
-        return False
-    if override in {"1", "true", "yes", "on"}:
-        return True
-    return any(bool(env.get(name)) for name in HOSTED_ENV_VARS)
+    return override not in {"", "0", "false", "no", "off"}
 
 
 def write_guard(hosted: bool) -> Callable[[], None]:

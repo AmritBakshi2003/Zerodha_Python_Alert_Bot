@@ -372,13 +372,17 @@ when a contract has ≤2 days left.
 - After a reconnect, the gap is back-filled without re-alerting already-seen minutes.
 - Rule exceptions are logged and treated as "unavailable", never as a crash.
 
-## Hosted (read-only) demo
+## Hosted deployment (full app by default)
 
-The same dashboard can be deployed for public viewing on Vercel. In that mode it
-becomes a **read-only demo**: every settings / connect / alert / watchlist /
-login mutation is refused with `403 hosted_read_only`, the chart defaults to the
-offline demo replay, the read-only banner is shown and the frontend hides the
-controls that would only fail.
+The same dashboard can be deployed on Vercel. By default it runs **the full app**:
+all pages (Settings, Connect/Zerodha login, Alerts, watchlist, test alerts) are
+available and no read-only banner is shown. Set `KITE_ALERTS_HOSTED=1` as a Vercel
+environment variable to opt back into the old **read-only demo** mode.
+
+The hosted function has no persistent files and no bot process; writes that
+cannot succeed are answered with `503 storage_unavailable`. There is no user
+authentication on the dashboard — see `docs/hosted-demo.md` before exposing
+writable pages publicly.
 
 ```bash
 pip install -r requirements-hosted.txt   # the set for the hosted function (no kiteconnect)

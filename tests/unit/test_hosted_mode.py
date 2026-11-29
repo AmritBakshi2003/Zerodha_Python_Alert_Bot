@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient
 
 from kite_alerts.ui import app as app_module
 from kite_alerts.ui.app import build_context, create_app
+from kite_alerts.ui.hosted import is_hosted
 from kite_alerts.ui.routes import shared as routes_shared
 from unit.ui_support import BASE_URL, DashboardClient
 
@@ -296,6 +297,41 @@ def test_t3_hosted_requirements_exclude_the_trading_sdk() -> None:
 
 
 # --------------------------------------------------------------------------- H2 (fix phase)
+# --------------------------------------------------------------------------- H5 (opt-in demo)
+def test_h5_hosted_mode_is_opt_in_not_platform_detected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Vercel variables alone must NOT turn the full app into the read-only demo."""
+    monkeypatch.delenv("KITE_ALERTS_HOSTED", raising=False)
+    for env in (
+        {"VERCEL": "1"},
+        {"VERCEL_ENV": "production"},
+        {"VERCEL_URL": "app.vercel.app"},
+        {"VERCEL": "1", "VERCEL_ENV": "production", "VERCEL_URL": "app.vercel.app"},
+    ):
+        assert is_hosted(env) is False, env
+    assert is_hosted({"KITE_ALERTS_HOSTED": "1"}) is True
+
+
+def test_h5_public_deployment_runs_the_full_app(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With Vercel vars set but no override, all pages and mutations are available."""
+    monkeypatch.delenv("KITE_ALERTS_HOSTED", raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
+    assert context.hosted is False
+
+    client = DashboardClient(create_app(context), base_url=BASE_URL)
+    about = client.get("/api/about").json()
+    assert about["hosted"] is False
+
+    saved = client.put("/api/settings", json={"values": {"SYMBOLS": "NSE:TEST"}})
+    assert saved.status_code == 200, saved.text
+    assert saved.json().get("code") != "hosted_read_only"
+
+
 def test_unhandled_error_in_hosted_mode_returns_the_hosted_aware_payload(
     tmp_path: Path,
 ) -> None:
