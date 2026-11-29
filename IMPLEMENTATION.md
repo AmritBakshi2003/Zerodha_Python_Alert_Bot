@@ -164,6 +164,17 @@ now carries a purpose hint. Failing-first: 2 Node assertions + 1 Python static
 assertion failed on base, now green; the browser e2e was extended to cover
 buttons. Full suite **1033 passed**, coverage **92.28%**.
 
+
+P14 (this branch): **chart alert line follows source + symbol** (frontend only,
+backend untouched). `refreshAlerts()` now reads `/api/chart/alerts` for the
+selected source/symbol, filters through the pure `chart_alerts.js` helpers, and
+uses `/api/alerts/recent` only for `kite_live` bot alerts (labelled LIVE and
+filtered by symbol). Source and symbol change handlers refresh the line
+immediately. Failing-first: 3 static + 3 Node tests failed on base, now green;
+browser e2e with seeded crypto/NSE alerts passed (crypto BTC -> SHOWCASE only,
+NSE NIFTY 50 -> DELAYED only, ETH -> none). Full suite **1036 passed**,
+coverage **92.28%**; ruff/black/mypy clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

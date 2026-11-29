@@ -6,6 +6,7 @@
  */
 
 import { alertRow, api, byId, clear, make, show } from "./dom.js";
+import { alertsForSelection, asChartAlert } from "./chart_alerts.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -226,20 +227,45 @@ async function refreshStatus() {
 }
 
 async function refreshAlerts() {
-  try {
-    const data = await api("/api/alerts/recent?limit=8");
-    const items = data.items || [];
-    const feed = byId("chart-alert-feed");
+  const requested = { source: state.source, symbol: state.symbol };
+  const feed = byId("chart-alert-feed");
+  if (!requested.symbol) {
     clear(feed);
-    items.forEach(function (item) {
-      feed.appendChild(alertRow(item));
-    });
-    byId("chart-alert-count").textContent = "Alerts: " + items.length;
-    byId("chart-alert-summary").textContent = items.length
-      ? "newest " + items.length : "none yet";
-  } catch (error) {
-    /* the status strip already shows that the dashboard is unreachable */
+    byId("chart-alert-count").textContent = "Alerts: 0";
+    byId("chart-alert-summary").textContent = "choose a symbol";
+    return;
   }
+  let items = [];
+  try {
+    const params = new URLSearchParams();
+    params.set("source", requested.source);
+    params.set("symbol", requested.symbol);
+    params.set("limit", "8");
+    const data = await api("/api/chart/alerts?" + params.toString());
+    items = (data.alerts || []).map(asChartAlert);
+  } catch (error) {
+    /* the status strip already reports a disconnected dashboard */
+  }
+  if (requested.source !== state.source || requested.symbol !== state.symbol) {
+    return; // a newer selection won the race
+  }
+  if (requested.source === "kite_live") {
+    // Kite live alerts come from the bot's journal; label and filter them here.
+    try {
+      const bot = await api("/api/alerts/recent?limit=20");
+      items = (bot.items || []).map(asChartAlert);
+    } catch (error) {
+      /* keep the last known live rows */
+    }
+  }
+  const rows = alertsForSelection(items, requested.source, requested.symbol);
+  clear(feed);
+  rows.forEach(function (item) {
+    feed.appendChild(alertRow(item));
+  });
+  byId("chart-alert-count").textContent = "Alerts: " + rows.length;
+  byId("chart-alert-summary").textContent = rows.length
+    ? "newest " + rows.length : "none yet";
 }
 
 /* ------------------------------------------------------------- data sources */
@@ -1265,12 +1291,14 @@ function bindControls() {
     await loadSymbols();
     await loadChart();
     await loadWatchlist();
+    await refreshAlerts();
     startLivePolling();
   });
   byId("chart-symbol").addEventListener("change", function (event) {
     state.symbol = event.target.value;
     savePreferences();
     loadChart();
+    refreshAlerts();
   });
   byId("chart-interval").addEventListener("change", function (event) {
     state.interval = Number(event.target.value);
