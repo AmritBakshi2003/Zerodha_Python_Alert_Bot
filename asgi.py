@@ -10,9 +10,11 @@ because ``vercel.json`` ships the static assets and Vercel exposes the host name
 it serves this build from (``VERCEL_URL`` and friends), which the middleware
 accepts. A local run is untouched and remains loopback-only.
 
-The deployment is a read-only demo shell: there is no ``.env``, no alert
-database and no bot process in the bundle, so it cannot place orders, read
-credentials or send notifications.
+The deployment runs the **full app** by default (no shared credentials, no bot
+process and no persistent database are bundled). The read-only demo mode is an
+explicit opt-in via ``KITE_ALERTS_HOSTED=1``; it hides the writable surfaces and
+returns ``403 hosted_read_only`` for mutations. Alerts-only remains enforced in
+both modes: no order API exists anywhere in the package.
 """
 
 from __future__ import annotations

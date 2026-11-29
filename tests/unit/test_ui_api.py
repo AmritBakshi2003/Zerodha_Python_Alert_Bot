@@ -361,7 +361,7 @@ class TestAboutAndSecrets:
             "KITE_API_SECRET": "SECRET-MARKER-9c2b",
             "KITE_ACCESS_TOKEN": "TOKEN-MARKER-77d0",
             "TELEGRAM_BOT_TOKEN": "123456:TELEGRAM-MARKER-abc",
-            "TELEGRAM_CHAT_ID": "CHAT-MARKER-555",
+            "TELEGRAM_CHAT_ID": "5559876543",
             "SLACK_WEBHOOK_URL": "https://hooks.slack.com/services/SLACK-MARKER-zzz",
             "NOTIFY_CHANNELS": "console,telegram,slack",
             "SYMBOLS": "NSE:TEST",

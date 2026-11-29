@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from ..hosted import write_guard
 from ..kite_connect import STATE_COOKIE, ConnectError
-from ..security import require_csrf_token, require_same_origin
+from ..security import request_is_https, require_csrf_token, require_same_origin
 from ..settings_schema import connect_payload
 from .shared import ManualToken, _error
 
@@ -49,6 +49,7 @@ def kite_router(context: UiContext) -> APIRouter:
             max_age=start.expires_in,
             httponly=True,
             samesite="lax",
+            secure=request_is_https(request),
             path="/",
         )
         return response

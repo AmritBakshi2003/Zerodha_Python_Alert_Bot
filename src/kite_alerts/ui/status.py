@@ -62,6 +62,8 @@ class BotStatus:
     detail: str
     endpoint: str
     health_status: str | None = None
+    #: Delivery health from the bot's hub (failed sends / dead letters), if any.
+    notifications: dict[str, Any] | None = None
     checked_at: str = ""
 
     def as_dict(self) -> dict[str, Any]:
@@ -141,11 +143,13 @@ class StatusService:
                 f"The bot is running but its health check returns '{health_status}'. "
                 "Check the window running `kite-alerts run` for the reason."
             )
+        notifications = payload.get("notifications")
         return BotStatus(
             running=True,
             label="Bot running",
             detail=detail,
             endpoint=url,
             health_status=health_status,
+            notifications=notifications if isinstance(notifications, dict) else None,
             checked_at=now,
         )

@@ -186,6 +186,20 @@ function renderStatus(data) {
   byId("count-buys").textContent = String(today.buys || 0);
   byId("count-sells").textContent = String(today.sells || 0);
   byId("counts-date").textContent = today.date ? "Date " + today.date + " (IST)" : "";
+  const delivery = data.status && data.status.notifications;
+  const warning = byId("notification-warning");
+  if (warning) {
+    const failed = delivery ? Number(delivery.failed || 0) : 0;
+    const dead = delivery ? Number(delivery.dead_letters || 0) : 0;
+    if (failed || dead) {
+      warning.textContent =
+        "Some alerts could not be delivered (" + failed + " failed, " + dead +
+        " in the dead-letter log). Check your notification settings and the bot's logs.";
+      show(warning, true);
+    } else {
+      show(warning, false);
+    }
+  }
 }
 
 async function refreshStatus() {

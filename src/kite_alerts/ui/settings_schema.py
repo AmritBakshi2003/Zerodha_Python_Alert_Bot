@@ -135,6 +135,22 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             unit="days",
         ),
         FieldSpec(
+            "KITE_ALERTS_ALERT_SOURCES",
+            ("alert_sources",),
+            "advanced",
+            "Chart alert sources (opt-in)",
+            "Comma-separated: nse_delayed, crypto_showcase. Labelled, display-only alerts.",
+            advanced=True,
+        ),
+        FieldSpec(
+            "KITE_ALERTS_NOTIFY_SOURCES",
+            ("notify_sources",),
+            "advanced",
+            "Chart sources with in-app notes",
+            "Comma-separated subset of the sources above; sends no external messages.",
+            advanced=True,
+        ),
+        FieldSpec(
             "OVERRIDES_FILE",
             ("overrides_file",),
             "instruments",

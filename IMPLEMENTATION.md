@@ -17,13 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/p8-live-p7-verification` (P8, base `main` = `d987bdb`, the
-merge of PR #41), Python 3.14.7, new failing-first tests added (see P8 below),
-full suite green, coverage **92.83%** (floor 85%), `ruff check` clean,
-`ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
-`black --check` clean, `mypy src/kite_alerts` clean (96 source files),
-`tests/test_alerts_only.py` green, 33 Node JS tests green, hosted Playwright suite
-green, `scripts/smoke_hosted.py` green (6 steps).
+Verified on branch `fix/p11-correctness` (P11, base `main` = latest): full suite green, coverage **92.12%** (floor 85%), `ruff check` / `black --check` / `mypy` clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -104,6 +98,22 @@ path cannot be created, so opted-in labelled alerts can be shown on Vercel
 (ephemeral by design). Also fixed the chart symbol picker: it used to clear the
 dropdown before fetching, so a transient 502 left it empty; it now keeps the
 last list, shows an honest warning and retries up to three times.
+
+
+P11 (this branch): correctness fixes from the Telegram/Kite and Settings reviews:
+
+- Chart-alert opt-in keys are now real `Settings` fields (`alert_sources`,
+  `notify_sources`) read from `.env`, so the documented opt-in works locally;
+  helpers accept loaded settings, with environment fallback on Vercel.
+- Telegram `ok:false` + `error_code:429` now raises `RateLimitedError` with the
+  provider's `retry_after`; `TELEGRAM_CHAT_ID` is validated as numeric when the
+  channel is enabled.
+- "Find my chat id" now auto-saves the discovered id (with a clear fallback message).
+- Connect state cookie is `Secure` on HTTPS; `asgi.py` and `app.py` stale docstrings
+  corrected; notifier health (`failed`, `dead_letters`) is surfaced in `/api/status`
+  with a dashboard warning.
+- Failing-first: 9 tests failed on base, all green after the fix.
+
 
 | Item | Status | Where |
 |---|---|---|

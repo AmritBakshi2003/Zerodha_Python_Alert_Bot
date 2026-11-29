@@ -29,7 +29,8 @@ The handlers live in :mod:`kite_alerts.ui.routes` (dashboard shell, overview,
 alerts, settings, kite, chart, practice); this module owns the app object, the
 lifespan, the security middleware and the static mount.
 
-C3 adds ``/api/replay`` and ``/api/run`` (start/stop + log stream).
+The dashboard never starts or stops the bot; alerts are produced by the
+``kite-alerts run`` process, which the UI only observes through its ``/health``.
 """
 
 from __future__ import annotations
@@ -275,13 +276,13 @@ class UiContext:
         if (
             self.source_alert_worker is None
             and self.ui_alert_store is not None
-            and enabled_sources()
+            and enabled_sources(settings=self.settings)
         ):
             self.source_alert_worker = SourceAlertWorker(
                 store=self.ui_alert_store,
                 fetcher=self._source_candles,
-                sources=enabled_sources(),
-                notify_sources=notify_sources(),
+                sources=enabled_sources(settings=self.settings),
+                notify_sources=notify_sources(settings=self.settings),
             )
 
     # ------------------------------------------------------------------ lifecycle
