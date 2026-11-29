@@ -8,10 +8,11 @@ import time
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ..chart.types import ChartError
+from ..hosted import write_guard
 from ..live_feed import SSEClient
 from ..security import require_csrf_token, require_same_origin
 from .shared import WatchlistSymbol, _error
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 def chart_router(context: UiContext) -> APIRouter:
     """Build the router for the chart workstation."""
     router = APIRouter()
+    guard = write_guard(bool(context.hosted))
 
     def chart_guard() -> None:
         assert context.chart is not None
@@ -109,7 +111,7 @@ def chart_router(context: UiContext) -> APIRouter:
         except ChartError as exc:
             return chart_failure(exc)
 
-    @router.post("/api/chart/watchlist")
+    @router.post("/api/chart/watchlist", dependencies=[Depends(guard)])
     def chart_watchlist_add(request: Request, payload: WatchlistSymbol) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)
@@ -120,7 +122,7 @@ def chart_router(context: UiContext) -> APIRouter:
         except ChartError as exc:
             return chart_failure(exc)
 
-    @router.delete("/api/chart/watchlist")
+    @router.delete("/api/chart/watchlist", dependencies=[Depends(guard)])
     def chart_watchlist_remove(request: Request, payload: WatchlistSymbol) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)

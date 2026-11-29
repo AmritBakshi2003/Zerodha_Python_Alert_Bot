@@ -1,0 +1,25 @@
+# Hosted (read-only demo) dependency set for Vercel's Python builder.
+#
+# The dashboard on a hosting platform is a read-only demo: it serves the shell,
+# the demo replay and the delayed/crypto chart, and refuses every mutating route
+# (see src/kite_alerts/ui/hosted.py). It never connects to Zerodha, so the
+# trading SDK and its Twisted/autobahn websocket stack are not installed here.
+# That keeps the serverless bundle small and removes a whole dependency tree the
+# demo cannot use.
+#
+# Local users keep installing the full mirror in requirements.txt (or
+# `pip install -e ".[dev]"`). If the owner points Vercel at this file instead,
+# `asgi.py` must still import: tests/unit/test_hosted_mode.py::test_t3_* proves
+# it does with kiteconnect, twisted and autobahn blocked.
+pandas>=2.0,<3
+numpy>=1.24,<2.5
+pydantic>=2.5,<3
+python-dotenv>=1.0
+PyYAML>=6.0
+requests>=2.31
+tzdata>=2024.1
+# Dashboard / ASGI runtime (the `ui` extra).
+fastapi>=0.110,<1
+uvicorn>=0.29,<1
+yfinance>=0.2.54,<1.9
+httpx>=0.27,<1

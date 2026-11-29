@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from ..hosted import write_guard
 from ..security import require_csrf_token, require_same_origin
 from .shared import _ndjson
 
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
 def alerts_router(context: UiContext) -> APIRouter:
     """Build the router for alert reads, the demo replay and the test alert."""
     router = APIRouter()
+    guard = write_guard(bool(context.hosted))
 
     @router.get("/api/alerts/recent")
     def recent(
@@ -53,7 +55,7 @@ def alerts_router(context: UiContext) -> APIRouter:
             headers={"Cache-Control": "no-store"},
         )
 
-    @router.post("/api/test-alert")
+    @router.post("/api/test-alert", dependencies=[Depends(guard)])
     def test_alert(request: Request) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)

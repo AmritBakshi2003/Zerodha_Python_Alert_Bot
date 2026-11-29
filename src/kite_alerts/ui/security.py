@@ -79,7 +79,9 @@ LOOPBACK_ONLY_MESSAGE = (
 
 DNS_REBINDING_MESSAGE = (
     "Refused: this request arrived with the unexpected host name {host!r}. "
-    "Open the dashboard at http://127.0.0.1:8765 (or localhost) instead."
+    "Open the dashboard at http://127.0.0.1:8765 (or localhost) instead. "
+    "For a deliberate deployment, set KITE_ALERTS_ALLOWED_HOSTS to the host name(s) "
+    "it should answer to."
 )
 
 CROSS_SITE_MESSAGE = (
@@ -111,15 +113,29 @@ def resolve_csrf(request: Request) -> tuple[str, bool]:
     return secrets.token_urlsafe(32), True
 
 
-def set_csrf_cookie(response: Response, token: str) -> None:
-    """Attach the session CSRF cookie (HttpOnly, SameSite=Strict, no expiry)."""
+def set_csrf_cookie(response: Response, token: str, *, secure: bool = False) -> None:
+    """Attach the session CSRF cookie (HttpOnly, SameSite=Strict, no expiry).
+
+    ``secure`` is set when the request arrived over HTTPS (directly or through
+    a proxy that set ``X-Forwarded-Proto: https``), so a hosted deployment never
+    sends the token over plain HTTP (H1 / T7).
+    """
     response.set_cookie(
         CSRF_COOKIE_NAME,
         token,
         httponly=True,
         samesite="strict",
+        secure=secure,
         path="/",
     )
+
+
+def request_is_https(request: Request) -> bool:
+    """True for a direct HTTPS request or one behind an HTTPS-terminating proxy."""
+    if request.url.scheme == "https":
+        return True
+    forwarded = (request.headers.get("x-forwarded-proto") or "").split(",", 1)[0]
+    return forwarded.strip().lower() == "https"
 
 
 def require_csrf_token(request: Request) -> None:

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from ..hosted import write_guard
 from ..kite_connect import STATE_COOKIE, ConnectError
 from ..security import require_csrf_token, require_same_origin
 from ..settings_schema import connect_payload
@@ -19,8 +20,9 @@ if TYPE_CHECKING:
 def kite_router(context: UiContext) -> APIRouter:
     """Build the router for the guided Kite Connect surface."""
     router = APIRouter()
+    guard = write_guard(bool(context.hosted))
 
-    @router.post("/api/kite/login")
+    @router.post("/api/kite/login", dependencies=[Depends(guard)])
     def kite_login(request: Request) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)
@@ -51,7 +53,7 @@ def kite_router(context: UiContext) -> APIRouter:
         )
         return response
 
-    @router.get("/kite/start", include_in_schema=False)
+    @router.get("/kite/start", include_in_schema=False, dependencies=[Depends(guard)])
     def kite_start() -> RedirectResponse:
         assert context.kite is not None
         target = context.kite.pending_login_url()
@@ -62,7 +64,7 @@ def kite_router(context: UiContext) -> APIRouter:
     def _failed_callback(code: str) -> RedirectResponse:
         return RedirectResponse(f"/?connect={code}#/connect", status_code=303)
 
-    @router.get("/callback", include_in_schema=False)
+    @router.get("/callback", include_in_schema=False, dependencies=[Depends(guard)])
     def callback(
         request: Request,
         request_token: str = "",
@@ -82,7 +84,7 @@ def kite_router(context: UiContext) -> APIRouter:
         response.delete_cookie(STATE_COOKIE, path="/")
         return response
 
-    @router.post("/api/kite/manual-token")
+    @router.post("/api/kite/manual-token", dependencies=[Depends(guard)])
     def manual_token(request: Request, payload: ManualToken) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)
@@ -106,7 +108,7 @@ def kite_router(context: UiContext) -> APIRouter:
         )
         return payload
 
-    @router.post("/api/kite/disconnect")
+    @router.post("/api/kite/disconnect", dependencies=[Depends(guard)])
     def kite_disconnect(request: Request) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)
@@ -119,7 +121,7 @@ def kite_router(context: UiContext) -> APIRouter:
         return context.kite.data_sources(force=refresh)
 
     # ------------------------------------------------------- simulator controls
-    @router.post("/api/kite/simulate/disconnect")
+    @router.post("/api/kite/simulate/disconnect", dependencies=[Depends(guard)])
     def sim_disconnect(request: Request) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)
@@ -128,7 +130,7 @@ def kite_router(context: UiContext) -> APIRouter:
         context.simulator.trigger_disconnect()
         return JSONResponse({"ok": True, "action": "disconnect"})
 
-    @router.post("/api/kite/simulate/token-expiry")
+    @router.post("/api/kite/simulate/token-expiry", dependencies=[Depends(guard)])
     def sim_token_expiry(request: Request) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)
@@ -137,7 +139,7 @@ def kite_router(context: UiContext) -> APIRouter:
         context.simulator.trigger_token_expiry()
         return JSONResponse({"ok": True, "action": "token_expiry"})
 
-    @router.post("/api/kite/simulate/reconnect")
+    @router.post("/api/kite/simulate/reconnect", dependencies=[Depends(guard)])
     def sim_reconnect(request: Request) -> JSONResponse:
         require_same_origin(request)
         require_csrf_token(request)

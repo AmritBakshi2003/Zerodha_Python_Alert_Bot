@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 
-from ..security import resolve_csrf, set_csrf_cookie
-from .shared import LICENSE_FILE, NOTICE_FILE, load_index_html
+from ..security import request_is_https, resolve_csrf, set_csrf_cookie
+from .shared import _INDEX_FALLBACK, LICENSE_FILE, NOTICE_FILE, load_index_html
 
 
 def dashboard_router() -> APIRouter:
@@ -17,15 +17,24 @@ def dashboard_router() -> APIRouter:
     def index(request: Request) -> Response:
         token, issued = resolve_csrf(request)
         html = load_index_html()
-        if "</head>" in html:
-            html = html.replace(
-                "</head>",
-                f'<meta name="kite-alerts-csrf" content="{token}">\n</head>',
-                1,
+        if html is None:
+            # The static bundle was not shipped (e.g. a hosted function bundle
+            # that omitted it). Answer honestly with a page, never a bare 500.
+            response = HTMLResponse(
+                _INDEX_FALLBACK,
+                status_code=503,
+                media_type="text/html; charset=utf-8",
             )
-        response = HTMLResponse(html, media_type="text/html; charset=utf-8")
+        else:
+            if "</head>" in html:
+                html = html.replace(
+                    "</head>",
+                    f'<meta name="kite-alerts-csrf" content="{token}">\n</head>',
+                    1,
+                )
+            response = HTMLResponse(html, media_type="text/html; charset=utf-8")
         if issued:
-            set_csrf_cookie(response, token)
+            set_csrf_cookie(response, token, secure=request_is_https(request))
         return response
 
     @router.get("/license", include_in_schema=False)

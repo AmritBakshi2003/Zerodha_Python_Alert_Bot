@@ -32,7 +32,7 @@ from fastapi.testclient import TestClient
 from kite_alerts.ui import app as app_module
 from kite_alerts.ui.app import build_context, create_app
 from kite_alerts.ui.routes import shared as routes_shared
-from unit.ui_support import BASE_URL, DashboardClient, make_client
+from unit.ui_support import BASE_URL, DashboardClient
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,11 +68,11 @@ READ_ONLY_ROUTES: tuple[str, ...] = (
     "/api/chart/clock",
     "/api/chart/feed-status",
     "/api/chart/watchlist?source=demo",
-    "/api/chart/candles?source=demo&symbol=DEMO:NIFTY&interval=5",
+    "/api/chart/candles?source=demo&symbol=DEMO:FUT&interval=5",
 )
 
 
-@pytest.fixture()
+@pytest.fixture
 def hosted_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """A deployment that declares itself hosted, as Vercel does."""
     monkeypatch.setenv("KITE_ALERTS_HOSTED", "1")
@@ -130,9 +130,7 @@ def test_t2_unwritable_settings_returns_json_503(tmp_path: Path) -> None:
     blocked = tmp_path / "blocked"
     blocked.write_text("this is a file, not a directory", encoding="utf-8")
     context = build_context(env_file=blocked / ".env", db_path=tmp_path / "alerts.db")
-    client = DashboardClient(
-        create_app(context), base_url=BASE_URL, raise_server_exceptions=False
-    )
+    client = DashboardClient(create_app(context), base_url=BASE_URL, raise_server_exceptions=False)
     response = client.put("/api/settings", json={"values": {"SYMBOLS": "NSE:TEST"}})
     assert response.status_code == 503, response.text
     payload = response.json()
@@ -145,9 +143,7 @@ def test_t2_unwritable_watchlist_returns_json_503(tmp_path: Path) -> None:
     blocked = tmp_path / "blocked"
     blocked.write_text("this is a file, not a directory", encoding="utf-8")
     context = build_context(env_file=blocked / ".env", db_path=tmp_path / "alerts.db")
-    client = DashboardClient(
-        create_app(context), base_url=BASE_URL, raise_server_exceptions=False
-    )
+    client = DashboardClient(create_app(context), base_url=BASE_URL, raise_server_exceptions=False)
     response = client.post(
         "/api/chart/watchlist",
         json={"source": "nse_delayed", "symbol": "NSE:INFY"},

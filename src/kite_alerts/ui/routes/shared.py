@@ -39,12 +39,16 @@ _INDEX_FALLBACK = (
 )
 
 
-def load_index_html() -> str:
-    """Return the dashboard HTML, or an honest fallback if it was not bundled."""
+def load_index_html() -> str | None:
+    """Return the dashboard HTML, or ``None`` if it was not bundled.
+
+    A hosted bundle can omit ``static/``; the caller turns that into a friendly
+    503 page instead of a bare 500 (H1 / T5).
+    """
     try:
         return INDEX_FILE.read_text(encoding="utf-8")
     except OSError:
-        return _INDEX_FALLBACK
+        return None
 
 
 MODE = (

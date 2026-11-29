@@ -106,6 +106,7 @@ def test_about_payload_keeps_its_recorded_shape(tmp_path: Path) -> None:
         "mode",
         "alerts_only",
         "alerts_only_statement",
+        "hosted",
         "checklist",
         "attribution",
         "settings_error",
@@ -120,6 +121,7 @@ def test_about_payload_keeps_its_recorded_shape(tmp_path: Path) -> None:
     }
     assert payload["alerts_only"] is True
     assert payload["demo"] is True
+    assert payload["hosted"] is False  # a plain local run stays writable
     assert "never places" in payload["alerts_only_statement"]
     assert payload["attribution"]["license_url"] == "/license"
     assert payload["attribution"]["notice_url"] == "/notice"

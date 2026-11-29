@@ -10,6 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Protocol
 
@@ -19,6 +20,7 @@ import requests
 from ...config.settings import Settings
 from ...core.clock import IST, to_ist_ts
 from ...demo import synthetic_day
+from ..hosted import is_hosted
 from .resilience import ProviderCache
 from .symbols import (
     DEMO_SYMBOL,
@@ -76,10 +78,33 @@ def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
     return result.dropna(subset=["open", "high", "low", "close"])
 
 
+def _prepare_yfinance_cache(yf: Any) -> None:
+    """Point yfinance's timezone cache at a writable directory when hosted.
+
+    yfinance stores a ``tz`` cache next to its package (or in the user's home).
+    A hosted bundle is read-only apart from ``/tmp``, so the first request would
+    fail with ``PermissionError`` (H1). Locally this is a no-op: the default
+    location is writable and keeps its cache across runs.
+    """
+    if not is_hosted():
+        return
+    setter = getattr(yf, "set_tz_cache_location", None)
+    if setter is None:  # pragma: no cover - very old yfinance
+        return
+    target = Path("/tmp/yfinance-cache")
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        setter(str(target))
+    except (AttributeError, OSError, TypeError):
+        # A missing cache only costs a re-download; never fail the request.
+        log.info("yfinance timezone cache could not be redirected")
+
+
 def yfinance_history(provider_symbol: str, interval: int) -> pd.DataFrame:
     """Default delayed-NSE fetch. Imported lazily so the bot never needs yfinance."""
     import yfinance as yf
 
+    _prepare_yfinance_cache(yf)
     period = "5d" if interval == 1 else "1mo"
     frame = yf.Ticker(provider_symbol).history(
         period=period,
