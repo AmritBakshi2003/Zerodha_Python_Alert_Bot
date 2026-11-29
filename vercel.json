@@ -3,6 +3,7 @@
   "functions": {
     "asgi.py": {
       "includeFiles": "{src/kite_alerts/ui/static/**,config/**}",
+      "excludeFiles": "{tests/**,scripts/**,legacy/**,deploy/**,docs/**,.github/**,demo_output.txt,IMPLEMENTATION.md,.env,.env.*,*.db,data/**,logs/**,**/__pycache__/**,**/*.pyc}",
       "maxDuration": 30
     }
   }
