@@ -3,10 +3,10 @@ import test from "node:test";
 
 import { tipForAction, tipForField } from "../../src/kite_alerts/ui/static/tooltip.js";
 
-test("field tooltip uses the field's plain-language help text", () => {
+test("field tooltip names the field and explains it", () => {
   assert.equal(
     tipForField({ key: "EMA_FAST", label: "Fast EMA", help: "Short moving average." }),
-    "Short moving average.",
+    "Fast EMA — Short moving average.",
   );
   assert.equal(tipForField({ label: "Only a label" }), "Only a label");
   assert.equal(tipForField({}), "");
