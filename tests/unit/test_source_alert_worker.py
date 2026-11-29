@@ -58,6 +58,23 @@ class TestSourceAlertWorker:
         assert worker.step(now=now) == 0  # same closed candle: no re-evaluation
         assert calls == ["nse_delayed"]
 
+    def test_none_numeric_values_are_coerced_to_zero(self) -> None:
+        frame = candles_to_frame(
+            [
+                {
+                    "time": int(pd.Timestamp("2026-11-29 10:00", tz="UTC").timestamp()),
+                    "open": 1,
+                    "high": 2,
+                    "low": 0.5,
+                    "close": 1.5,
+                    "volume": None,
+                    "oi": None,
+                }
+            ]
+        )
+        assert float(frame["volume"].iloc[0]) == 0.0
+        assert float(frame["oi"].iloc[0]) == 0.0
+
     def test_frames_use_ist_and_all_ohlc_fields(self) -> None:
         frame = candles_to_frame(
             [

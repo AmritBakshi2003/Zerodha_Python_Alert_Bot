@@ -24,6 +24,15 @@ log = logging.getLogger(__name__)
 CandleRow = Mapping[str, Any]
 
 
+def _number(value: Any) -> float:
+    """Chart candles can carry ``None`` for volume/OI; indicators need a float."""
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return result if result == result else 0.0  # NaN -> 0
+
+
 def candles_to_frame(candles: Sequence[CandleRow]) -> pd.DataFrame:
     """Build the indicator frame the evaluator expects from chart candles."""
     if not candles:
@@ -33,10 +42,10 @@ def candles_to_frame(candles: Sequence[CandleRow]) -> pd.DataFrame:
     )
     columns = ("open", "high", "low", "close", "volume")
     frame = pd.DataFrame(
-        {name: [float(row.get(name, 0.0)) for row in candles] for name in columns},
+        {name: [_number(row.get(name)) for row in candles] for name in columns},
         index=index,
     )
-    frame["oi"] = [float(row.get("oi", 0.0)) for row in candles]
+    frame["oi"] = [_number(row.get("oi")) for row in candles]
     return frame
 
 
@@ -81,7 +90,13 @@ class SourceAlertWorker:
                 log.warning("source alert fetch failed (%s): %s", source, type(exc).__name__)
                 continue
             for symbol, candles in series.items():
-                frame = candles_to_frame(candles)
+                try:
+                    frame = candles_to_frame(candles)
+                except Exception as exc:
+                    log.warning(
+                        "bad candle payload (%s/%s): %s", source, symbol, type(exc).__name__
+                    )
+                    continue
                 if frame.empty:
                     continue
                 stamp = str(frame.index[-1].isoformat())
