@@ -20,6 +20,8 @@ def test_settings_fields_and_actions_have_tips() -> None:
     assert "attachTooltips" in js
     assert "tipForField" in js
     assert "tipForAction" in js
+    assert "Puts this field back to its default" in js
+    assert "Removes the saved secret" in js
 
 
 def test_tooltip_module_hides_on_mouseleave() -> None:

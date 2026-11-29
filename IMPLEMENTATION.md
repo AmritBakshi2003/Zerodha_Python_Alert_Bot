@@ -155,6 +155,15 @@ Failing-first: 6 tests failed on base (4 Python static, 2 Node), now green;
 Playwright e2e (forced hover then mouseout) passed. Full suite **1029 passed**,
 coverage **92.25%**; ruff/black/mypy clean.
 
+
+P13 follow-up (hover hints): verified in a real browser that hovering Save,
+Check, Reset-to-default and a field shows a hint and moving away hides it. Fixed
+the two gaps found: `tipForField` now names the field as well as explaining it,
+and every Settings button (Reset to default, Clear secret, Reset everything)
+now carries a purpose hint. Failing-first: 2 Node assertions + 1 Python static
+assertion failed on base, now green; the browser e2e was extended to cover
+buttons. Full suite **1033 passed**, coverage **92.28%**.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

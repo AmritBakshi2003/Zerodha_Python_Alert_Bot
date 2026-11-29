@@ -15,7 +15,12 @@ const ACTION_TIPS = {
 };
 
 export function tipForField(field) {
-  return String(field && (field.help || field.label) || "");
+  const label = String((field && field.label) || "").trim();
+  const help = String((field && field.help) || "").trim();
+  if (label && help) {
+    return label + " — " + help;
+  }
+  return label || help;
 }
 
 export function tipForAction(id) {

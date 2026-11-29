@@ -70,6 +70,17 @@ def test_settings_hover_hint_shows_and_hides() -> None:
                 assert (tip.inner_text() or "").strip()
                 page.locator("#settings-title").hover()
                 tip.wait_for(state="hidden")
+
+                for selector, expected in (
+                    ("#settings-save", "Saves your changes"),
+                    ("#settings-check", "Checks your settings"),
+                    ("#settings-groups button[data-tip]", "default"),
+                ):
+                    page.locator(selector).first.hover()
+                    tip.wait_for(state="visible")
+                    assert expected.lower() in (tip.inner_text() or "").lower(), selector
+                    page.locator("#settings-title").hover()
+                    tip.wait_for(state="hidden")
             finally:
                 browser.close()
                 playwright.stop()

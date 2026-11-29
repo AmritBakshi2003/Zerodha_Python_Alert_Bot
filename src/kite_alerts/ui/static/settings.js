@@ -105,6 +105,8 @@ function secretField(field) {
 
   const clearButton = make("button", "button button-quiet", "Clear");
   clearButton.type = "button";
+  clearButton.dataset.tip =
+    "Removes the saved secret. Press Save settings to keep the change.";
   clearButton.addEventListener("click", function () {
     clearSecret(field.key, pill, clearButton);
   });
@@ -328,6 +330,8 @@ function renderField(field) {
   if (entry && field.default !== null && field.default !== undefined) {
     const reset = make("button", "button button-quiet button-small", "Reset to default");
     reset.type = "button";
+    reset.dataset.tip =
+      "Puts this field back to its default. Press Save settings to keep the change.";
     reset.title = "Default: " + String(field.default);
     reset.addEventListener("click", function () {
       entry.set(field.default);
@@ -696,6 +700,8 @@ function renderRecoveryPanel(data) {
   confirmLabel.htmlFor = confirm.id;
   const reset = make("button", "button button-quiet", "Reset everything to defaults");
   reset.type = "button";
+  reset.dataset.tip =
+    "Fills every field with its default. Press Save settings to keep the change.";
   reset.disabled = true;
   confirm.addEventListener("change", function () {
     reset.disabled = !confirm.checked;
