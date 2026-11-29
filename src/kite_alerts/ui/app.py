@@ -35,6 +35,7 @@ C3 adds ``/api/replay`` and ``/api/run`` (start/stop + log stream).
 from __future__ import annotations
 
 import logging
+import tempfile
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -263,7 +264,14 @@ class UiContext:
                     self.env_file.parent / "data" / "ui_alerts.db"
                 )
             except OSError:
-                self.ui_alert_store = None
+                # A hosted function has a read-only filesystem apart from /tmp.
+                # Use writable scratch space there so opted-in labelled alerts
+                # can still be shown (they are ephemeral by design).
+                try:
+                    scratch = Path(tempfile.gettempdir()) / "kite-alerts-ui" / "ui_alerts.db"
+                    self.ui_alert_store = MultiSourceAlertStore(scratch)
+                except OSError:
+                    self.ui_alert_store = None
         if (
             self.source_alert_worker is None
             and self.ui_alert_store is not None
