@@ -76,13 +76,33 @@ def _csv_env(name: str, environ: Mapping[str, str] | None) -> tuple[str, ...]:
     )
 
 
-def enabled_sources(environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
-    """Sources the owner explicitly activated; platform vars never activate any."""
+def _csv_setting(value: str, valid: dict[str, AlertSourceProfile]) -> tuple[str, ...]:
+    return tuple(item for raw in str(value or "").split(",") if (item := raw.strip()) in valid)
+
+
+def enabled_sources(
+    environ: Mapping[str, str] | None = None,
+    *,
+    settings: Any = None,
+) -> tuple[str, ...]:
+    """Sources the owner explicitly activated; platform vars never activate any.
+
+    A loaded ``Settings`` object is preferred so values saved in ``.env`` work
+    locally; the environment remains the source of truth on a hosted deploy.
+    """
+    if settings is not None and str(getattr(settings, "alert_sources", "") or "").strip():
+        return _csv_setting(settings.alert_sources, SOURCE_PROFILES)
     return _csv_env(SOURCE_ENV, environ)
 
 
-def notify_sources(environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
+def notify_sources(
+    environ: Mapping[str, str] | None = None,
+    *,
+    settings: Any = None,
+) -> tuple[str, ...]:
     """Sources whose alerts may surface as in-app notifications (still no external send)."""
+    if settings is not None and str(getattr(settings, "notify_sources", "") or "").strip():
+        return _csv_setting(settings.notify_sources, SOURCE_PROFILES)
     return _csv_env(NOTIFY_ENV, environ)
 
 

@@ -49,8 +49,8 @@ def overview_router(context: UiContext) -> APIRouter:
             "redirect_url": context.kite.redirect_url if context.kite else "",
             "csrf_token": token,
             "paths": _resolved_paths(context),
-            "alert_sources": list(enabled_sources()),
-            "notify_sources": list(notify_sources()),
+            "alert_sources": list(enabled_sources(settings=settings)),
+            "notify_sources": list(notify_sources(settings=settings)),
             "alert_source_labels": {
                 key: {"label": p.label, "badge": p.badge, "market": p.market}
                 for key, p in SOURCE_PROFILES.items()

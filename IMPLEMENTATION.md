@@ -17,15 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/p7-multisource-alerts` (P7, base `main` = `28f58d2`, the
-merge of PR #40), Python 3.14.7, new failing-first tests added (see P7 below),
-
-P9 branch `fix/p9-symbol-universe`: expanded symbol universes (see below).
-full suite green, coverage **92.83%** (floor 85%), `ruff check` clean,
-`ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
-`black --check` clean, `mypy src/kite_alerts` clean (96 source files),
-`tests/test_alerts_only.py` green, 33 Node JS tests green, hosted Playwright suite
-green, `scripts/smoke_hosted.py` green (6 steps).
+Verified on branch `fix/p11-correctness` (P11, base `main` = latest): full suite green, coverage **92.12%** (floor 85%), `ruff check` / `black --check` / `mypy` clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -108,12 +100,20 @@ dropdown before fetching, so a transient 502 left it empty; it now keeps the
 last list, shows an honest warning and retries up to three times.
 
 
-P9 (this branch): **larger symbol universe** for the free chart sources. Delayed
-NSE default picker grew from 2 to 14 symbols (12 equities + NIFTY 50 / BANK NIFTY);
-Crypto showcase grew from 2 to 13 Kraken pairs. Every ticker/pair was verified
-against the live provider before adding it. The opt-in alert worker now evaluates
-the whole universe (not the first 2-3 symbols) at a 30-second poll to stay inside
-the free providers' rate limits. Docs updated.
+P11 (this branch): correctness fixes from the Telegram/Kite and Settings reviews:
+
+- Chart-alert opt-in keys are now real `Settings` fields (`alert_sources`,
+  `notify_sources`) read from `.env`, so the documented opt-in works locally;
+  helpers accept loaded settings, with environment fallback on Vercel.
+- Telegram `ok:false` + `error_code:429` now raises `RateLimitedError` with the
+  provider's `retry_after`; `TELEGRAM_CHAT_ID` is validated as numeric when the
+  channel is enabled.
+- "Find my chat id" now auto-saves the discovered id (with a clear fallback message).
+- Connect state cookie is `Secure` on HTTPS; `asgi.py` and `app.py` stale docstrings
+  corrected; notifier health (`failed`, `dead_letters`) is surfaced in `/api/status`
+  with a dashboard warning.
+- Failing-first: 9 tests failed on base, all green after the fix.
+
 
 | Item | Status | Where |
 |---|---|---|

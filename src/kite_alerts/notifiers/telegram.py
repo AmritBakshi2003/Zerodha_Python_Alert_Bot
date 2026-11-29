@@ -8,7 +8,7 @@ import requests
 
 from ..core.clock import IST
 from ..core.models import Message
-from .base import BaseNotifier, DeliveryError
+from .base import BaseNotifier, DeliveryError, RateLimitedError
 
 TELEGRAM_LIMIT = 4096
 
@@ -54,6 +54,14 @@ class TelegramNotifier(BaseNotifier):
             except ValueError:
                 body = {}
             if isinstance(body, dict) and body.get("ok") is False:
+                if int(body.get("error_code") or 0) == 429:
+                    parameters = body.get("parameters")
+                    delay = parameters.get("retry_after") if isinstance(parameters, dict) else None
+                    raise RateLimitedError(
+                        self.name,
+                        f"telegram rate limited: {body.get('description')}",
+                        retry_after=float(delay or 1),
+                    )
                 raise DeliveryError(
                     self.name, f"telegram rejected message: {body.get('description')}"
                 )

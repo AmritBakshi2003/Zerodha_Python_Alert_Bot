@@ -280,6 +280,8 @@ class NotifySettings(BaseModel):
                 )
             if not self.telegram_chat_id:
                 problems.append("TELEGRAM_CHAT_ID is required when telegram is enabled")
+            elif not str(self.telegram_chat_id).lstrip("-").isdigit():
+                problems.append("TELEGRAM_CHAT_ID must be a numeric chat id (from Find my chat id)")
         if Channel.SLACK in self.channels:
             url = self.slack_webhook_url.get_secret_value()
             if not url.startswith(("https://", "http://")):
@@ -390,6 +392,9 @@ class Settings(BaseModel):
     db_path: Path = Path("data/kite_alerts.db")
     cache_dir: Path = Path("cache")
     warmup_days: int = Field(4, ge=1, le=60)
+    #: Opt-in labelled chart alerts (display-only). Read from .env via these keys.
+    alert_sources: str = ""
+    notify_sources: str = ""
     env_warnings: tuple[str, ...] = ()
 
     @model_validator(mode="after")
@@ -582,6 +587,8 @@ def _build(env: _Env) -> dict[str, Any]:
         "db_path": env.path("DB_PATH", "data/kite_alerts.db") or Path("data/kite_alerts.db"),
         "cache_dir": env.path("CACHE_DIR", "cache") or Path("cache"),
         "warmup_days": env.integer("WARMUP_DAYS", 4),
+        "alert_sources": env.text("KITE_ALERTS_ALERT_SOURCES", ""),
+        "notify_sources": env.text("KITE_ALERTS_NOTIFY_SOURCES", ""),
     }
 
 

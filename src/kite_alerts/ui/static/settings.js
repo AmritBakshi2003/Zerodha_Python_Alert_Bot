@@ -509,8 +509,19 @@ async function findChatId() {
       if (entry) {
         entry.set(data.chat_id);
         setDirty(true);
+        try {
+          await saveValues();
+          setStatus(status, data.message + " Saved.", "ok");
+        } catch (saveError) {
+          setStatus(
+            status,
+            data.message + " Press Save settings to keep it.",
+            "warning",
+          );
+        }
+      } else {
+        setStatus(status, data.message, "ok");
       }
-      setStatus(status, data.message, "ok");
     } else {
       setStatus(status, data.message, "error");
     }
