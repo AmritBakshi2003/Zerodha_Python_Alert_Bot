@@ -17,18 +17,24 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/hosted-readonly-mode` (H1, base `main` = `eed7004`, PR pending),
-Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
+Verified on branch `fix/h2-live-deployment-verify` (H2, base `main` = `f31a6850`, the
+merge of PR #36), Python 3.14.7, 980 tests collected (970 run + 10 deselected `e2e_ui`),
 full suite green, coverage **92.76%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
-`tests/test_alerts_only.py` green, 33 Node JS tests green, and the new hosted
-Playwright suite green (Chromium was installed and executed here).
+`tests/test_alerts_only.py` green, 33 Node JS tests green, hosted Playwright suite
+green, `scripts/smoke_hosted.py` green (6 steps).
 
-Deployment note: the H1 phase adds the hosted read-only mode, the Vercel
-hardening (`vercel.json`, `[tool.vercel]`, `.python-version`,
-`requirements-hosted.txt`) and the probe/smoke scripts. The live deployment at
-`https://zerodha-python-alert-bot.vercel.app/` is **UNVERIFIED** (see §8.1).
+H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
+Vercel config. Deployment note: the live deployment at
+`https://zerodha-python-alert-bot.vercel.app/` is **UNVERIFIED** (see §8.1); the H1
+phase fixes are merged but the live deployment still returns 500 — H2 verifies it.
+
+H2 status (this branch, in progress): the live probe
+`scripts/probe_hosted.py https://zerodha-python-alert-bot.vercel.app/` **FAILS** —
+`/healthz` answers `server error 500`; `/api/about`, `/` and `/api/data-sources`
+also 500 with FastAPI's generic `{"error": {"code": "500", ...}}` body (not the
+hosted-aware handler). Deployment is therefore still not serving the H1 build.
 
 | Item | Status | Where |
 |---|---|---|
@@ -1626,6 +1632,20 @@ CHANGELOG / ARCHITECTURE / SECURITY, lock file.
 green, 13 hosted unit tests green, hosted Playwright suite green, `scripts/smoke_hosted.py`
 green (6 steps), `scripts/probe_hosted.py` green against an in-process base URL.
 
+### H2 — live deployment verification (this branch: `fix/h2-live-deployment-verify`)
+
+**Status: in progress.** Goal: close the loop on the original objective — the hosted
+dashboard must actually serve the H1 build.
+
+1. **Failing-first probe** — `py -3 scripts/probe_hosted.py https://zerodha-python-alert-bot.vercel.app/`.
+   On the post-merge deployment it **FAILS**: `/healthz` → `server error 500`;
+   `/api/about`, `/`, `/api/data-sources` → 500 with FastAPI's generic error body.
+   Failing output captured for the phase record.
+2. Next: read the Vercel runtime logs (owner action — no token/CLI login from this
+   machine) and diagnose the live 500; redeploy if a code fix lands; re-probe.
+
+Rollback: revert to the pre-H1 deployment.
+
 ---
 
 ## 6. Test strategy
@@ -1746,10 +1766,12 @@ route through it.
       reviewed. Until then `config/holidays.yaml` stays empty and the startup
       warning stays on.
 - [ ] The hosted demo **live** at `https://zerodha-python-alert-bot.vercel.app/`:
-      the deployment still returns `FUNCTION_INVOCATION_FAILED` on `main` today, and
-      the H1 phase fixes are not yet deployed. Whether Vercel picks
-      `requirements-hosted.txt` over `requirements.txt` must be read from the build
-      log.
+      H1 fixes are merged (PR #36, 2026-11-29) but the live deployment is **not yet
+      serving the H1 build: after the merge the probe now reaches the function and
+      answers `500` on `/healthz`, `/api/about`, `/`, `/api/data-sources` (FastAPI
+      generic error body, not the hosted-aware handler). Owner action: redeploy and
+      read the Vercel runtime logs for the underlying exception. Whether Vercel picks
+      `requirements-hosted.txt` over `requirements.txt` must be read from the build log.
 - [ ] Which dependency file the Vercel Python builder installs (pyproject
       `[project.dependencies]` vs the two requirements mirrors) — owner action.
 - [ ] Real Kite credentials and a live market session for the §8.3 checklist
