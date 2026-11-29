@@ -935,8 +935,38 @@ function setData(payload) {
   });
   setBadge(payload.badge);
   renderChart();
+  loadAlertMarkers();
   renderFreshness();
   renderSignal();
+}
+
+async function loadAlertMarkers() {
+  if (!state.priceSeries || !state.symbol || !state.priceSeries.setMarkers) {
+    return;
+  }
+  const requested = { source: state.source, symbol: state.symbol };
+  const params = new URLSearchParams();
+  params.set("source", requested.source);
+  params.set("symbol", requested.symbol);
+  try {
+    const data = await api("/api/chart/alerts?" + params.toString());
+    if (requested.source !== state.source || requested.symbol !== state.symbol) {
+      return;
+    }
+    const markers = (data.alerts || []).map(function (alert) {
+      const buy = alert.side === "BUY";
+      return {
+        time: Math.floor(new Date(alert.ts).getTime() / 1000),
+        position: buy ? "belowBar" : "aboveBar",
+        color: buy ? "#22c55e" : "#ef4444",
+        shape: buy ? "arrowUp" : "arrowDown",
+        text: (alert.badge || "") + " " + alert.side,
+      };
+    }).filter(function (marker) { return Number.isFinite(marker.time); });
+    state.priceSeries.setMarkers(markers);
+  } catch (error) {
+    /* Chart markers are informational; a failed fetch must not break candles. */
+  }
 }
 
 async function loadChart() {

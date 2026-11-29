@@ -133,6 +133,17 @@ def chart_router(context: UiContext) -> APIRouter:
         except ChartError as exc:
             return chart_failure(exc)
 
+    @router.get("/api/chart/alerts")
+    def chart_alerts(
+        source: Annotated[str, Query(max_length=32)],
+        symbol: Annotated[str, Query(max_length=40)],
+        limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    ) -> dict[str, object]:
+        """Labelled BUY/SELL markers for one chart source and symbol."""
+        store = context.ui_alert_store
+        rows = store.chart_alerts(source, symbol, limit=limit) if store is not None else []
+        return {"ok": True, "source": source, "symbol": symbol, "alerts": rows}
+
     @router.get("/api/chart/stream")
     async def chart_stream(
         request: Request,

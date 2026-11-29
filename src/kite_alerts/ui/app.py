@@ -50,6 +50,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config.settings import Settings, load_settings
 from ..core.errors import ConfigError
+from .alert_worker import SourceAlertWorker
 from .chart.service import ChartService
 from .demo_player import DemoTimeline, warm_demo_timeline
 from .history import AlertHistoryReader
@@ -61,6 +62,8 @@ from .hosted import (
     is_hosted,
 )
 from .kite_connect import KiteConnectService, default_kite_factory
+from .multi_source_alerts import enabled_sources, notify_sources
+from .multi_source_store import MultiSourceAlertStore
 from .notifications import TelegramSetupService
 from .routes import (
     alerts_router,
@@ -148,6 +151,34 @@ class UiContext:
     #: True inside a hosted (read-only) deployment. ``None`` means "detect from
     #: the environment", which keeps a local run writable by default.
     hosted: bool | None = None
+    ui_alert_store: MultiSourceAlertStore | None = None
+    source_alert_worker: SourceAlertWorker | None = None
+
+    def _source_symbols(self, source: str) -> tuple[str, ...]:
+        if source == "crypto_showcase":
+            from .chart.symbols import crypto_symbols
+
+            return tuple(info.symbol for info in crypto_symbols()[:2])
+        configured = tuple(self.settings.symbols) if self.settings else ()
+        if configured:
+            return configured[:3]
+        from .chart.symbols import delayed_symbols
+
+        return tuple(info.symbol for info in delayed_symbols(())[:3])
+
+    def _source_candles(self, source: str) -> dict[str, list[dict[str, Any]]]:
+        if self.chart is None:
+            return {}
+        result: dict[str, list[dict[str, Any]]] = {}
+        for symbol in self._source_symbols(source):
+            try:
+                payload = self.chart.candles(source, symbol, interval=5, limit=80)
+            except Exception:
+                continue
+            candles = payload.get("candles") if isinstance(payload, dict) else None
+            if candles:
+                result[symbol] = list(candles)
+        return result
 
     def __post_init__(self) -> None:
         if self.hosted is None:
@@ -224,6 +255,25 @@ class UiContext:
                 self.feed,
                 lambda: self.settings,
                 resolver_factory=self.resolver_factory or default_resolver_factory,
+            )
+
+        if self.ui_alert_store is None:
+            try:
+                self.ui_alert_store = MultiSourceAlertStore(
+                    self.env_file.parent / "data" / "ui_alerts.db"
+                )
+            except OSError:
+                self.ui_alert_store = None
+        if (
+            self.source_alert_worker is None
+            and self.ui_alert_store is not None
+            and enabled_sources()
+        ):
+            self.source_alert_worker = SourceAlertWorker(
+                store=self.ui_alert_store,
+                fetcher=self._source_candles,
+                sources=enabled_sources(),
+                notify_sources=notify_sources(),
             )
 
     # ------------------------------------------------------------------ lifecycle
@@ -327,7 +377,11 @@ def create_app(
         # it starts nothing at all (H1 / T4).
         if not context.hosted and context.feed_controller is not None:
             context.feed_controller.ensure_started()
+        if context.source_alert_worker is not None:
+            context.source_alert_worker.start()
         yield
+        if context.source_alert_worker is not None:
+            context.source_alert_worker.stop()
         if not context.hosted:
             if context.simulator is not None:
                 context.simulator.stop()

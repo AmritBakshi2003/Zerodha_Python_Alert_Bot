@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from ...core.clock import to_ist
 from ..hosted import write_guard
+from ..multi_source_alerts import SOURCE_PROFILES
 from ..security import require_csrf_token, require_same_origin
 from .shared import _ndjson
 
@@ -31,16 +33,110 @@ def alerts_router(context: UiContext) -> APIRouter:
     def history(
         symbol: Annotated[str | None, Query(max_length=40)] = None,
         side: Annotated[str | None, Query(max_length=8)] = None,
+        source: Annotated[str | None, Query(max_length=32)] = None,
         page: Annotated[int, Query(ge=1)] = 1,
         page_size: Annotated[int, Query(ge=1, le=100)] = 25,
     ) -> dict[str, Any]:
+        """Unified, labelled history: bot alerts + opt-in source alerts.
+
+        Every row carries ``source``, ``badge`` and ``market`` so a delayed or
+        crypto alert can never be mistaken for a Kite live alert. Only seven
+        days of history are exposed.
+        """
+        if side and str(side).upper() not in {"BUY", "SELL"}:
+            raise HTTPException(status_code=422, detail="side must be BUY or SELL")
+        if source not in (None, *SOURCE_PROFILES):
+            raise HTTPException(status_code=422, detail="unknown alert source")
         try:
-            page_result = context.history.read_page(
-                symbol=symbol, side=side, page=page, page_size=page_size
-            )
+            page_result = context.history.read_page(page=1, page_size=100)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return page_result.as_dict()
+        items: list[dict[str, Any]] = []
+        if source in (None, "kite_live"):
+            for row in page_result.items:
+                enriched = dict(row)
+                enriched.update(
+                    {
+                        "source": "kite_live",
+                        "badge": "LIVE",
+                        "market": "NSE / Kite Connect",
+                        "day": str(row.get("ts", ""))[:10],
+                    }
+                )
+                items.append(enriched)
+        store = context.ui_alert_store
+        if store is not None and source != "kite_live":
+            items.extend(store.recent(limit=200, source=source))
+        filtered_items = [
+            row
+            for row in items
+            if (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
+            and (not side or str(row.get("side", "")).upper() == side.upper())
+        ]
+        all_symbols = sorted({str(row.get("symbol", "")) for row in items if row.get("symbol")})
+        items = filtered_items
+        items.sort(key=lambda row: str(row.get("ts", "")), reverse=True)
+        total = len(items)
+        start = (page - 1) * page_size
+        return {
+            "items": items[start : start + page_size],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "pages": max(1, (total + page_size - 1) // page_size),
+            "message": None if items else (page_result.message or "No alerts in the last 7 days."),
+            "symbols": all_symbols,
+            "available": page_result.available,
+        }
+
+    @router.get("/api/ui-alerts")
+    def ui_alerts(
+        source: Annotated[str | None, Query(max_length=32)] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    ) -> dict[str, Any]:
+        """Labelled informational alerts (delayed/crypto), newest first."""
+        store = context.ui_alert_store
+        rows = store.recent(limit=limit, source=source) if store is not None else []
+        return {
+            "items": rows,
+            "available": store is not None,
+            "sources": [
+                {"id": key, "label": p.label, "badge": p.badge, "market": p.market}
+                for key, p in SOURCE_PROFILES.items()
+                if key != "kite_live"
+            ],
+        }
+
+    @router.get("/api/ui-alerts/today")
+    def today_context(
+        limit: Annotated[int, Query(ge=1, le=20)] = 8,
+    ) -> dict[str, Any]:
+        """Today's alerts, latest first, with a few recent ones as market context."""
+        from datetime import datetime, timezone
+
+        day = to_ist(datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+        labelled: list[dict[str, Any]] = []
+        store = context.ui_alert_store
+        if store is not None:
+            labelled = store.recent(limit=limit, day=day)
+        bot_items: list[dict[str, Any]] = []
+        bot = context.history.recent(limit=limit)
+        for item in bot.get("items", []):
+            if str(item.get("ts", "")).startswith(day):
+                enriched = dict(item)
+                enriched.update(
+                    {
+                        "source": "kite_live",
+                        "badge": "LIVE",
+                        "market": "NSE / Kite Connect",
+                        "day": day,
+                    }
+                )
+                bot_items.append(enriched)
+        merged = sorted(labelled + bot_items, key=lambda row: str(row.get("ts", "")), reverse=True)[
+            :limit
+        ]
+        return {"day": day, "items": merged, "latest": merged[0] if merged else None}
 
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:

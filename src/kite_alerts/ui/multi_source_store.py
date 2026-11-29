@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS ui_alerts (
     day         TEXT NOT NULL,
     price       REAL NOT NULL,
     reasons     TEXT NOT NULL,
+    message     TEXT NOT NULL,
     created_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ui_alerts_day ON ui_alerts(day DESC, ts DESC);
@@ -67,8 +68,8 @@ class MultiSourceAlertStore:
                 """
                 INSERT OR IGNORE INTO ui_alerts
                     (dedup_key, source, badge, market, symbol, side, ts, day,
-                     price, reasons, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     price, reasons, message, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     alert.dedup_key,
@@ -81,6 +82,7 @@ class MultiSourceAlertStore:
                     alert.day,
                     float(alert.price),
                     json.dumps(list(alert.reasons)),
+                    alert.as_dict()["message"],
                     pd.Timestamp.now(tz=alert.ts.tz).isoformat(),
                 ),
             )

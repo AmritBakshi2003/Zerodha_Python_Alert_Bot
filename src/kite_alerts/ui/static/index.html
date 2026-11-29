@@ -56,6 +56,7 @@
         </header>
 
         <main id="main" tabindex="-1">
+          <p class="notice notice-quiet" id="alert-toast" role="status" hidden></p>
           <!-- ---------------------------------------------------------- dashboard -->
           <section class="page page-chart" id="page-chart" data-page="chart"
                    aria-labelledby="chart-title">
@@ -339,8 +340,8 @@
             <div class="page-head">
               <h1 id="alerts-title">Alert history</h1>
               <p class="page-note">
-                Read straight from the bot's alert database, opened read-only.
-                The dashboard can never change it.
+                Live bot alerts and opt-in labelled chart alerts, newest first.
+                You can never change them here; history is kept for seven days.
               </p>
             </div>
 
@@ -357,12 +358,20 @@
                   <option value="SELL">SELL</option>
                 </select>
               </label>
+              <label for="history-source">Source
+                <select id="history-source">
+                  <option value="">All sources</option>
+                  <option value="kite_live">Kite live (LIVE)</option>
+                  <option value="nse_delayed">Delayed NSE (DELAYED)</option>
+                  <option value="crypto_showcase">Crypto (SHOWCASE)</option>
+                </select>
+              </label>
               <button type="button" id="history-refresh" class="button button-quiet">Refresh</button>
             </div>
 
             <div class="table-wrap">
               <table>
-                <caption>Alerts recorded by the bot, newest first</caption>
+                <caption>Labelled alerts, newest first (last 7 days)</caption>
                 <thead>
                   <tr>
                     <th scope="col">Time (IST)</th>
@@ -370,6 +379,7 @@
                     <th scope="col">Side</th>
                     <th scope="col">Price</th>
                     <th scope="col">Alert</th>
+                    <th scope="col">Source / market</th>
                   </tr>
                 </thead>
                 <tbody id="history-body"></tbody>
@@ -397,6 +407,7 @@
 
             <p class="notice" id="settings-warning" hidden></p>
             <p class="notice notice-quiet" id="settings-applies" hidden></p>
+            <p class="notice notice-quiet" id="alert-sources-note" hidden></p>
             <ul class="setup-hints" id="settings-warnings" hidden></ul>
 
             <form id="settings-form" novalidate>
