@@ -146,12 +146,15 @@ class TestMultiSourceStore:
 
     def test_today_context_prioritises_latest(self, tmp_path: Path) -> None:
         store = MultiSourceAlertStore(tmp_path / "ui_alerts.db")
+        from kite_alerts.core.clock import IST
+
         base = _alert()
+        today_stamp = pd.Timestamp.now(tz=IST).replace(hour=10, minute=0, second=0, microsecond=0)
         for minute, side in ((1, Side.BUY), (2, Side.SELL), (3, Side.BUY)):
             alert = Alert(
                 symbol=base.symbol,
                 side=side,
-                ts=base.ts + dt.timedelta(minutes=minute),
+                ts=today_stamp + dt.timedelta(minutes=minute),
                 price=100 + minute,
                 reasons=(f"reason {minute}",),
             )
