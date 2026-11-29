@@ -15,8 +15,13 @@ rules the hard way. The full audit and phase plan lives in `IMPLEMENTATION.md`.
    in a rule, write a test that documents the current behaviour, note the
    suspected bug in the PR, and ask. Never "fix" a rule silently.
 3. **Delayed, crypto and simulated data never reach the notifier, the alert
-   store or the alert history.** They may only feed the chart and the demo
-   surfaces, clearly labelled (DELAYED / SHOWCASE / DEMO / SIMULATED).
+   store or the alert history only if the user asked for it.** By default they
+   may only feed the chart and the demo surfaces, clearly labelled (DELAYED /
+   SHOWCASE / DEMO / SIMULATED). When the owner explicitly opts a source in via
+   `KITE_ALERTS_ALERT_SOURCES`, its alerts may go to the labelled, display-only
+   UI alert store/history; `KITE_ALERTS_NOTIFY_SOURCES` additionally permits an
+   in-app notification. External notification channels are never used for these
+   sources.
 4. **No secrets in git or in logs.** API keys, secrets and access tokens live
    in `.env` (never committed) and are never logged. Tests assert markers do
    not leak into responses.

@@ -90,6 +90,12 @@ export function alertRow(item) {
   head.appendChild(make("span", "alert-symbol", item.symbol));
   head.appendChild(make("span", "alert-time", item.time));
   head.appendChild(make("span", "alert-price", "@ " + formatPrice(item.price)));
+  if (item.badge) {
+    const source = make("span", "source-badge", item.badge);
+    source.dataset.badge = item.badge;
+    source.title = item.market || item.source || "";
+    head.appendChild(source);
+  }
   li.appendChild(head);
   li.appendChild(make("p", "alert-reason", reasonText(item)));
   return li;

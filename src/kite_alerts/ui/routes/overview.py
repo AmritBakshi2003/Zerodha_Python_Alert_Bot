@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request, Response
 
+from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
 from ..security import request_is_https, resolve_csrf, set_csrf_cookie
 from .shared import (
     ALERTS_ONLY_STATEMENT,
@@ -48,6 +49,12 @@ def overview_router(context: UiContext) -> APIRouter:
             "redirect_url": context.kite.redirect_url if context.kite else "",
             "csrf_token": token,
             "paths": _resolved_paths(context),
+            "alert_sources": list(enabled_sources()),
+            "notify_sources": list(notify_sources()),
+            "alert_source_labels": {
+                key: {"label": p.label, "badge": p.badge, "market": p.market}
+                for key, p in SOURCE_PROFILES.items()
+            },
         }
         return payload
 

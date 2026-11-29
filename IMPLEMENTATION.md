@@ -17,8 +17,8 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/h5-full-app-mode` (H5, base `main` = `aa0dd98`, the
-merge of PR #39), Python 3.14.7, 984 tests collected (974 run + 10 deselected `e2e_ui`),
+Verified on branch `fix/p7-multisource-alerts` (P7, base `main` = `28f58d2`, the
+merge of PR #40), Python 3.14.7, new failing-first tests added (see P7 below),
 full suite green, coverage **92.83%** (floor 85%), `ruff check` clean,
 `ruff format --check` clean except the pre-existing `tests/e2e_ui/test_smoke.py`,
 `black --check` clean, `mypy src/kite_alerts` clean (96 source files),
@@ -70,6 +70,29 @@ the full app (Settings, Connect, watchlist, test alerts, all routes). Failing-fi
 tests: 2 failed on base (`is_hosted({'VERCEL':'1'})` was True), now green. Docs
 updated with the security/storage caveats (no dashboard auth, ephemeral FS, no
 bot process). Host-trust is unchanged (`ui.security` still accepts Vercel hosts).
+
+
+P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
+showcase, with chart markers, a labelled dashboard feed and a unified Alerts
+page. Decisions approved by the owner: rule 3 amended to "only if the user
+asked for it"; alerts are display-only (no external channels); every row is
+labelled with source badge + market; Kite live alerts are prioritised latest
+first with a few recent alerts as today's context; the new UI alert store
+resets its "today" view daily and prunes to seven days.
+
+Failing-first: `tests/unit/test_multi_source_alerts.py` failed on base with
+`ModuleNotFoundError` (new modules absent) and the static-truth test failed
+because AGENTS.md rule 3 had not been amended. Both green after the fix.
+
+Implementation: `ui/multi_source_alerts.py` (profiles + labelling),
+`ui/multi_source_store.py` (source-scoped dedup, 7-day prune, daily context),
+`ui/alert_worker.py` (deterministic, injectable fetcher/clock), new routes
+(`/api/ui-alerts`, `/api/ui-alerts/today`, `/api/chart/alerts`), unified and
+labelled `/api/alerts/history`, and chart/dashboard/alerts UI surfaces.
+
+Note: the bot's existing 365-day alert retention is **unchanged**; the 7-day cap
+applies to the new labelled chart-alert store (characterisation tests for the
+bot's history still pass).
 
 | Item | Status | Where |
 |---|---|---|

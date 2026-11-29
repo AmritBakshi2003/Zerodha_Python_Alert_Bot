@@ -22,7 +22,7 @@ const TITLES = {
   help: "Help",
 };
 
-const historyState = { page: 1, pages: 1, symbol: "", side: "" };
+const historyState = { page: 1, pages: 1, symbol: "", side: "", source: "" };
 const HISTORY_PAGE_SIZE = 25;
 
 let dashboardTimer = null;
@@ -31,6 +31,8 @@ let settingsStarted = false;
 let connectStarted = false;
 let aboutLoaded = false;
 let hostedMode = false;
+let notifySources = [];
+let seenAlertKeys = new Set();
 
 /* ------------------------------------------------------------------ router */
 
@@ -215,7 +217,21 @@ function renderFeed(data) {
 
 async function refreshFeed() {
   try {
-    renderFeed(await api("/api/alerts/recent?limit=20"));
+    const data = await api("/api/ui-alerts/today?limit=20");
+    renderFeed(data);
+    const items = data.items || [];
+    for (const item of items) {
+      if (notifySources.indexOf(item.source) >= 0 && !seenAlertKeys.has(item.dedup_key)) {
+        const toast = byId("alert-toast");
+        if (toast) {
+          toast.textContent = item.message || (item.side + " " + item.symbol + " — " + item.badge);
+          show(toast, true);
+        }
+      }
+      if (item.dedup_key) {
+        seenAlertKeys.add(item.dedup_key);
+      }
+    }
   } catch (error) {
     // The status card already reports a connectivity problem.
   }
@@ -269,6 +285,16 @@ function renderHistory(data) {
     row.appendChild(sideCell(item.side));
     row.appendChild(make("td", "nowrap", "@ " + Number(item.price).toFixed(2)));
     row.appendChild(make("td", "reason-cell", reasonText(item)));
+    const sourceCell = make("td", "nowrap");
+    if (item.badge) {
+      const badge = make("span", "source-badge", item.badge);
+      badge.dataset.badge = item.badge;
+      badge.title = item.market || item.source || "";
+      sourceCell.appendChild(badge);
+    } else {
+      sourceCell.textContent = "—";
+    }
+    row.appendChild(sourceCell);
     body.appendChild(row);
   });
   const empty = byId("history-empty");
@@ -294,6 +320,9 @@ async function loadHistory(page) {
   if (historyState.side) {
     params.set("side", historyState.side);
   }
+  if (historyState.source) {
+    params.set("source", historyState.source);
+  }
   try {
     renderHistory(await api("/api/alerts/history?" + params.toString()));
   } catch (error) {
@@ -316,6 +345,12 @@ function bindHistoryControls() {
     historyState.side = event.target.value;
     loadHistory(1);
   });
+  if (byId("history-source")) {
+    byId("history-source").addEventListener("change", function (event) {
+      historyState.source = event.target.value;
+      loadHistory(1);
+    });
+  }
   byId("history-refresh").addEventListener("click", function () {
     loadHistory(historyState.page);
   });
@@ -341,6 +376,7 @@ async function loadAbout(force) {
     const data = await api("/api/about");
     aboutLoaded = true;
     applyHostedMode(data);
+    notifySources = data.notify_sources || [];
     byId("about-version").textContent = data.version;
     byId("about-mode").textContent = data.mode;
     byId("about-alerts-only").textContent = data.alerts_only_statement;
@@ -355,6 +391,18 @@ async function loadAbout(force) {
       show(warning, true);
     } else {
       show(warning, false);
+    }
+    const sourcesNote = byId("alert-sources-note");
+    if (sourcesNote) {
+      const active = data.alert_sources || [];
+      const notify = data.notify_sources || [];
+      sourcesNote.textContent = active.length
+        ? "Active chart alerts: " + active.join(", ") + ". In-app notifications: " +
+          (notify.length ? notify.join(", ") : "none") +
+          ". Set KITE_ALERTS_ALERT_SOURCES / KITE_ALERTS_NOTIFY_SOURCES in .env to change."
+        : "Chart alerts are off. Set KITE_ALERTS_ALERT_SOURCES=nse_delayed,crypto_showcase " +
+          "in .env and restart the dashboard to enable labelled alerts.";
+      show(sourcesNote, true);
     }
     setChip(data.kite_configured, data.token_present);
   } catch (error) {

@@ -50,6 +50,8 @@ const state = {
   chartType: "candles",
   indicators: { ema: true, rsi: true, macd: true, volume: true, orb: true, oi: true },
   log: false,
+  /** Bounded retries for a transient symbol-list failure. */
+  symbolRetries: 0,
   sources: [],
   symbols: [],
   payload: null,
@@ -363,19 +365,28 @@ async function loadSources() {
 async function loadSymbols() {
   const requestedSource = state.source;
   const select = byId("chart-symbol");
-  clear(select);
   let data = null;
   try {
     data = await api("/api/chart/symbols?source=" + encodeURIComponent(requestedSource));
   } catch (error) {
     if (requestedSource === state.source) {
-      message(error.message, "error");
+      state.symbolRetries = (state.symbolRetries || 0) + 1;
+      message(error.message + " — keeping the last symbol list.", "warning");
+      if (state.symbolRetries <= 3) {
+        window.setTimeout(function () {
+          if (requestedSource === state.source) {
+            loadSymbols();
+          }
+        }, 2000 * state.symbolRetries);
+      }
     }
     return;
   }
   if (requestedSource !== state.source) {
     return;
   }
+  state.symbolRetries = 0;
+  clear(select);
   state.symbols = data.symbols || [];
   state.symbols.forEach(function (info) {
     const option = document.createElement("option");
@@ -935,8 +946,38 @@ function setData(payload) {
   });
   setBadge(payload.badge);
   renderChart();
+  loadAlertMarkers();
   renderFreshness();
   renderSignal();
+}
+
+async function loadAlertMarkers() {
+  if (!state.priceSeries || !state.symbol || !state.priceSeries.setMarkers) {
+    return;
+  }
+  const requested = { source: state.source, symbol: state.symbol };
+  const params = new URLSearchParams();
+  params.set("source", requested.source);
+  params.set("symbol", requested.symbol);
+  try {
+    const data = await api("/api/chart/alerts?" + params.toString());
+    if (requested.source !== state.source || requested.symbol !== state.symbol) {
+      return;
+    }
+    const markers = (data.alerts || []).map(function (alert) {
+      const buy = alert.side === "BUY";
+      return {
+        time: Math.floor(new Date(alert.ts).getTime() / 1000),
+        position: buy ? "belowBar" : "aboveBar",
+        color: buy ? "#22c55e" : "#ef4444",
+        shape: buy ? "arrowUp" : "arrowDown",
+        text: (alert.badge || "") + " " + alert.side,
+      };
+    }).filter(function (marker) { return Number.isFinite(marker.time); });
+    state.priceSeries.setMarkers(markers);
+  } catch (error) {
+    /* Chart markers are informational; a failed fetch must not break candles. */
+  }
 }
 
 async function loadChart() {

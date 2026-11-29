@@ -118,6 +118,9 @@ def test_about_payload_keeps_its_recorded_shape(tmp_path: Path) -> None:
         "redirect_url",
         "csrf_token",
         "paths",
+        "alert_sources",
+        "notify_sources",
+        "alert_source_labels",
     }
     assert payload["alerts_only"] is True
     assert payload["demo"] is True
