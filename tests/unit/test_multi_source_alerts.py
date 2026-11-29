@@ -51,7 +51,13 @@ def _alert() -> Alert:
 
 class TestSourceProfiles:
     def test_profiles_are_labelled_and_opt_in(self) -> None:
-        assert set(SOURCE_PROFILES) == {"kite_live", "nse_delayed", "crypto_showcase"}
+        assert set(SOURCE_PROFILES) == {
+            "kite_live",
+            "nse_delayed",
+            "crypto_showcase",
+            "nse_model",
+            "crypto_model",
+        }
         assert SOURCE_PROFILES["kite_live"].badge == "LIVE"
         assert SOURCE_PROFILES["nse_delayed"].badge == "DELAYED"
         assert SOURCE_PROFILES["crypto_showcase"].badge == "SHOWCASE"

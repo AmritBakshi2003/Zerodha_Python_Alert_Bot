@@ -105,7 +105,12 @@ class SourceAlertWorker:
                     continue  # only newly closed candles are evaluated
                 self._last[key] = stamp
                 try:
-                    alert = evaluate_frame(source, symbol, frame)
+                    if source == "nse_model":
+                        from ..prediction.nse_model import evaluate_nse
+
+                        alert = evaluate_nse(symbol, frame)
+                    else:
+                        alert = evaluate_frame(source, symbol, frame)
                 except Exception as exc:
                     log.warning(
                         "source alert evaluation failed (%s): %s", source, type(exc).__name__
