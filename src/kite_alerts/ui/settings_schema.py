@@ -94,6 +94,16 @@ class FieldSpec:
     unit: str = ""
     editable: bool = True
     advanced: bool = False
+    #: Presentation tier: basic (always visible), tune (optional), expert
+    #: (collapsed), hidden (writable via API/.env, not shown in the form).
+    tier: str | None = None
+
+
+def tier_of(spec: FieldSpec) -> str:
+    """Effective UI tier, derived from ``advanced`` for legacy specs."""
+    if spec.tier in {"basic", "tune", "expert", "hidden"}:
+        return str(spec.tier)
+    return "expert" if spec.advanced else "tune"
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +135,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "Comma-separated, as EXCHANGE:SYMBOL — for example NSE:RELIANCE, NFO:NIFTY-FUT. "
             "Futures can use the NIFTY-FUT alias and roll automatically.",
             unit="list",
+            tier="basic",
         ),
         FieldSpec(
             "WARMUP_DAYS",
@@ -133,6 +144,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "Days of history to load",
             "How much earlier data the bot loads before the open so its indicators are ready.",
             unit="days",
+            tier="basic",
         ),
         FieldSpec(
             "KITE_ALERTS_ALERT_SOURCES",
@@ -335,6 +347,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "notifications",
             "Channels",
             "The terminal window is always on. Add Telegram or Slack to reach your phone.",
+            tier="basic",
         ),
         FieldSpec(
             "TELEGRAM_BOT_TOKEN",
@@ -342,6 +355,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "notifications",
             "Telegram bot token",
             "From @BotFather. Stored in .env and never shown again.",
+            tier="basic",
         ),
         FieldSpec(
             "TELEGRAM_CHAT_ID",
@@ -349,6 +363,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "notifications",
             "Telegram chat id",
             "Who receives the message. Use “Find my chat id” after pressing Start on your bot.",
+            tier="basic",
         ),
         FieldSpec(
             "SLACK_WEBHOOK_URL",
@@ -356,6 +371,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "notifications",
             "Slack webhook URL",
             "An incoming-webhook URL. Stored in .env and never shown again.",
+            tier="basic",
         ),
         FieldSpec(
             "SMTP_HOST",
@@ -535,6 +551,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "Health port",
             "Port of the bot's /health endpoint.",
             advanced=True,
+            tier="hidden",
         ),
         FieldSpec(
             "HTTP_ALLOW_PUBLIC",
@@ -543,6 +560,7 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "Allow a public health bind",
             "Only for a deliberately public deployment. The dashboard never needs it.",
             advanced=True,
+            tier="hidden",
         ),
         FieldSpec(
             "LOG_LEVEL",
@@ -749,6 +767,7 @@ CONNECT_SPECS: tuple[FieldSpec, ...] = (
         "Created by the daily Zerodha login. You can clear it here; the Connect button "
         "sets a new one.",
         editable=False,
+        tier="hidden",
     ),
 )
 
@@ -930,6 +949,7 @@ def field_payload(meta: FieldMeta, *, for_settings_page: bool) -> dict[str, Any]
         "is_set": meta.is_set,
         "editable": spec.editable,
         "advanced": spec.advanced,
+        "tier": tier_of(spec),
         "unit": spec.unit,
     }
     if not meta.secret:
@@ -947,6 +967,7 @@ def settings_payload(
     settings_error: str | None,
     env_file: str,
     connect: dict[str, Any] | None = None,
+    read_only: bool = False,
 ) -> dict[str, Any]:
     """The whole Settings page, grouped, with metadata instead of a hand schema."""
     by_group: dict[str, list[dict[str, Any]]] = {gid: [] for gid, _title, _d in SETTINGS_GROUPS}
@@ -968,6 +989,7 @@ def settings_payload(
         "groups": groups,
         "env_file": env_file,
         "settings_error": settings_error,
+        "read_only": read_only,
         "warnings": warnings,
         "applies_notice": "Changes apply the next time the bot starts. The dashboard and "
         "the practice replay pick them up immediately.",
@@ -1056,4 +1078,5 @@ __all__ = [
     "field_payload",
     "key_for_path",
     "settings_payload",
+    "tier_of",
 ]
