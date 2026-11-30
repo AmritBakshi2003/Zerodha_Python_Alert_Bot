@@ -281,17 +281,7 @@ class UiContext:
                     self.ui_alert_store = MultiSourceAlertStore(scratch)
                 except OSError:
                     self.ui_alert_store = None
-        if (
-            self.source_alert_worker is None
-            and self.ui_alert_store is not None
-            and enabled_sources(settings=self.settings)
-        ):
-            self.source_alert_worker = SourceAlertWorker(
-                store=self.ui_alert_store,
-                fetcher=self._source_candles,
-                sources=enabled_sources(settings=self.settings),
-                notify_sources=notify_sources(settings=self.settings),
-            )
+        self._configure_source_worker(start=False)
 
         if self.news_store is None:
             try:
@@ -325,6 +315,32 @@ class UiContext:
         ):
             self.news_worker = NewsWorker(store=self.news_store)
 
+    # ------------------------------------------------------------- source alerts
+    def _configure_source_worker(self, *, start: bool) -> None:
+        """Rebuild the labelled-alert worker after a settings change.
+
+        The worker used to be created only in ``__post_init__``, so changing
+        ALERT_SOURCES in Settings had no effect until the dashboard restarted.
+        """
+        wanted = enabled_sources(settings=self.settings)
+        current = self.source_alert_worker.sources if self.source_alert_worker else ()
+        if tuple(current) == tuple(wanted) and self.ui_alert_store is not None:
+            return
+        if self.source_alert_worker is not None:
+            self.source_alert_worker.stop()
+            self.source_alert_worker = None
+        if self.ui_alert_store is None or not wanted:
+            return
+        worker = SourceAlertWorker(
+            store=self.ui_alert_store,
+            fetcher=self._source_candles,
+            sources=wanted,
+            notify_sources=notify_sources(settings=self.settings),
+        )
+        self.source_alert_worker = worker
+        if start:
+            worker.start()
+
     # ------------------------------------------------------------------ lifecycle
     def reload(self) -> None:
         """Re-read .env after a save or a successful login."""
@@ -343,6 +359,7 @@ class UiContext:
         self.status.update_settings(settings)
         self.test_alerts.settings = settings
         self.test_alerts.settings_error = error
+        self._configure_source_worker(start=True)
         # A saved key or a fresh token means the feed must (re)connect.
         if self.feed_controller is not None:
             self.feed_controller.reset()

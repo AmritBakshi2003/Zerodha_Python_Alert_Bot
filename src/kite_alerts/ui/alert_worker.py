@@ -71,6 +71,10 @@ class SourceAlertWorker:
         self._thread.start()
 
     def _loop(self) -> None:
+        # Evaluate once at startup; waiting a full interval first meant a fresh
+        # dashboard showed an empty alert feed for up to 30 seconds.
+        if not self._stop.is_set():
+            self.step()
         while not self._stop.wait(max(0.1, self.interval_seconds)):
             self.step()
 
