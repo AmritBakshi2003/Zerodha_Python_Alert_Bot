@@ -211,6 +211,10 @@ def make_context(
         history=history,
         status=status,
         test_alerts=TestAlertService(settings, **kwargs),
+        # Keep every default store (ui_alerts, news, chart watchlist) under the
+        # test's tmp directory. Without this the route tests read the repo's
+        # live data/*.db and fail whenever the dashboard has produced rows.
+        env_file=path.parent / ".env",
     )
 
 

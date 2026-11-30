@@ -212,9 +212,8 @@ class TestDashboardSmoke:
                 badge = page.locator("#chart-badge")
                 text = badge.text_content() or ""
                 assert "SIMULATED" in text, f"Expected SIMULATED badge, got: {text}"
-                assert (
-                    "LIVE" not in text or "SIMULATED" in text
-                ), f"Should never show bare LIVE in simulate mode: {text}"
+                message = f"Should never show bare LIVE in simulate mode: {text}"
+                assert "LIVE" not in text or "SIMULATED" in text, message
 
                 # Verify feed status reflects simulated
                 feed_state = page.locator("#live-feed-state")
@@ -296,15 +295,13 @@ class TestDashboardSmoke:
                     timeout=10000,
                 )
                 selected = source_select.input_value()
-                assert (
-                    selected == "nse_delayed"
-                ), f"Source should fall back to nse_delayed, got {selected}"
+                message = f"Source should fall back to nse_delayed, got {selected}"
+                assert selected == "nse_delayed", message
 
                 # Badge should now show DELAYED (fallback source).
                 badge_text = badge.text_content() or ""
-                assert (
-                    "DELAYED" in badge_text
-                ), f"Expected DELAYED after fallback, got: {badge_text}"
+                message = f"Expected DELAYED after fallback, got: {badge_text}"
+                assert "DELAYED" in badge_text, message
 
                 # The expiry message was shown at some point (before the
                 # market-closed notice overwrote it).
@@ -388,9 +385,9 @@ class TestSimulatorControls:
                     timeout=10000,
                 )
                 state_text = feed_state.text_content() or ""
-                assert any(
-                    w in state_text.lower() for w in ("connected", "live", "simulated")
-                ), f"Feed should show connected/live, got: {state_text}"
+                words = ("connected", "live", "simulated")
+                message = f"Feed should show connected/live, got: {state_text}"
+                assert any(w in state_text.lower() for w in words), message
 
             finally:
                 browser.close()

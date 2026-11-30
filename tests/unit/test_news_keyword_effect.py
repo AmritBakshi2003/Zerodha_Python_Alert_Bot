@@ -61,9 +61,8 @@ def test_disabling_and_adding_rules_changes_the_next_poll(tmp_path: Path) -> Non
 
     titles = [row["title"] for row in store.recent()]
     assert "A new IPO opens for subscription today" in titles
-    assert (
-        "Another rally extends the winning streak" not in titles
-    ), "a disabled keyword must stop matching fresh headlines"
+    message = "a disabled keyword must stop matching fresh headlines"
+    assert "Another rally extends the winning streak" not in titles, message
 
 
 def test_settings_api_mutation_reaches_the_worker_store(tmp_path: Path) -> None:
