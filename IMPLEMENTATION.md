@@ -188,6 +188,32 @@ test failed on base, all green after. Full repeat gate: **1093 passed /
 13 deselected / 92.22%**, ruff/black/mypy/alerts-only/npm clean. Remaining
 audit items (U2–U4) are separate phases.
 
+U2 (this branch): the crypto showcase advertised 13 pairs (`CRYPTO_SYMBOLS`)
+but its fetch allowlist held only BTC/ETH, so the other rows had no candles and
+no chart. `KRAKEN_PAIRS` now derives from the symbol universe so the two cannot
+drift; the old two-pair test was replaced. Verified live: Kraken returned real
+`SOLUSD` OHLC for a non-BTC pair.
+
+A1–A5 (this branch, from the full alert-system audit): **A1** added the read-only
+`/api/alerts/diagnostics` endpoint and replaced the "Try the demo player" empty
+copy with the real producers. **A2** made Settings changes to alert sources take
+effect without a dashboard restart (`reload()` rebuilds the worker) and removed
+the 30 s cold delay. **A3** wired opt-in prediction profiles into the existing
+labelled alert worker as display-only heuristic lanes (`DELAYED-MODEL` /
+`SHOWCASE-MODEL`) — no second engine, poll loop, store or external send; model
+signals appear under their underlying market in the chart strip. **A4** scheduled
+the 365-day bot prune at worker startup, enforced the documented seven-day window
+in `/api/alerts/history`, and passed the configured session window to source
+alerts. **A5** added an opt-in `CONFLICT_POLICY=majority` (default unanimous, so
+prototype semantics are unchanged). Each phase had its own failing-first tests
+and a full gate; final **1108 passed / 13 deselected / 92.50%**, ruff/black/mypy/
+alerts-only/npm (42 tests) clean.
+
+**Still open (recorded, not implemented here):** `mark_delivered()` remains
+unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
+durable `last_candle_ts` can still silence a symbol for a session; the
+`/api/alerts/diagnostics` data is not yet rendered as a dashboard panel.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -420,6 +446,12 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
 | N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
 | UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
+| U2 crypto pair universe | **DONE** (U2, this branch) | `ui/chart/sources.py`, `ui/chart/symbols.py` |
+| A1 alert diagnostics + honest empty copy | **DONE** (A1, this branch) | `ui/routes/alerts.py`, `ui/history.py`, `ui/static/index.html` |
+| A2 live source reconfiguration | **DONE** (A2, this branch) | `ui/app.py`, `ui/alert_worker.py` |
+| A3 prediction signal lanes | **DONE** (A3, this branch) | `ui/multi_source_alerts.py`, `ui/static/chart_alerts.js` |
+| A4 retention + seven-day truth | **DONE** (A4, this branch) | `engine/{engine,worker}.py`, `ui/routes/alerts.py`, `ui/alert_worker.py` |
+| A5 opt-in conflict policy | **DONE** (A5, this branch) | `config/settings.py`, `strategy/evaluator.py`, `ui/settings_schema.py` |
 | JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
 | News search + browser cache | **DONE** (Search/cache, same PR) | `ui/static/news_cache.js`, `app.js`, `settings.js`, `index.html`, `styles.css` |
 | U1 data-honesty UI fixes | **DONE** (U1, this branch) | `ui/static/{index.html,app.js,settings.js,chart.js,badge.js}`, `tests/unit/test_ui_honesty_u1.py` |

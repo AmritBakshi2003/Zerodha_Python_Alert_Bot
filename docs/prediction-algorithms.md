@@ -35,14 +35,18 @@ telemetry is introduced.
 - **No changes to the five rules.** The existing evaluator and its characterization
   tests stay untouched; model signals are additional profiles, not replacements.
 
-## Phasing
+## Phasing and current status
 
-- **P16 (this phase):** metadata, opt-in switch, settings key, guardrail tests,
+- **P16 (merged):** metadata, opt-in switch, settings key, guardrail tests,
   this research record.
-- **P17:** NSE profile — feature builder (`pandas-ta` on `yfinance` candles) and an
-  `skforecast` advisory signal; deterministic offline tests with fixtures.
-- **P18:** Crypto profile — public `ccxt` OHLC data adapter and a
-  `NeuralForecast` advisory signal; freqtrade used only as a strategy reference.
+- **P17/P18 (metadata merged; model libraries not shipped):** the planned
+  `pandas-ta`/`skforecast` and `ccxt`/`NeuralForecast` research profiles have not
+  been implemented as library-backed models. In their place, the opt-in flags now
+  activate labelled **heuristic signal lanes** through the existing audited
+  voting evaluator and cached candles of the underlying market (`A3`). They are
+  display-only, cost no extra poll loop, and never send an external message.
+  A future phase may swap the heuristic for a trained model behind the same
+  `SOURCE_PROFILES` contract.
 
 Each phase gets its own branch, failing-first tests and PR, and stops for approval.
 
