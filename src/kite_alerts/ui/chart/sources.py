@@ -34,6 +34,7 @@ from .symbols import (
 )
 from .transforms import from_frame, resample_candles
 from .types import Candle, RawSeries, SourceError, SourceSeries, SymbolInfo
+from .upstox_source import UpstoxSource
 
 log = logging.getLogger(__name__)
 
@@ -568,6 +569,7 @@ class KiteLiveSource:
 
 def default_sources() -> dict[str, ChartSource]:
     return {
+        "nse_live": UpstoxSource(),
         "nse_delayed": DelayedNSESource(),
         "crypto_showcase": CryptoShowcaseSource(),
         "demo": DemoSource(),
@@ -584,6 +586,7 @@ __all__ = [
     "DelayedNSESource",
     "DemoSource",
     "KiteLiveSource",
+    "UpstoxSource",
     "default_sources",
     "to_binance_symbol",
     "yfinance_history",

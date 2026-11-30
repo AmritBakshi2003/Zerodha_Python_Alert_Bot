@@ -398,6 +398,12 @@ class Settings(BaseModel):
     #: Opt-in labelled chart alerts (display-only). Read from .env via these keys.
     alert_sources: str = ""
     notify_sources: str = ""
+    #: Read-only Upstox credentials for the ``nse_live`` chart source. The token
+    #: is a secret; the expiry is an ISO-8601 timestamp. Both are optional and
+    #: the source falls back to delayed NSE when they are missing or expired.
+    upstox_client_id: str = ""
+    upstox_access_token: SecretStr = Field(default_factory=lambda: SecretStr(""))
+    upstox_token_expiry: str = ""
     #: Future opt-in prediction signal profiles (P16+).
     prediction_profiles: str = ""
     env_warnings: tuple[str, ...] = ()
@@ -600,6 +606,9 @@ def _build(env: _Env) -> dict[str, Any]:
         "alert_sources": env.text("KITE_ALERTS_ALERT_SOURCES", ""),
         "notify_sources": env.text("KITE_ALERTS_NOTIFY_SOURCES", ""),
         "prediction_profiles": env.text("KITE_ALERTS_PREDICTION_PROFILES", ""),
+        "upstox_client_id": env.text("UPSTOX_CLIENT_ID", ""),
+        "upstox_access_token": env.secret("UPSTOX_ACCESS_TOKEN"),
+        "upstox_token_expiry": env.text("UPSTOX_TOKEN_EXPIRY", ""),
     }
 
 

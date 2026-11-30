@@ -2,20 +2,59 @@
 
 The chart shows market data without pretending it is something it is not. Every
 source is fetched by the Python backend; the browser only talks to this
-dashboard (`connect-src 'self'`). Delayed NSE or crypto candles never create an
-alert: the chart service does not import the engine, the notifier or the alert
-store.
+dashboard (`connect-src 'self'`). Chart candles never feed the bot engine or the
+notifier. Opt-in labelled chart alerts go to a separate, display-only store (see
+[ui-design.md](ui-design.md)); delayed, crypto and simulated sources are never
+sent to an external channel.
 
 ## At a glance
 
 | Picker label | Badge | Live? | Open interest | Needs an account? |
 |---|---|---|---|---|
+| NSE live (Upstox) | `LIVE` / `DELAYED` | Yes with a token; otherwise delayed fallback | Yes when the provider returns it | Optional Upstox token (read-only) |
 | Delayed NSE (default) | `DELAYED` | No, unofficial and delayed | No | No |
 | Crypto showcase | `SHOWCASE` | Forming candle, about 1–2 s | No | No |
 | Demo replay | `DEMO` | No, synthetic | Yes (synthetic) | No |
 | Kite live | `LIVE` / `SIMULATED` | Yes (real ticks) / Synthetic | Yes (NFO futures/options) | Yes (Zerodha account + data plan), or `--simulate-kite` |
 
 `Kite live` becomes enabled when your Kite credentials and active daily access token exist, and the data-plan probe confirms market data is active on your plan. In testing mode (`--simulate-kite`), it uses synthetic in-memory ticks and displays a permanent purple `SIMULATED` badge. See [docs/live-feed.md](live-feed.md) for architecture and subscription limits.
+
+## NSE live (Upstox, optional)
+
+**What it is.** A read-only REST adapter for the NSE/BSE instruments the owner
+already has access to. It is the `nse_live` chart source and only becomes `LIVE`
+when `UPSTOX_ACCESS_TOKEN` (and optionally `UPSTOX_TOKEN_EXPIRY`) is set in
+`.env`. Without a working token the picker still offers the source, but it
+serves the **Delayed NSE** (Yahoo) candles and the payload is labelled
+`nse_delayed` with the amber `DELAYED` badge. Live data is never claimed from a
+missing, expired or rejected token.
+
+**Endpoint.** `https://api.upstox.com/v2/historical-candle/intraday/<instrument>/<interval>`
+with `Authorization: Bearer <token>`. The adapter is read-only by construction:
+it calls only that candle endpoint and never places, modifies or cancels orders.
+The token is stored in `.env`, never logged, and never sent to the browser.
+
+**Intervals.** Upstox's intraday endpoint accepts `1minute` and `30minute`; the
+dashboard requests `1minute` and resamples 3/5/15-minute candles locally, so the
+timeframe selector behaves like the other sources.
+
+**Instruments.** The default list covers the 14 NSE equities/indices plus four
+NSE ETFs (`NIFTYBEES`, `BANKBEES`, `GOLDBEES`, `ITBEES`) and three MCX near-month
+futures (`GOLD`, `SILVER`, `CRUDEOIL`). Upstox identifies instruments by
+exchange + ISIN (for example `NSE_EQ|INE002A01030`) or an index key; the mapping
+lives in `chart/symbols.py`. Re-verify those keys against Upstox's published
+instrument dump before relying on a live token. An unknown symbol is refused with
+a plain reason and falls back to the delayed source.
+
+**Rate limits.** Upstox documents 10 requests/second per token. A thread-safe
+token bucket gates every request; when it is empty the adapter returns a plain
+"rate limited" message and the chart keeps the last good candles. Responses are
+cached for 8 seconds through the same `ProviderCache` used by the other sources.
+
+**Failure.** A 401/403 means the token was rejected; the message says to update
+`UPSTOX_ACCESS_TOKEN`. A 429 or an empty bucket is reported as rate limited. In
+every case the chart service falls back to Delayed NSE, so this source can never
+block the dashboard.
 
 ## Delayed NSE
 

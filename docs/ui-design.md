@@ -233,9 +233,11 @@ when the account has a market-data plan.
 
 ## Chart workstation
 
-**One source interface, three real adapters.** `chart/sources.py` defines
+**One source interface, four real adapters.** `chart/sources.py` defines
 `ChartSource`: `id`, `label`, `badge`, `supports_oi`, `enabled`, `session_based`,
-`symbols()` and `fetch()`. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
+`symbols()` and `fetch()`. `UpstoxSource` calls Upstox's read-only intraday
+candle endpoint when `UPSTOX_ACCESS_TOKEN` works and otherwise resolves to the
+delayed source. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
 and the two indices to `^NSEI`/`^NSEBANK` through `yfinance` (Apache-2.0, lazily
 imported); NFO is refused with a reason. `CryptoShowcaseSource` calls Binance's
 fixed public klines host with allowlisted pairs; `DemoSource` reuses

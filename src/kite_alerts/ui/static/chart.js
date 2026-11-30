@@ -27,10 +27,11 @@ const KEYS = {
   log: "kiteAlertsChartLog",
 };
 
-const SOURCE_IDS = ["nse_delayed", "crypto_showcase", "demo", "kite_live"];
-const SOURCE_ORDER = { nse_delayed: 0, crypto_showcase: 1, demo: 2, kite_live: 3 };
+const SOURCE_IDS = ["nse_live", "nse_delayed", "crypto_showcase", "demo", "kite_live"];
+const SOURCE_ORDER = { nse_live: 0, nse_delayed: 1, crypto_showcase: 2, demo: 3, kite_live: 4 };
 const INDICATORS = ["ema", "rsi", "macd", "volume", "orb", "oi"];
 const FALLBACK_SOURCES = [
+  { id: "nse_live", label: "NSE live (Upstox)", badge: "DELAYED", enabled: true, notice: "Live NSE data via Upstox when a token is set; otherwise delayed NSE." },
   { id: "nse_delayed", label: "Delayed NSE", badge: "DELAYED", enabled: true, notice: "Unofficial delayed data. Not live." },
   { id: "crypto_showcase", label: "Crypto showcase", badge: "SHOWCASE", enabled: true, notice: "Crypto showcase is not NSE data." },
   { id: "demo", label: "Demo replay", badge: "DEMO", enabled: true, notice: "A made-up day for practice." },

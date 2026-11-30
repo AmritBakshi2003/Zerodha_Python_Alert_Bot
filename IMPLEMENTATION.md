@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/p11-correctness` (P11, base `main` = latest): full suite green, coverage **92.12%** (floor 85%), `ruff check` / `black --check` / `mypy` clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 2): full suite green, coverage **92.38%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -224,6 +224,33 @@ pin the URL/params, the ms→seconds conversion, the symbol conversion and the
 error payload; the smoke script and provider docs were updated. Also fixed a
 test-isolation gap where `make_context()` read the repo's live `data/ui_alerts.db`
 (now every default store lives under the test's `tmp_path`).
+
+M2 (this branch, Phase 2): added the optional **`nse_live`** chart source backed
+by Upstox's read-only intraday candle REST endpoint. The token and expiry are
+read from `UPSTOX_ACCESS_TOKEN` / `UPSTOX_TOKEN_EXPIRY` through `Settings` (a
+dashboard `.env` is not exported to `os.environ`, so the adapter asks the loaded
+settings first and only then the process environment). A thread-safe token
+bucket enforces 10 requests/second, responses are cached for 8 s, and Upstox's
+ISO-8601 candle timestamps are converted to UTC epoch seconds. The intraday API
+only offers `1minute`/`30minute`, so 3/5/15-minute candles are resampled locally
+from the 1-minute series. If the token is missing, expired, rejected or rate
+limited, `ChartService.resolve_source()` and the source-alert worker's
+`source_resolver` fall back to `nse_delayed`; the payload then reports
+`source: nse_delayed` and the amber `DELAYED` badge, so a fallback lane can never
+be labelled `LIVE`. The symbol map covers the 14 default NSE equities/indices,
+four NSE ETFs (`NIFTYBEES`, `BANKBEES`, `GOLDBEES`, `ITBEES`) and three MCX
+near-month futures (`GOLD`, `SILVER`, `CRUDEOIL`, with a December rollover), all
+as exchange+ISIN/index keys. The new `nse_live` alert profile uses
+`ema_cross/rsi_zone/macd/orb/oi` with `min_agree=3` and the `LIVE` badge; crypto
+and forex keep rules that do not pretend NSE ORB/OI applies. The chart picker,
+source order, fallback list and 5-second poll table include `nse_live`, and
+`.env.example` documents the three optional Upstox keys. New offline tests
+(`tests/unit/test_upstox_source.py`, 28 tests) pin connection state, both
+response shapes, ISO/numeric/ms timestamps, resampling, 401/403/429, bucket
+refusal, symbol/ETF/MCX resolution, the profile and both fallback paths.
+**Not verified live:** this machine has no Upstox token, so no real request was
+made; the instrument keys are configuration from the public ISINs and must be
+re-checked against Upstox's instrument dump before a live run.
 
 **Still open (recorded, not implemented here):** `mark_delivered()` remains
 unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead

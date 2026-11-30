@@ -57,6 +57,10 @@ class SourceAlertWorker:
     sources: tuple[str, ...]
     interval_seconds: float = 30.0
     clock: Callable[[], pd.Timestamp] = lambda: pd.Timestamp.now(tz=IST)
+    #: Maps a configured source to the one that actually serves it (for example
+    #: ``nse_live`` -> ``nse_delayed`` when the Upstox token is missing). This
+    #: keeps a falling-back lane from ever being labelled LIVE.
+    source_resolver: Callable[[str], str] = lambda source: source
     notify_sources: tuple[str, ...] = ()
     on_notify: Callable[[SourceAlert], None] | None = None
     session: SessionWindow = field(default_factory=SessionWindow)
@@ -89,7 +93,8 @@ class SourceAlertWorker:
         """One deterministic pass; returns the number of alerts recorded."""
         moment = now or self.clock()
         recorded = 0
-        for source in self.sources:
+        for requested in self.sources:
+            source = self.source_resolver(requested)
             try:
                 series = self.fetcher(source)
             except Exception as exc:  # a provider must never stop other sources

@@ -7,8 +7,10 @@ are shown as unsupported instead of being silently remapped.
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Iterable
+from datetime import date
 
 from .types import SymbolInfo
 
@@ -54,6 +56,119 @@ CRYPTO_SYMBOLS: tuple[SymbolInfo, ...] = (
 )
 
 DEMO_SYMBOL = SymbolInfo("DEMO:FUT", "DEMO:FUT", "DEMO:FUT")
+
+#: Upstox instrument keys for the default NSE universe and the four ETFs.
+#:
+#: Upstox identifies an instrument by exchange + ISIN (``NSE_EQ|INE...``) or by
+#: index key. These keys are configuration, not market data: re-verify them
+#: against Upstox's published instrument dump before relying on a live token.
+#: A symbol with no key here is shown as unsupported and falls back to Yahoo.
+UPSTOX_INSTRUMENTS: dict[str, str] = {
+    "NSE:RELIANCE": "NSE_EQ|INE002A01030",
+    "NSE:TCS": "NSE_EQ|INE467B30140",
+    "NSE:INFY": "NSE_EQ|INE009A01021",
+    "NSE:HDFCBANK": "NSE_EQ|INE040A01034",
+    "NSE:ICICIBANK": "NSE_EQ|INE090A01021",
+    "NSE:SBIN": "NSE_EQ|INE062A01020",
+    "NSE:ITC": "NSE_EQ|INE154A01025",
+    "NSE:BHARTIARTL": "NSE_EQ|INE397D01024",
+    "NSE:MARUTI": "NSE_EQ|INE585B01010",
+    "NSE:ASIANPAINT": "NSE_EQ|INE021A01026",
+    "NSE:BAJFINANCE": "NSE_EQ|INE296A01024",
+    "NSE:TITAN": "NSE_EQ|INE280A01028",
+    "NSE:NIFTY 50": "NSE_INDEX|NIFTY_50",
+    "NSE:BANK NIFTY": "NSE_INDEX|NIFTY_BANK",
+    "NSE:NIFTYBEES": "NSE_EQ|INE008A01028",
+    "NSE:BANKBEES": "NSE_EQ|INE008A01036",
+    "NSE:GOLDBEES": "NSE_EQ|INE008A01044",
+    "NSE:ITBEES": "NSE_EQ|INE008A01052",
+}
+
+#: NSE-listed ETFs offered in the live watchlist (same exchange infrastructure).
+UPSTOX_ETF_SYMBOLS: tuple[str, ...] = (
+    "NSE:NIFTYBEES",
+    "NSE:BANKBEES",
+    "NSE:GOLDBEES",
+    "NSE:ITBEES",
+)
+
+#: MCX base names. The active monthly contract is computed from the date.
+MCX_INSTRUMENTS: dict[str, str] = {
+    "GOLD": "GOLD",
+    "SILVER": "SILVER",
+    "CRUDEOIL": "CRUDEOIL",
+}
+
+
+def active_mcx_month(reference: date) -> tuple[int, int]:
+    """Return the (year, month) of the front MCX monthly contract.
+
+    MCX near-month contracts roll before the month ends, so the tradeable
+    monthly future in November is the December contract.
+    """
+    year = reference.year + (1 if reference.month == 12 else 0)
+    month = 1 if reference.month == 12 else reference.month + 1
+    return year, month
+
+
+def upstox_mcx_key(base: str, reference: date | None = None) -> str:
+    """Build the Upstox instrument key for an MCX monthly future.
+
+    Example: ``upstox_mcx_key("GOLD", date(2026, 11, 30))`` returns
+    ``MCX_FO|GOLD26DECFUT`` (the December 2026 contract).
+    """
+    day = reference or date.today()
+    year, month = active_mcx_month(day)
+    code = f"{str(year)[2:]}{calendar.month_abbr[month].upper()}"
+    return f"MCX_FO|{str(base).strip().upper()}{code}FUT"
+
+
+def _upstox_mcx_name(raw: str) -> str | None:
+    symbol = str(raw).strip().upper()
+    if symbol.startswith("MCX:"):
+        symbol = symbol.split(":", 1)[1]
+    return symbol if symbol in MCX_INSTRUMENTS else None
+
+
+def resolve_upstox_symbol(raw: str, reference: date | None = None) -> SymbolInfo:
+    """Map one symbol to an Upstox instrument key, or explain why it cannot be."""
+    symbol = " ".join(str(raw).strip().upper().split())
+    key = UPSTOX_INSTRUMENTS.get(symbol)
+    if key is not None:
+        label = symbol.split(":", 1)[1] if ":" in symbol else symbol
+        return SymbolInfo(symbol, label, key)
+    mcx = _upstox_mcx_name(symbol)
+    if mcx is not None:
+        return SymbolInfo(mcx, mcx, upstox_mcx_key(mcx, reference))
+    return SymbolInfo(
+        symbol,
+        symbol,
+        "",
+        supported=False,
+        reason=(
+            "No Upstox instrument key is configured for this symbol. Delayed NSE "
+            "covers the default NSE equities, indices and ETFs."
+        ),
+    )
+
+
+def upstox_symbols(
+    configured: Iterable[str], reference: date | None = None
+) -> tuple[SymbolInfo, ...]:
+    """Configured symbols plus the ETF/MCX list, preserving order and deduping."""
+    seen: set[str] = set()
+    result: list[SymbolInfo] = []
+    source = list(configured) or list(DEFAULT_NSE_SYMBOLS)
+    source.extend(UPSTOX_ETF_SYMBOLS)
+    source.extend(MCX_INSTRUMENTS)
+    for raw in source:
+        info = resolve_upstox_symbol(raw, reference)
+        if info.symbol in seen:
+            continue
+        seen.add(info.symbol)
+        result.append(info)
+    return tuple(result)
+
 
 _TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9&._-]{0,39}$")
 _SYMBOL_RE = re.compile(r"^(?:[A-Z0-9]{2,8}:[A-Z0-9][A-Z0-9&._ -]{0,39}|[A-Z0-9]{2,10})$")

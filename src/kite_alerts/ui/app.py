@@ -180,6 +180,14 @@ class UiContext:
 
         return tuple(info.symbol for info in delayed_symbols(()))
 
+    def resolve_alert_source(self, source: str) -> str:
+        """The lane that will actually serve *source* (``nse_live`` fallback)."""
+        if source == "nse_live" and self.chart is not None:
+            live = self.chart.sources.get("nse_live")
+            if live is None or not bool(getattr(live, "is_available", lambda: False)()):
+                return "nse_delayed"
+        return source
+
     def _source_candles(self, source: str) -> dict[str, list[dict[str, Any]]]:
         if self.chart is None:
             return {}
@@ -344,6 +352,7 @@ class UiContext:
             store=self.ui_alert_store,
             fetcher=self._source_candles,
             sources=wanted,
+            source_resolver=self.resolve_alert_source,
             notify_sources=notify_sources(settings=self.settings),
             session=(
                 self.settings.session.window() if self.settings is not None else SessionWindow()

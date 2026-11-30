@@ -50,7 +50,7 @@ class TestChartPage:
         assert "option.disabled = source.enabled === false" in chart
         assert "later update" not in chart.lower()
         assert "SOURCE_ORDER" in chart
-        assert "nse_delayed: 0, crypto_showcase: 1, demo: 2, kite_live: 3" in chart
+        assert "nse_live: 0, nse_delayed: 1, crypto_showcase: 2, demo: 3, kite_live: 4" in chart
 
     def test_chart_types_and_timeframes_are_all_offered(self) -> None:
         html = read("index.html")

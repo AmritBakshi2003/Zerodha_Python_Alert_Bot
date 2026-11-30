@@ -343,12 +343,20 @@ class TestDataSources:
         assert live["available"] is False
         assert "Connect to Zerodha" in live["reason"]
         assert {source["id"] for source in body["sources"]} == {
+            "nse_live",
             "nse_delayed",
             "kite_live",
             "crypto_showcase",
             "demo",
         }
-        assert all(source["available"] for source in body["sources"] if source["id"] != "kite_live")
+        assert all(
+            source["available"]
+            for source in body["sources"]
+            if source["id"] not in {"kite_live", "nse_live"}
+        )
+        live_nse = next(source for source in body["sources"] if source["id"] == "nse_live")
+        assert live_nse["badge"] == "DELAYED"
+        assert live_nse["available"] is False
 
     def test_live_data_is_available_on_success(self, tmp_path: Path) -> None:
         kite = FakeKite(ltp_result={"NSE:NIFTY 50": {"last_price": 1}})

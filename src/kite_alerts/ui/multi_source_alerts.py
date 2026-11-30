@@ -49,6 +49,14 @@ SOURCE_PROFILES: dict[str, AlertSourceProfile] = {
         rule_ids=("ema_cross", "rsi_zone", "macd", "orb", "oi"),
         min_agree=4,
     ),
+    "nse_live": AlertSourceProfile(
+        source_id="nse_live",
+        label="NSE live (Upstox)",
+        badge="LIVE",
+        market="NSE / BSE (Upstox, live)",
+        rule_ids=("ema_cross", "rsi_zone", "macd", "orb", "oi"),
+        min_agree=3,
+    ),
     "nse_delayed": AlertSourceProfile(
         source_id="nse_delayed",
         label="Delayed NSE",
