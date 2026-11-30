@@ -23,8 +23,26 @@ def test_keywords_render_as_inline_selectable_chips() -> None:
 
 def test_settings_exposes_bulk_actions() -> None:
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for control in ("news-keywords-disable", "news-keywords-enable", "news-keywords-delete"):
+    for control in ("news-keywords-enable-all", "news-keywords-disable", "news-keywords-delete"):
         assert f'id="{control}"' in html
+    assert ">Enable all</button>" in html
+    assert "Enable selected" not in html
+    assert 'id="news-keyword-count"' in html
+
+
+def test_active_keywords_are_selected_by_default() -> None:
+    js = (STATIC / "settings.js").read_text(encoding="utf-8")
+    assert "pick.checked = Boolean(item.enabled);" in js
+    assert "allKeywordIds" in js
+    assert 'action === "enable" ? allKeywordIds() : selectedKeywordIds()' in js
+    assert '"No keywords to enable."' in js
+
+
+def test_counter_reports_enabled_disabled_and_total() -> None:
+    js = (STATIC / "settings.js").read_text(encoding="utf-8")
+    assert '" enabled · "' in js
+    assert '" disabled"' in js
+    assert '" total · "' in js
 
 
 def test_default_keyword_set_is_richer_and_versioned() -> None:
