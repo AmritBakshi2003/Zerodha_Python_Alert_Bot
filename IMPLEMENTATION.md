@@ -99,6 +99,21 @@ Full suite **1068 passed, 13 deselected**, coverage **92.05%**; ruff/black/mypy/
 alerts-only clean. Serverless persistence remains a separate N6 phase.
 
 
+N6 (this branch, same PR as N5 per owner instruction): **on-demand news refresh
+for stateless deployments**. A Vercel instance has its own ephemeral `/tmp`
+store and the lifespan-bound worker is cancelled when a response ends, so a
+background poll cannot reliably populate the feed a later request reads.
+`NewsWorker.refresh_if_empty()` fetches once when an instance has no
+current-month rows and throttles further calls (60 s, injectable clock); the
+async `/api/news` route calls it before reading. A populated store is never
+re-polled. Failing-first: 3 tests failed on base with
+`AttributeError: NewsWorker has no attribute 'refresh_if_empty'`, and 1 route
+test failed with `assert []`; all 4 green after the fix. Two parts, each with a
+full repeat gate: **1071 passed / 92.08%** then **1072 passed / 13 deselected /
+92.08→92.19%**, ruff/black/mypy/alerts-only clean. Rows are still per-instance
+and ephemeral — the docs say so; no paid/storage service was introduced.
+
+
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
 page. Decisions approved by the owner: rule 3 amended to "only if the user
@@ -328,6 +343,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | H1 hosted Vercel 500 + missing read-only mode | **DONE** (H1, this branch) | `ui/hosted.py`, `ui/app.py`, routers, frontend, Vercel config |
 | H6 Vercel cold-start 500 (news deps absent from main deps) | **DONE** (H6, this branch) | `pyproject.toml` `[project.dependencies]` |
 | N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
+| N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

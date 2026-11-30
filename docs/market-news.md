@@ -37,7 +37,11 @@ push feed. No paid service, API key or telemetry is used.
 
 - `KITE_ALERTS_NEWS=0` disables the worker (useful in tests).
 - Hosted deployments have no persistent filesystem: the news store falls back
-  to writable scratch space and does not survive instance restarts.
+  to writable scratch space and does not survive instance restarts. A cold
+  instance therefore fetches once on the first `/api/news` request (throttled
+  to at most one fetch a minute per instance) so the feed is populated even
+  though the lifespan worker is cancelled when a response ends. Rows remain
+  ephemeral and are labelled as live RSS, never as a bot alert.
 
 ## UNVERIFIED
 
