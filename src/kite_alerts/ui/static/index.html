@@ -261,6 +261,11 @@
               </p>
               <p class="muted" id="feed-empty">No bot alerts yet. Start <code>kite-alerts run</code> for live alerts.</p>
               <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
+              <div class="feed-pager" id="bot-alerts-pager">
+                <button type="button" id="bot-alerts-prev" class="button button-quiet button-small" disabled>Prev</button>
+                <span class="muted small" id="bot-alerts-page">Page 1 of 1</span>
+                <button type="button" id="bot-alerts-next" class="button button-quiet button-small" disabled>Next</button>
+              </div>
             </section>
 
             <section class="alert-area" id="market-signals-area" aria-labelledby="market-signals-title">
@@ -293,6 +298,11 @@
               </div>
               <p class="muted" id="market-signals-empty">No market signals yet today.</p>
               <ul class="alert-feed" id="market-signal-feed" aria-live="polite" aria-label="Latest market signals"></ul>
+              <div class="feed-pager" id="market-signals-pager">
+                <button type="button" id="market-signals-prev" class="button button-quiet button-small" disabled>Prev</button>
+                <span class="muted small" id="market-signals-page">Page 1 of 1</span>
+                <button type="button" id="market-signals-next" class="button button-quiet button-small" disabled>Next</button>
+              </div>
               <div class="market-signal-enable" id="market-signal-enable" hidden>
                 <button type="button" id="market-signal-enable-button" class="button">Enable alerts</button>
                 <p class="muted small" id="market-signal-enable-note"></p>
@@ -311,6 +321,11 @@
             <div class="news-presets" id="news-search-presets" aria-label="Curated news searches"></div>
             <p class="muted small" id="news-cache-dashboard-status" role="status"></p>
             <ul class="news-feed" id="news-feed" aria-live="polite"></ul>
+        <div class="feed-pager" id="news-pager">
+          <button type="button" id="news-prev" class="button button-quiet button-small" disabled>Prev</button>
+          <span class="muted small" id="news-page">Page 1 of 1</span>
+          <button type="button" id="news-next" class="button button-quiet button-small" disabled>Next</button>
+        </div>
           </section>
 
           <!-- ----------------------------------------------------------- practice -->
@@ -403,7 +418,7 @@
               <h1 id="alerts-title">Alert history</h1>
               <p class="page-note">
                 Live bot alerts and opt-in labelled chart alerts, newest first.
-                You can never change them here; history is kept for seven days.
+                You can never change them here; history is kept for the last two days.
               </p>
             </div>
 
@@ -434,7 +449,7 @@
 
             <div class="table-wrap">
               <table>
-                <caption>Labelled alerts, newest first (last 7 days)</caption>
+                <caption>Labelled alerts, newest first (last two days)</caption>
                 <thead>
                   <tr>
                     <th scope="col">Time (IST)</th>

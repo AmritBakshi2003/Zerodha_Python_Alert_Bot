@@ -138,7 +138,7 @@ class TestDashboardStaticMarkup:
 
     def test_area_one_reads_bot_history_and_area_two_reads_labelled_today(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
-        bot = js.split("async function refreshBotAlerts", 1)[1].split("/* Area 2", 1)[0]
+        bot = js.split("async function loadBotAlerts", 1)[1].split("/* Area 2", 1)[0]
         market = js.split("/* Area 2", 1)[1].split(
             "/* ------------------------------------------------------------------ history", 1
         )[0]

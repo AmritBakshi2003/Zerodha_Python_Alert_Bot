@@ -27,7 +27,7 @@ RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
 <title>Economic Times</title>
 <item><title>RBI keeps policy rates steady amid inflation concerns</title>
 <link>https://example.com/rbi</link><guid>https://example.com/rbi</guid>
-<pubDate>Mon, 30 Nov 2026 09:15:00 +0530</pubDate></item>
+<pubDate>Mon, 30 Dec 2026 09:15:00 +0530</pubDate></item>
 </channel></rss>"""
 
 
@@ -65,7 +65,7 @@ class TestDefaultKeywords:
                 feeds=(FEED,),
                 fetch=_fake_fetch,
                 cooldown_seconds=3600,
-                clock=lambda: pd.Timestamp("2026-11-30 10:00", tz="Asia/Kolkata"),
+                clock=lambda: pd.Timestamp("2026-12-30 10:00", tz="Asia/Kolkata"),
             ).step()
         )
         rows = store.recent()
@@ -90,7 +90,7 @@ class TestBadgePersistence:
                 "region": "india",
                 "title": "RBI keeps policy rates steady",
                 "link": "https://example.com/rbi",
-                "published_at": "2026-11-30T09:15:00+05:30",
+                "published_at": "2026-12-30T09:15:00+05:30",
                 "matched_keywords": ["RBI"],
                 "matched_tickers": [],
                 "sentiment": "NEUTRAL",
@@ -121,7 +121,7 @@ class TestBadgePersistence:
                 "india",
                 "RBI policy",
                 "https://example.com/old",
-                "2026-11-30T09:15:00+05:30",
+                "2026-12-30T09:15:00+05:30",
                 "[]",
                 "[]",
                 "NEUTRAL",

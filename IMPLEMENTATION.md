@@ -17,6 +17,12 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
+M7+M8 (this branch): alert retention trimmed to the current + previous IST day (M7)
+and dashboard feeds paginated at 10 items per page (M8). Full gate green on this
+branch: full suite passing, coverage **92.58%** (floor 85%), `ruff check`,
+`ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm
+(42 tests) clean.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
@@ -336,6 +342,37 @@ unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
 durable `last_candle_ts` can still silence a symbol for a session; the
 `/api/alerts/diagnostics` data is not yet rendered as a dashboard panel.
 
+M7 (this branch, Phase 7): **alert retention trimmed to the current + previous
+IST day**. `ui/multi_source_store.py` now exports
+`SOURCE_ALERT_RETENTION_DAYS = 1` — the current IST day plus the previous one,
+anything older is deleted — and `MultiSourceAlertStore.prune()` defaults to that
+constant, so the retention window has a single source of truth. `SourceAlertWorker`
+prunes with the constant on every pass, and `GET /api/alerts/history` enforces the
+same window on both lanes (bot + labelled) before serving, so no code path can hand
+back a row older than the window. The user-facing copy moved from "last seven days"
+/ "last 7 days" to "last two days" (`ui/static/index.html`, `ui/static/app.js`).
+The owner's rationale: a week of history is fine for intraday-only firms, but
+24×7 markets (crypto) can emit many alerts a day, so only the current + previous
+day are kept. The bot store's own 365-day CLI retention is untouched; only the
+dashboard window moved.
+
+Failing-first: retargeting the source made the old seven-day expectations fail
+(`tests/unit/test_alert_retention.py::test_history_hides_bot_alerts_older_than_seven_days`
+-> `assert 0 == 1`, the two-day-old alert was now hidden) and the new
+tests pin the store prune, the default retention and the worker prune constant.
+
+M8 (this branch, Phase 8): **dashboard feeds are paginated at 10 items per page.**
+The bot-alerts feed (Area 1) now requests `page_size=10` from `/api/alerts/history`
+and renders Prev/Next controls (new `bot-alerts-pager` markup). The market-signals
+feed (Area 2) gains `offset`/`total`/`limit` on `/api/ui-alerts/today` and a
+`market-signals-pager`. The news list gains `offset`/`total`/`limit` on
+`/api/news` (store `recent()`/`count()` extended) and a `news-pager` over the
+filtered cached list. Defaults: news limit 10, today limit 10. The goal is to
+avoid loading hundreds of labelled/crypto alerts on a single dashboard render.
+
+Failing-first: backend paging covered by the new offset/total fields; the focused
+M7 suite plus the existing dashboard alert-area tests stay green.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -583,6 +620,8 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M4 two distinct dashboard alert areas | **DONE** (M4, this branch) | `ui/routes/alerts.py`, `ui/static/{index.html,app.js,styles.css,dom.js}` |
 | M5 runtime source diagnostics + `/api/alerts/sources` | **DONE** (M5, this branch) | `ui/routes/alerts.py`, `ui/alert_worker.py` |
 | M6 inert `news_sentiment` scaffold | **DONE** (M6, this branch) | `strategy/rules/news_sentiment.py`, `config/{defaults,settings}.py`, `.env.example` |
+| M7 alert retention -> current + previous IST day | **DONE** (M7, this branch) | `ui/multi_source_store.py`, `ui/alert_worker.py`, `ui/routes/alerts.py`, `ui/static/{index.html,app.js}`, `tests/unit/{test_alert_retention,test_multi_source_alerts,test_multi_source_static,test_source_alert_worker,test_ui_api}.py` |
+| M8 dashboard feed paging (10 per page + next) | **DONE** (M8, this branch) | `ui/routes/{alerts,news}.py`, `news/store.py`, `ui/static/{index.html,app.js}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

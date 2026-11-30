@@ -19,7 +19,7 @@ def _item(guid: str, **overrides) -> dict:
         "region": "india",
         "title": "Markets rally as rates fall",
         "link": "https://example.com/" + guid,
-        "published_at": "2026-11-30T09:15:00+05:30",
+        "published_at": "2026-12-30T09:15:00+05:30",
         "matched_keywords": ["rally"],
         "matched_tickers": ["NSE:NIFTY 50"],
         "sentiment": "BULLISH",
@@ -85,7 +85,7 @@ class TestNewsStore:
 
     def test_prune_keeps_current_month(self, tmp_path: Path) -> None:
         store = NewsStore(tmp_path / "news.db")
-        store.add(_item("old", published_at="2026-10-31T09:15:00+05:30"))
-        store.add(_item("recent", published_at="2026-11-30T09:15:00+05:30"))
-        assert store.prune(now="2026-11-30T09:15:00+05:30") == 1
+        store.add(_item("old", published_at="2026-11-30T09:15:00+05:30"))
+        store.add(_item("recent", published_at="2026-12-30T09:15:00+05:30"))
+        assert store.prune(now="2026-12-30T09:15:00+05:30") == 1
         assert [row["guid"] for row in store.recent()] == ["recent"]

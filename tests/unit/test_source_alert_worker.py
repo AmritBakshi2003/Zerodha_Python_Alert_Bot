@@ -6,7 +6,7 @@ import pytest
 from kite_alerts.core.models import Side
 from kite_alerts.ui.alert_worker import SourceAlertWorker, candles_to_frame
 from kite_alerts.ui.multi_source_alerts import SourceAlert
-from kite_alerts.ui.multi_source_store import MultiSourceAlertStore
+from kite_alerts.ui.multi_source_store import SOURCE_ALERT_RETENTION_DAYS, MultiSourceAlertStore
 
 
 class TestSourceAlertWorker:
@@ -102,6 +102,7 @@ class _FakeStore:
         self.record_error = record_error
         self.prune_error = prune_error
         self.recorded: list[SourceAlert] = []
+        self.pruned: list[int] = []
 
     def record(self, alert: SourceAlert) -> bool:
         if self.record_error:
@@ -110,6 +111,7 @@ class _FakeStore:
         return True
 
     def prune(self, *, days: int, now: pd.Timestamp) -> None:
+        self.pruned.append(days)
         if self.prune_error:
             raise OSError("read-only filesystem")
 
@@ -262,6 +264,18 @@ class TestSourceAlertWorkerErrorPaths:
         moment = pd.Timestamp("2026-11-29 11:00", tz="Asia/Kolkata")
         assert worker.step(now=moment) == 1
         assert worker.snapshot()["last_poll_ts"] == moment.isoformat()
+
+    def test_the_worker_prunes_to_the_two_day_retention(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("kite_alerts.ui.alert_worker.evaluate_frame", _alert)
+        worker = SourceAlertWorker(
+            store=_FakeStore(),
+            fetcher=lambda _source: {"BTC": _candles()},
+            sources=("crypto_showcase",),
+        )
+        assert worker.step(now=pd.Timestamp("2026-11-29 11:00", tz="Asia/Kolkata")) == 1
+        assert worker.store.pruned == [SOURCE_ALERT_RETENTION_DAYS]
 
     def test_the_notify_callback_fires_only_for_opted_in_sources(
         self, tmp_path, monkeypatch: pytest.MonkeyPatch

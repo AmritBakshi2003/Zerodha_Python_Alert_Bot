@@ -22,7 +22,8 @@ def news_router(context: UiContext) -> APIRouter:
     @router.get("/api/news")
     async def news(
         region: Annotated[str | None, Query(max_length=16)] = None,
-        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        limit: Annotated[int, Query(ge=1, le=100)] = 10,
+        offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
         store = context.news_store
         worker = context.news_worker
@@ -32,12 +33,16 @@ def news_router(context: UiContext) -> APIRouter:
         # that already has rows never re-polls here.
         if store is not None and worker is not None:
             await worker.refresh_if_empty()
-        items = store.recent(region=region, limit=limit) if store is not None else []
+        items = store.recent(region=region, limit=limit, offset=offset) if store is not None else []
+        total = store.count(region=region) if store is not None else 0
         return {
             "ok": True,
             "items": items,
             "available": store is not None,
             "worker": context.news_worker is not None,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
         }
 
     @router.get("/api/news/status")

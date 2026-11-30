@@ -2,7 +2,8 @@
 
 Separate from the bot's ``alerts`` table: these rows are display-only, always
 carry a source/badge/market label, are scoped per source for dedup, reset their
-"today" view at IST midnight and are pruned to seven days.
+"today" view at IST midnight and are pruned to the retention window: the current
+IST day plus the previous one.
 """
 
 from __future__ import annotations
@@ -11,12 +12,17 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import pandas as pd
 
 from ..core.clock import IST, to_ist_ts
 from .multi_source_alerts import SourceAlert
+
+#: Retention window for labelled alerts: the current IST day plus the previous
+#: one; anything older is deleted. 24/7 markets (crypto) can emit many alerts a
+#: day, so the window is two calendar days, not a week.
+SOURCE_ALERT_RETENTION_DAYS: Final[int] = 1
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS ui_alerts (
@@ -127,7 +133,9 @@ class MultiSourceAlertStore:
         rows = self.recent(limit=limit, source=source, symbol=symbol)
         return list(reversed(rows))
 
-    def prune(self, *, days: int = 7, now: pd.Timestamp | None = None) -> int:
+    def prune(
+        self, *, days: int = SOURCE_ALERT_RETENTION_DAYS, now: pd.Timestamp | None = None
+    ) -> int:
         """Delete alerts older than ``days`` IST days; returns the row count."""
         moment = to_ist_ts(now) if now is not None else pd.Timestamp.now(tz=IST)
         cutoff = (moment - pd.Timedelta(days=int(days))).strftime("%Y-%m-%d")

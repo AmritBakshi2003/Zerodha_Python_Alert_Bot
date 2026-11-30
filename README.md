@@ -92,7 +92,7 @@ KITE_ALERTS_ALERT_SOURCES=nse_delayed,crypto_showcase
 KITE_ALERTS_NOTIFY_SOURCES=nse_delayed
 ```
 
-Then restart the dashboard. The first list enables the alerts; the second list decides which ones also pop up an in-app note. These alerts are display-only — they are never sent to Telegram, Slack or email, and they are always labelled with their source and market. On the public website these settings must be set by the site owner; the demo resets at the end of each day and keeps at most seven days of labelled history.
+Then restart the dashboard. The first list enables the alerts; the second list decides which ones also pop up an in-app note. These alerts are display-only — they are never sent to Telegram, Slack or email, and they are always labelled with their source and market. On the public website these settings must be set by the site owner; the demo resets at the end of each day and keeps at most the last two days of labelled history.
 
 Charts offer a picker of commonly watched NSE equities and indices plus a range of crypto pairs. See [docs/data-sources.md](docs/data-sources.md) for what each source really means, its limits and its licences.
 

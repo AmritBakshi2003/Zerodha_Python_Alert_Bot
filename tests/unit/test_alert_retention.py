@@ -1,4 +1,4 @@
-"""A4: retention, seven-day history window and configured session are enforced."""
+"""A4 + M7: retention, two-day history window and configured session are enforced."""
 
 from __future__ import annotations
 
@@ -32,11 +32,11 @@ def test_engine_exposes_the_retention_prune() -> None:
     store.prune.assert_called_once_with()
 
 
-def test_history_hides_bot_alerts_older_than_seven_days(tmp_path: Path) -> None:
+def test_history_hides_alerts_older_than_the_two_day_window(tmp_path: Path) -> None:
     path = tmp_path / "bot.db"
     store = SqliteAlertStore(path)
     now = pd.Timestamp.now(tz=IST)
-    for days in (2, 10):
+    for days in (0, 2, 10):
         store.record_alert(
             Alert(
                 symbol="NSE:TEST",
@@ -53,8 +53,9 @@ def test_history_hides_bot_alerts_older_than_seven_days(tmp_path: Path) -> None:
     context = build_context(env_file=tmp_path / ".env", db_path=path)
     with DashboardClient(create_app(context), base_url=BASE_URL) as client:
         data = client.get("/api/alerts/history").json()
+    # The window is the current + previous IST day, so only today's alert survives.
     assert data["total"] == 1
-    assert data["items"][0]["ts"][:10] == str((now - pd.Timedelta(days=2)).date())
+    assert data["items"][0]["ts"][:10] == str(now.date())
 
 
 def test_source_worker_uses_the_configured_session(tmp_path: Path) -> None:

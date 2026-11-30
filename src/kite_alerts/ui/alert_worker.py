@@ -18,7 +18,7 @@ import pandas as pd
 from ..core.calendar import SessionWindow
 from ..core.clock import IST
 from .multi_source_alerts import SourceAlert, evaluate_frame
-from .multi_source_store import MultiSourceAlertStore
+from .multi_source_store import SOURCE_ALERT_RETENTION_DAYS, MultiSourceAlertStore
 
 log = logging.getLogger(__name__)
 
@@ -168,7 +168,7 @@ class SourceAlertWorker:
                 if source in self.notify_sources and self.on_notify is not None:
                     self.on_notify(alert)
         try:
-            self.store.prune(days=7, now=moment)
+            self.store.prune(days=SOURCE_ALERT_RETENTION_DAYS, now=moment)
         except OSError:
             log.info("source alert history could not be pruned on this filesystem")
         with self._state_lock:
