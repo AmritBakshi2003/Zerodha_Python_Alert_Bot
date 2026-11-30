@@ -127,6 +127,16 @@ restored. Failing-first: 6 static/state tests failed on base, all green after.
 Two parts, each with a full repeat gate: **1074 passed / 92.19%** then
 **1078 passed / 13 deselected / 92.19%**; ruff/black/mypy/alerts-only clean.
 
+JSON (this branch, same PR): the local server log captured a browser
+`PUT /api/news/keywords/1` crashing with `TypeError: bytes is not JSON
+serializable`. Two causes: `dom.js` sent `JSON.stringify(...)` bodies without
+a `Content-Type` (fetch defaults to text/plain), and the 422 handler echoed
+the raw `input` bytes (which could also leak a secret). Fix: the helper now
+declares `application/json` for string bodies and the handler returns only
+`type`/`loc`/`msg`. Failing-first: 2 tests failed on base, now green. Full
+repeat gate: **1080 passed / 13 deselected / 92.18%**, ruff/black/mypy/
+alerts-only clean.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -359,6 +369,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
 | N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
 | UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
+| JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
