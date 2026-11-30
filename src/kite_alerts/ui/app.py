@@ -53,6 +53,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
 from ..config.settings import Settings, load_settings
+from ..core.calendar import SessionWindow
 from ..core.errors import ConfigError
 from ..news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 from ..news.store import NewsStore
@@ -69,7 +70,12 @@ from .hosted import (
     is_hosted,
 )
 from .kite_connect import KiteConnectService, default_kite_factory
-from .multi_source_alerts import enabled_sources, notify_sources
+from .multi_source_alerts import (
+    MODEL_FEED,
+    SOURCE_PROFILES,
+    enabled_sources,
+    notify_sources,
+)
 from .multi_source_store import MultiSourceAlertStore
 from .notifications import TelegramSetupService
 from .routes import (
@@ -163,12 +169,19 @@ class UiContext:
     source_alert_worker: SourceAlertWorker | None = None
     news_store: NewsStore | None = None
     news_worker: NewsWorker | None = None
+    #: Sources activated at runtime from the Chart page (in addition to the
+    #: persisted opt-in). In-memory by design: never persisted or notified.
+    runtime_alert_sources: set[str] = field(default_factory=set)
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
         if source == "crypto_showcase":
             from .chart.symbols import crypto_symbols
 
             return tuple(info.symbol for info in crypto_symbols())
+        if source == "forex":
+            from .chart.symbols import forex_symbols
+
+            return tuple(info.symbol for info in forex_symbols())
         configured = tuple(self.settings.symbols) if self.settings else ()
         if configured:
             return configured
@@ -176,9 +189,30 @@ class UiContext:
 
         return tuple(info.symbol for info in delayed_symbols(()))
 
+    def resolve_alert_source(self, source: str) -> str:
+        """The lane that will actually serve *source* (``nse_live`` fallback)."""
+        if source == "nse_live" and self.chart is not None:
+            live = self.chart.sources.get("nse_live")
+            if live is None or not bool(getattr(live, "is_available", lambda: False)()):
+                return "nse_delayed"
+        return source
+
+    def _alert_badge(self, source: str) -> str:
+        """The badge the serving source has at this instant, for stored alerts."""
+        if self.chart is not None:
+            try:
+                return str(self.chart.resolve_source(source).badge)
+            except Exception:
+                pass
+        profile = SOURCE_PROFILES.get(source)
+        return profile.badge if profile is not None else ""
+
     def _source_candles(self, source: str) -> dict[str, list[dict[str, Any]]]:
         if self.chart is None:
             return {}
+        # Model lanes reuse the candles of their underlying market; the label
+        # applied to the resulting alert still comes from the model profile.
+        source = MODEL_FEED.get(source, source)
         result: dict[str, list[dict[str, Any]]] = {}
         for symbol in self._source_symbols(source):
             try:
@@ -281,17 +315,7 @@ class UiContext:
                     self.ui_alert_store = MultiSourceAlertStore(scratch)
                 except OSError:
                     self.ui_alert_store = None
-        if (
-            self.source_alert_worker is None
-            and self.ui_alert_store is not None
-            and enabled_sources(settings=self.settings)
-        ):
-            self.source_alert_worker = SourceAlertWorker(
-                store=self.ui_alert_store,
-                fetcher=self._source_candles,
-                sources=enabled_sources(settings=self.settings),
-                notify_sources=notify_sources(settings=self.settings),
-            )
+        self._configure_source_worker(start=False)
 
         if self.news_store is None:
             try:
@@ -325,6 +349,39 @@ class UiContext:
         ):
             self.news_worker = NewsWorker(store=self.news_store)
 
+    # ------------------------------------------------------------- source alerts
+    def _configure_source_worker(self, *, start: bool) -> None:
+        """Rebuild the labelled-alert worker after a settings change.
+
+        The worker used to be created only in ``__post_init__``, so changing
+        ALERT_SOURCES in Settings had no effect until the dashboard restarted.
+        """
+        wanted = tuple(
+            dict.fromkeys([*enabled_sources(settings=self.settings), *self.runtime_alert_sources])
+        )
+        current = self.source_alert_worker.sources if self.source_alert_worker else ()
+        if tuple(current) == tuple(wanted) and self.ui_alert_store is not None:
+            return
+        if self.source_alert_worker is not None:
+            self.source_alert_worker.stop()
+            self.source_alert_worker = None
+        if self.ui_alert_store is None or not wanted:
+            return
+        worker = SourceAlertWorker(
+            store=self.ui_alert_store,
+            fetcher=self._source_candles,
+            sources=wanted,
+            source_resolver=self.resolve_alert_source,
+            badge_resolver=self._alert_badge,
+            notify_sources=notify_sources(settings=self.settings),
+            session=(
+                self.settings.session.window() if self.settings is not None else SessionWindow()
+            ),
+        )
+        self.source_alert_worker = worker
+        if start:
+            worker.start()
+
     # ------------------------------------------------------------------ lifecycle
     def reload(self) -> None:
         """Re-read .env after a save or a successful login."""
@@ -343,6 +400,7 @@ class UiContext:
         self.status.update_settings(settings)
         self.test_alerts.settings = settings
         self.test_alerts.settings_error = error
+        self._configure_source_worker(start=True)
         # A saved key or a fresh token means the feed must (re)connect.
         if self.feed_controller is not None:
             self.feed_controller.reset()

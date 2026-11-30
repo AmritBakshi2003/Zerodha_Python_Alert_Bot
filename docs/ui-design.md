@@ -80,6 +80,15 @@ the current page. Practice, Settings and Connect initialise once and then keep
 their state; returning to Settings while the form is dirty does not discard
 edits.
 
+The Dashboard has **two alert areas that are never merged**. *Bot alerts*
+(Area 1) reads `/api/status` and `/api/alerts/history?source=kite_live`; it
+shows a clear "the bot is not running" notice and greys out (`.alert-area.is-off`)
+when the bot is stopped. *Market signals* (Area 2) reads
+`/api/ui-alerts/today` and stays visible; it offers source, symbol and side
+filters and one-click "Enable alerts" for the labelled, display-only lanes
+(`nse_live` with its delayed fallback, `forex`, `crypto_showcase`). A delayed or
+crypto signal can therefore never appear as a bot alert, or the reverse.
+
 ## API surface
 
 | Route | Method | Purpose |
@@ -87,6 +96,9 @@ edits.
 | `/api/status` | GET | bot health + today's counts |
 | `/api/alerts/recent` | GET | latest alerts |
 | `/api/alerts/history` | GET | filters + pagination (read-only DB) |
+| `/api/ui-alerts/today` | GET | labelled market signals only, with source/symbol/side filters |
+| `/api/alerts/diagnostics` | GET | why a surface is empty: bot/runtime sources, resolved lane, last poll and candle |
+| `/api/alerts/sources` | GET | persisted vs runtime opt-ins, active union, worker state and last poll |
 | `/api/demo/timeline` | GET | full demo timeline |
 | `/api/demo/stream` | GET | NDJSON replay |
 | `/api/test-alert` | POST | rate-limited TEST delivery |
@@ -233,14 +245,18 @@ when the account has a market-data plan.
 
 ## Chart workstation
 
-**One source interface, three real adapters.** `chart/sources.py` defines
+**One source interface, five real adapters.** `chart/sources.py` defines
 `ChartSource`: `id`, `label`, `badge`, `supports_oi`, `enabled`, `session_based`,
-`symbols()` and `fetch()`. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
+`symbols()` and `fetch()`. `UpstoxSource` calls Upstox's read-only intraday
+candle endpoint when `UPSTOX_ACCESS_TOKEN` works and otherwise resolves to the
+delayed source. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
 and the two indices to `^NSEI`/`^NSEBANK` through `yfinance` (Apache-2.0, lazily
-imported); NFO is refused with a reason. `CryptoShowcaseSource` calls Kraken's
-fixed public OHLC host with allowlisted pairs; `DemoSource` reuses
-`synthetic_day()`; `KiteLiveSource` is enabled by the guided Connect flow and
-streams ticks through `LiveFeedService`. See [data-sources.md](data-sources.md).
+imported); NFO is refused with a reason. `ForexSource` buffers a free public
+USD/EUR/JPY/GBP-INR spot rate into minute candles and publishes `LIVE` only
+while that rate is fresh. `CryptoShowcaseSource` calls Binance's fixed public
+klines host with allowlisted pairs; `DemoSource` reuses `synthetic_day()`;
+`KiteLiveSource` is enabled by the guided Connect flow and streams ticks through
+`LiveFeedService`. See [data-sources.md](data-sources.md).
 
 **Normalised data.** A `Candle` carries a true UTC epoch second plus the original
 values; the browser formats IST with `Intl.DateTimeFormat` for the axis, tooltip
@@ -249,7 +265,7 @@ Heikin-Ashi is a tested pure function; all indicators come from
 `kite_alerts.indicators` with the saved `StrategyParams`, using
 `indicator_frame()` so the chart values are the same series the rules see.
 
-**Resilience.** Every adapter uses `ProviderCache`: 5–10 s TTL (Kraken ~1–1.5 s),
+**Resilience.** Every adapter uses `ProviderCache`: 5–10 s TTL (Binance ~1.5 s),
 one in-flight fetch per key with a lock, exponential backoff with jitter, and a
 circuit breaker after three failures. On failure the last candles remain on the
 page with a visible "stale since" mark and a retry message; no provider URL or

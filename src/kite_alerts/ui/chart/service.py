@@ -221,36 +221,63 @@ class ChartService:
         default=None, init=False
     )
 
+    def __post_init__(self) -> None:
+        """Give sources that need settings (the Upstox token) the same provider."""
+        for source in self.sources.values():
+            if hasattr(source, "settings_provider") and source.settings_provider is None:
+                source.settings_provider = self.settings_provider
+
     # --------------------------------------------------------------- validation
     def source(self, source_id: str) -> ChartSource:
         source = self.sources.get(str(source_id))
         if source is None:
             raise ChartError(
-                "Unknown data source. Choose Delayed NSE, Crypto showcase, Demo replay "
-                "or Kite live.",
+                "Unknown data source. Choose Delayed NSE, NSE live, Forex, Crypto "
+                "showcase, Demo replay or Kite live.",
                 status=422,
                 code="unknown_source",
             )
         return source
 
+    def _get_nse_source(self) -> ChartSource:
+        """Upstox when its token works, otherwise the Yahoo delayed fallback."""
+        live = self.sources.get("nse_live")
+        if live is not None and bool(getattr(live, "is_available", lambda: False)()):
+            return live
+        delayed = self.sources.get("nse_delayed")
+        if delayed is None:  # pragma: no cover - default_sources always has it
+            raise ChartError("No NSE data source is configured.", code="unavailable")
+        return delayed
+
+    def resolve_source(self, source_id: str) -> ChartSource:
+        """The source that will actually serve a request (``nse_live`` -> fallback)."""
+        if str(source_id) == "nse_live":
+            return self._get_nse_source()
+        return self.source(source_id)
+
     def source_info(self, source_id: str) -> SourceInfo:
         source = self.source(source_id)
         notice = {
+            "nse_live": "Live NSE data via Upstox. Read-only market data, no orders.",
             "nse_delayed": "Unofficial delayed NSE data. Not live.",
+            "forex": "Forex spot rates from a free public provider. Read-only, no orders.",
             "crypto_showcase": "Crypto showcase is not NSE data.",
             "demo": "A made-up day for practice. Nothing is saved.",
         }.get(source.id, "")
-        if source.id == "kite_live":
-            # The source owns the wording so it can never drift from the feed.
+        if source.id in ("kite_live", "nse_live", "forex"):
+            # The source owns the wording so it can never drift from its state.
             notice = str(getattr(source, "notice", "") or notice)
         enabled = source.enabled
+        available = enabled
+        if source.id == "nse_live":
+            available = bool(getattr(source, "is_available", lambda: enabled)())
         return SourceInfo(
             id=source.id,
             label=source.label,
             badge=source.badge,
-            available=enabled,
+            available=available,
             enabled=enabled,
-            reason="" if enabled else notice,
+            reason="" if available else notice,
             notice=notice,
             supports_oi=source.supports_oi,
         )
@@ -394,7 +421,7 @@ class ChartService:
         interval: int = 5,
         limit: int = DEFAULT_CANDLES,
     ) -> dict[str, Any]:
-        source = self.source(source_id)
+        source = self.resolve_source(source_id)
         if not source.enabled:
             disabled = self.source_info(source.id)
             reason = disabled.reason or disabled.notice
@@ -550,7 +577,7 @@ class ChartService:
 
     # ------------------------------------------------------------------- routes
     def symbols_payload(self, source_id: str) -> dict[str, Any]:
-        source = self.source(source_id)
+        source = self.resolve_source(source_id)
         settings = self.settings_provider()
         return {
             "ok": True,
@@ -660,7 +687,7 @@ class ChartService:
                 temp.unlink(missing_ok=True)
 
     def add_watchlist(self, source_id: str, symbol: str) -> dict[str, Any]:
-        source = self.source(source_id)
+        source = self.resolve_source(source_id)
         if source.id != "nse_delayed":
             raise ChartError(
                 "Only the delayed NSE watchlist accepts added symbols; the other sources "
@@ -685,7 +712,7 @@ class ChartService:
         return self.watchlist(source_id)
 
     def remove_watchlist(self, source_id: str, symbol: str) -> dict[str, Any]:
-        source = self.source(source_id)
+        source = self.resolve_source(source_id)
         if source.id != "nse_delayed":
             raise ChartError("This source has a fixed watchlist.", code="fixed_watchlist")
         normalized = str(symbol or "").strip().upper()
@@ -704,7 +731,7 @@ class ChartService:
         return self.watchlist(source_id)
 
     def watchlist(self, source_id: str) -> dict[str, Any]:
-        source = self.source(source_id)
+        source = self.resolve_source(source_id)
         settings = self.settings_provider()
         infos = self._symbols_for(source, settings)
         key = source.id + ":" + ",".join(info.symbol for info in infos)

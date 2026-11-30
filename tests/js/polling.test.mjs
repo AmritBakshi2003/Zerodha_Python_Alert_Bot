@@ -3,8 +3,10 @@ import test from "node:test";
 
 import { POLL_INTERVALS, pollIntervalMs } from "../../src/kite_alerts/ui/static/polling.js";
 
-test("delayed NSE and crypto poll; live and demo do not", () => {
+test("live NSE, delayed NSE, forex and crypto poll; kite and demo do not", () => {
+  assert.equal(pollIntervalMs("nse_live"), 5_000);
   assert.equal(pollIntervalMs("nse_delayed"), 10_000);
+  assert.equal(pollIntervalMs("forex"), 30_000);
   assert.equal(pollIntervalMs("crypto_showcase"), 2_000);
   assert.equal(pollIntervalMs("kite_live"), 0);
   assert.equal(pollIntervalMs("demo"), 0);
@@ -17,5 +19,10 @@ test("an unknown source never polls", () => {
 });
 
 test("the schedule is the documented table", () => {
-  assert.deepEqual(POLL_INTERVALS, { nse_delayed: 10_000, crypto_showcase: 2_000 });
+  assert.deepEqual(POLL_INTERVALS, {
+    nse_live: 5_000,
+    nse_delayed: 10_000,
+    forex: 30_000,
+    crypto_showcase: 2_000,
+  });
 });

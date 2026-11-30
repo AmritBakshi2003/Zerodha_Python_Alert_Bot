@@ -8,10 +8,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from kite_alerts.config.settings import load_settings
+from kite_alerts.core.clock import IST
 from kite_alerts.core.models import Side
 from kite_alerts.notifiers.base import DeliveryError
 from kite_alerts.ui.app import build_context, create_app
@@ -101,6 +103,10 @@ class TestStatus:
         assert "could not read your settings" in data["status"]["detail"]
 
 
+# History now enforces a seven-day window; fixtures must use a current day.
+RECENT_DAY = str((pd.Timestamp.now(tz=IST) - pd.Timedelta(days=1)).date())
+
+
 class TestHistory:
     def test_empty_store_has_a_friendly_empty_state(self, client: TestClient) -> None:
         data = client.get("/api/alerts/history").json()
@@ -116,7 +122,7 @@ class TestHistory:
             [
                 make_alert(
                     side=Side.SELL,
-                    when=f"{TODAY} 09:34",
+                    when=f"{RECENT_DAY} 09:34",
                     price=99.8,
                     reasons=("RSI 40.9 in bearish zone", "MACD below signal, histogram falling"),
                 )
@@ -140,10 +146,10 @@ class TestHistory:
         seed_alerts(
             db_path,
             [
-                make_alert(symbol="NSE:AAA", side=Side.SELL, when=f"{TODAY} 09:34"),
-                make_alert(symbol="NSE:AAA", side=Side.SELL, when=f"{TODAY} 09:49"),
-                make_alert(symbol="NSE:AAA", side=Side.BUY, when=f"{TODAY} 10:07"),
-                make_alert(symbol="NSE:BBB", side=Side.BUY, when=f"{TODAY} 10:30"),
+                make_alert(symbol="NSE:AAA", side=Side.SELL, when=f"{RECENT_DAY} 09:34"),
+                make_alert(symbol="NSE:AAA", side=Side.SELL, when=f"{RECENT_DAY} 09:49"),
+                make_alert(symbol="NSE:AAA", side=Side.BUY, when=f"{RECENT_DAY} 10:07"),
+                make_alert(symbol="NSE:BBB", side=Side.BUY, when=f"{RECENT_DAY} 10:30"),
             ],
         )
         page_one = client.get("/api/alerts/history", params={"page_size": 2}).json()
@@ -167,7 +173,7 @@ class TestHistory:
         assert "BUY or SELL" in response.json()["detail"]
 
     def test_database_is_opened_read_only(self, db_path: Path, client: TestClient) -> None:
-        seed_alerts(db_path, [make_alert()])
+        seed_alerts(db_path, [make_alert(when=f"{RECENT_DAY} 10:00")])
         reader = make_context(make_settings(db_path)).history
         assert "mode=ro" in reader.db_uri
         connection = reader.open_read_only()
@@ -233,9 +239,9 @@ class TestHistory:
         seed_alerts(
             db_path,
             [
-                make_alert(when=f"{TODAY} 09:34"),
-                make_alert(side=Side.SELL, when=f"{TODAY} 09:49"),
-                make_alert(when=f"{TODAY} 10:07"),
+                make_alert(when=f"{RECENT_DAY} 09:34"),
+                make_alert(side=Side.SELL, when=f"{RECENT_DAY} 09:49"),
+                make_alert(when=f"{RECENT_DAY} 10:07"),
             ],
         )
         data = client.get("/api/alerts/recent", params={"limit": 2}).json()
@@ -271,7 +277,7 @@ class TestDemo:
         }
 
     def test_demo_never_writes_to_the_real_store(self, db_path: Path) -> None:
-        seed_alerts(db_path, [make_alert()])
+        seed_alerts(db_path, [make_alert(when=f"{RECENT_DAY} 10:00")])
         context = make_context(make_settings(db_path))
         with make_client(context) as test_client:
             assert test_client.get("/api/demo/timeline").status_code == 200

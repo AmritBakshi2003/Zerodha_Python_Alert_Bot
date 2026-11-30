@@ -56,17 +56,28 @@ class _Response:
         return self._payload
 
 
-def _payload(row_time: int = 1_763_360_400) -> dict[str, Any]:
-    return {
-        "error": [],
-        "result": {
-            "XXBTZUSD": [
-                [row_time, "100.0", "101.0", "99.0", "100.5", "100.2", "10.0", 5],
-                [row_time + 60, "100.5", "102.0", "100.0", "101.5", "101.2", "11.0", 6],
-            ],
-            "last": row_time + 60,
-        },
-    }
+def _payload(row_time: int = 1_763_360_400) -> list[list[object]]:
+    """Binance klines rows (openTime is milliseconds)."""
+    return [
+        [
+            row_time * 1000,
+            "100.0",
+            "101.0",
+            "99.0",
+            "100.5",
+            "10.0",
+            (row_time + 59) * 1000,
+        ],
+        [
+            (row_time + 60) * 1000,
+            "100.5",
+            "102.0",
+            "100.0",
+            "101.5",
+            "11.0",
+            (row_time + 119) * 1000,
+        ],
+    ]
 
 
 def test_nse_probe_reports_shape_and_measured_lag() -> None:
@@ -113,16 +124,13 @@ def test_crypto_probe_fails_on_an_error_payload() -> None:
 
     with pytest.raises(module.SmokeError):
         module.probe_crypto(
-            http_get=lambda *args, **kwargs: _Response(
-                {"error": ["EQuery:Unknown asset pair"], "result": {}}
-            )
+            http_get=lambda *args, **kwargs: _Response({"code": -1121, "msg": "Invalid symbol."})
         )
 
 
 def test_crypto_probe_fails_when_the_row_shape_changes() -> None:
     module = _load()
-    payload = _payload()
-    payload["result"]["XXBTZUSD"] = [[1_763_360_400, "100.0", "101.0"]]
+    payload = [[1_763_360_400, "100.0", "101.0"]]
 
     with pytest.raises(module.SmokeError, match="candles"):
         module.probe_crypto(http_get=lambda *args, **kwargs: _Response(payload))

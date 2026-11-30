@@ -138,6 +138,9 @@ class StrategyParams(BaseModel):
     warmup_bars: int = Field(40, ge=5, le=20000)
     max_bars: int = Field(500, ge=50, le=20000)
     indicator_seed: Literal["first", "sma"] = "first"
+    #: unanimous (legacy) requires zero opposing votes; majority allows them
+    #: as long as the agreeing weight is strictly greater. Opt-in only.
+    conflict_policy: Literal["unanimous", "majority"] = "unanimous"
     rules: dict[str, RuleSettings] = Field(default_factory=_default_rules)
 
     @model_validator(mode="after")
@@ -395,8 +398,21 @@ class Settings(BaseModel):
     #: Opt-in labelled chart alerts (display-only). Read from .env via these keys.
     alert_sources: str = ""
     notify_sources: str = ""
+    #: Read-only Upstox credentials for the ``nse_live`` chart source. The token
+    #: is a secret; the expiry is an ISO-8601 timestamp. Both are optional and
+    #: the source falls back to delayed NSE when they are missing or expired.
+    upstox_client_id: str = ""
+    upstox_access_token: SecretStr = Field(default_factory=lambda: SecretStr(""))
+    upstox_token_expiry: str = ""
     #: Future opt-in prediction signal profiles (P16+).
     prediction_profiles: str = ""
+    #: Scaffolded news-sentiment rule (Phase 6). Disabled by default and not yet
+    #: wired into the evaluator or any source profile; the keys are reserved so a
+    #: later phase can implement it without a settings migration.
+    news_sentiment_enabled: bool = False
+    news_sentiment_lookback_hours: int = Field(24, ge=1, le=168)
+    news_sentiment_min_score: float = Field(0.5, ge=0.0, le=1.0)
+    news_sentiment_weight: float = Field(1.0, gt=0.0, le=10.0)
     env_warnings: tuple[str, ...] = ()
 
     @model_validator(mode="after")
@@ -513,6 +529,11 @@ def _build(env: _Env) -> dict[str, Any]:
         warmup_bars=env.integer("WARMUP_BARS", 40),
         max_bars=env.integer("MAX_BARS", 500),
         indicator_seed=env.text("INDICATOR_SEED", "first").lower(),
+        conflict_policy=(
+            "majority"
+            if env.text("CONFLICT_POLICY", "unanimous").strip().lower() == "majority"
+            else "unanimous"
+        ),
         rules=_rules_from_env(env),
     )
 
@@ -592,6 +613,15 @@ def _build(env: _Env) -> dict[str, Any]:
         "alert_sources": env.text("KITE_ALERTS_ALERT_SOURCES", ""),
         "notify_sources": env.text("KITE_ALERTS_NOTIFY_SOURCES", ""),
         "prediction_profiles": env.text("KITE_ALERTS_PREDICTION_PROFILES", ""),
+        "news_sentiment_enabled": env.flag("KITE_ALERTS_NEWS_SENTIMENT_ENABLED", False),
+        "news_sentiment_lookback_hours": env.integer(
+            "KITE_ALERTS_NEWS_SENTIMENT_LOOKBACK_HOURS", 24
+        ),
+        "news_sentiment_min_score": env.number("KITE_ALERTS_NEWS_SENTIMENT_MIN_SCORE", 0.5),
+        "news_sentiment_weight": env.number("KITE_ALERTS_NEWS_SENTIMENT_WEIGHT", 1.0),
+        "upstox_client_id": env.text("UPSTOX_CLIENT_ID", ""),
+        "upstox_access_token": env.secret("UPSTOX_ACCESS_TOKEN"),
+        "upstox_token_expiry": env.text("UPSTOX_TOKEN_EXPIRY", ""),
     }
 
 

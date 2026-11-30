@@ -2,20 +2,89 @@
 
 The chart shows market data without pretending it is something it is not. Every
 source is fetched by the Python backend; the browser only talks to this
-dashboard (`connect-src 'self'`). Delayed NSE or crypto candles never create an
-alert: the chart service does not import the engine, the notifier or the alert
-store.
+dashboard (`connect-src 'self'`). Chart candles never feed the bot engine or the
+notifier. Opt-in labelled chart alerts go to a separate, display-only store (see
+[ui-design.md](ui-design.md)); delayed, crypto and simulated sources are never
+sent to an external channel.
 
 ## At a glance
 
 | Picker label | Badge | Live? | Open interest | Needs an account? |
 |---|---|---|---|---|
+| NSE live (Upstox) | `LIVE` / `DELAYED` | Yes with a token; otherwise delayed fallback | Yes when the provider returns it | Optional Upstox token (read-only) |
 | Delayed NSE (default) | `DELAYED` | No, unofficial and delayed | No | No |
+| Forex (INR pairs) | `LIVE` / `DELAYED` | Free public spot rate, 24×5 | No | No |
 | Crypto showcase | `SHOWCASE` | Forming candle, about 1–2 s | No | No |
 | Demo replay | `DEMO` | No, synthetic | Yes (synthetic) | No |
 | Kite live | `LIVE` / `SIMULATED` | Yes (real ticks) / Synthetic | Yes (NFO futures/options) | Yes (Zerodha account + data plan), or `--simulate-kite` |
 
 `Kite live` becomes enabled when your Kite credentials and active daily access token exist, and the data-plan probe confirms market data is active on your plan. In testing mode (`--simulate-kite`), it uses synthetic in-memory ticks and displays a permanent purple `SIMULATED` badge. See [docs/live-feed.md](live-feed.md) for architecture and subscription limits.
+
+## NSE live (Upstox, optional)
+
+**What it is.** A read-only REST adapter for the NSE/BSE instruments the owner
+already has access to. It is the `nse_live` chart source and only becomes `LIVE`
+when `UPSTOX_ACCESS_TOKEN` (and optionally `UPSTOX_TOKEN_EXPIRY`) is set in
+`.env`. Without a working token the picker still offers the source, but it
+serves the **Delayed NSE** (Yahoo) candles and the payload is labelled
+`nse_delayed` with the amber `DELAYED` badge. Live data is never claimed from a
+missing, expired or rejected token.
+
+**Endpoint.** `https://api.upstox.com/v2/historical-candle/intraday/<instrument>/<interval>`
+with `Authorization: Bearer <token>`. The adapter is read-only by construction:
+it calls only that candle endpoint and never places, modifies or cancels orders.
+The token is stored in `.env`, never logged, and never sent to the browser.
+
+**Intervals.** Upstox's intraday endpoint accepts `1minute` and `30minute`; the
+dashboard requests `1minute` and resamples 3/5/15-minute candles locally, so the
+timeframe selector behaves like the other sources.
+
+**Instruments.** The default list covers the 14 NSE equities/indices plus four
+NSE ETFs (`NIFTYBEES`, `BANKBEES`, `GOLDBEES`, `ITBEES`) and three MCX near-month
+futures (`GOLD`, `SILVER`, `CRUDEOIL`). Upstox identifies instruments by
+exchange + ISIN (for example `NSE_EQ|INE002A01030`) or an index key; the mapping
+lives in `chart/symbols.py`. Re-verify those keys against Upstox's published
+instrument dump before relying on a live token. An unknown symbol is refused with
+a plain reason and falls back to the delayed source.
+
+**Rate limits.** Upstox documents 10 requests/second per token. A thread-safe
+token bucket gates every request; when it is empty the adapter returns a plain
+"rate limited" message and the chart keeps the last good candles. Responses are
+cached for 8 seconds through the same `ProviderCache` used by the other sources.
+
+**Failure.** A 401/403 means the token was rejected; the message says to update
+`UPSTOX_ACCESS_TOKEN`. A 429 or an empty bucket is reported as rate limited. In
+every case the chart service falls back to Delayed NSE, so this source can never
+block the dashboard.
+
+## Forex (INR pairs)
+
+**What it is.** The `forex` source offers `USDINR`, `EURINR`, `JPYINR` and
+`GBPINR` (displayed as `USD / INR` and so on) without an account, key or Kite
+dependency. It is a 24×5 market, so the NSE opening-range rule and open interest
+never apply; the alert profile uses only EMA, RSI and MACD with `min_agree=2`.
+
+**Provider.** A free public mid-market spot rate from
+`https://wise.com/rates/live` is polled at most once every 10 seconds per pair.
+Yahoo's public 1-minute candles (`USDINR=X`, `EURINR=X`, `JPYINR=X`, `GBPINR=X`)
+are fetched once to seed the day's history. The provider is a mid-market
+reference rate, not a tradable quote, and can differ from any broker's price.
+
+**Candles from a rate buffer.** Each sample is appended to a small in-memory
+buffer. Samples inside the same minute become one OHLC candle (first/last sample
+as open/close, min/max as low/high); volume is zero. The 3/5/15-minute charts
+resample that minute series locally. The buffer is process memory only, so a
+restart re-seeds it from the public history.
+
+**Honesty badge.** The badge is dynamic. It is `LIVE` only while a sample fetched
+from the live provider is no more than 120 seconds old. Seeded history alone, a
+closed weekend, a throttle skip or a provider failure shows `DELAYED` with the
+last known prices. The same label is stamped on any opt-in labelled alert, so a
+delayed rate can never be stored or rendered as `LIVE`.
+
+**Failure.** If the live provider is down, a seeded buffer still serves candles
+as `DELAYED`. With no history and no live sample the chart reports a plain
+"temporarily unavailable" message and the rest of the dashboard keeps working.
 
 ## Delayed NSE
 
@@ -69,31 +138,34 @@ messages are generic and never include a provider URL or response body.
 
 ## Crypto showcase
 
-**Provider.** [Kraken's public OHLC endpoint](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data):
-`https://api.kraken.com/0/public/OHLC` (documented public market data; no API key,
-no account, no secret). The adapter sends only fixed allowlisted parameters
-(`pair` and `interval`) to that fixed host; a user-supplied URL is impossible.
-Kraken documents a public-call rate of roughly one request per second and returns
-up to 720 candles, including the forming candle. The dashboard's short cache
-(about 1.5 s) and its 2-second live poll stay well below that.
+**Provider.** [Binance's public klines endpoint](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints):
+`https://api.binance.com/api/v3/klines` (public market data; no API key, no
+account, no secret). The adapter sends only fixed allowlisted parameters
+(`symbol`, `interval`, `limit`) to that fixed host; a user-supplied URL is
+impossible. The dashboard's short cache (1.5 s) and its 2-second live poll stay
+well below Binance's ~6000 request-weight/minute budget (a klines call weighs 2).
 
-**Pairs** (all verified against Kraken's public OHLC endpoint):
-`BTC -> XBTUSD`, `ETH -> ETHUSD`, `SOL -> SOLUSD`, `XRP -> XRPUSD`,
-`ADA -> ADAUSD`, `DOGE -> DOGEUSD`, `LINK -> LINKUSD`, `AVAX -> AVAXUSD`,
-`DOT -> DOTUSD`, `BCH -> BCHUSD`, `LTC -> LTCUSD`, `UNI -> UNIUSD`,
-`ATOM -> ATOMUSD`. The response's provider-specific key (for example
-`XXBTZUSD`) is accepted as well as the requested key.
+**Pairs** (all mapped from the advertised universe):
+`BTC -> BTCUSDT`, `ETH -> ETHUSDT`, `SOL -> SOLUSDT`, `XRP -> XRPUSDT`,
+`ADA -> ADAUSDT`, `DOGE -> DOGEUSDT`, `LINK -> LINKUSDT`, `AVAX -> AVAXUSDT`,
+`DOT -> DOTUSDT`, `BCH -> BCHUSDT`, `LTC -> LTCUSDT`, `UNI -> UNIUSDT`,
+`ATOM -> ATOMUSDT`. The internal pair label (`BTC/USDT`) is converted to the
+concatenated Binance symbol (`BTCUSDT`) only at the fetch call.
 
 **Timeframes.** 1, 5 and 15 minute are native; 3 minute is resampled from 1 minute.
-The forming candle is polled by the backend and pushed to the page every 2
-seconds (the page calls `/api/chart/live`; no provider URL reaches the browser).
+Binance klines return up to 100 requested candles with an `openTime` in
+milliseconds, which the adapter divides by 1000 to get the UTC epoch seconds
+every other source uses. The forming candle is polled by the backend and pushed
+to the page every 2 seconds (the page calls `/api/chart/live`; no provider URL
+reaches the browser).
 
 **Honesty.** The badge is blue `SHOWCASE`, never the NSE badge, and the copy says
 "Crypto showcase is not NSE data." ORB is marked unavailable because it is an NSE
 session rule; OI says "No OI data from this source".
 
-**Failure.** If Kraken is unreachable or rate-limits, the same cache/backoff/stale
-path applies. A failure here must never block Delayed NSE or the Demo.
+**Failure.** If Binance is unreachable, rate-limits (HTTP 429) or temporarily
+bans the IP (HTTP 418), the same cache/backoff/stale path applies. A failure here
+must never block Delayed NSE or the Demo.
 
 ## Demo replay
 
@@ -121,7 +193,7 @@ badges and the local-only design are not a licence.
 | Provider | Used for | Terms / documentation | Published limits |
 |---|---|---|---|
 | Yahoo Finance (via `yfinance`) | Delayed NSE | [Yahoo Terms of Service](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html); [`yfinance`](https://pypi.org/project/yfinance/) is an independent Apache-2.0 library, not a Yahoo product | No documented API, SLA or rate limit for this endpoint. The adapter self-limits: one fetch at a time per symbol/interval, 8 s cache, exponential backoff, 60 s circuit breaker |
-| Kraken | Crypto showcase | [Kraken public OHLC docs](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data); [Kraken legal](https://www.kraken.com/legal) | Public market data, no key. Documented public-call budget is roughly one request per second; the dashboard caches for 1.5 s and polls every 2 s |
+| Binance | Crypto showcase | [Binance public klines docs](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints); [Binance terms](https://www.binance.com/en/terms) | Public market data, no key. Published budget is ~6000 request weight/minute per IP; a klines call weighs 2. The dashboard caches for 1.5 s and polls every 2 s |
 
 **Honesty note for Yahoo.** The delayed-NSE path uses the public chart endpoint
 behind Yahoo Finance pages. Yahoo does not document or support it as an API for
@@ -137,7 +209,7 @@ shape changed:
 
 ```bash
 py -3 scripts/smoke_sources.py
-py -3 scripts/smoke_sources.py --provider kraken --interval 5
+py -3 scripts/smoke_sources.py --provider binance --interval 5
 ```
 
 It prints candle count, last-candle UTC time and the measured lag, and exits

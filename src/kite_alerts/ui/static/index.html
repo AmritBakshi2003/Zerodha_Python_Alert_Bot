@@ -249,9 +249,55 @@
 
             <p class="notice" id="notification-warning" role="status" hidden></p>
 
-            <h2 class="subhead">Latest alerts</h2>
-            <p class="muted" id="feed-empty">No alerts yet. Try the Practice page.</p>
-            <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest alerts"></ul>
+            <section class="alert-area" id="bot-alerts-area" aria-labelledby="bot-alerts-title">
+              <div class="alert-area-head">
+                <h2 class="subhead" id="bot-alerts-title">Bot alerts
+                  <span class="badge badge-bot">BOT</span></h2>
+                <p class="muted small" id="bot-alerts-state" role="status">Checking the bot…</p>
+              </div>
+              <p class="notice notice-quiet" id="bot-alerts-stopped" hidden>
+                The bot is not running, so no new bot alerts will arrive. Start
+                <code>kite-alerts run</code> to produce live alerts; the history below is read-only.
+              </p>
+              <p class="muted" id="feed-empty">No bot alerts yet. Start <code>kite-alerts run</code> for live alerts.</p>
+              <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
+            </section>
+
+            <section class="alert-area" id="market-signals-area" aria-labelledby="market-signals-title">
+              <div class="alert-area-head">
+                <h2 class="subhead" id="market-signals-title">Market signals
+                  <span class="badge badge-market">LABELLED</span></h2>
+                <p class="muted small" id="market-signals-note">
+                  Opt-in signals from delayed, forex and crypto sources. They are labelled,
+                  display-only and never bot alerts or external messages.
+                </p>
+              </div>
+              <div class="filters market-signal-filters" aria-label="Market signal filters">
+                <label for="market-signal-source">Source
+                  <select id="market-signal-source">
+                    <option value="">All sources</option>
+                  </select>
+                </label>
+                <label for="market-signal-symbol">Symbol
+                  <select id="market-signal-symbol">
+                    <option value="">All symbols</option>
+                  </select>
+                </label>
+                <label for="market-signal-side">Side
+                  <select id="market-signal-side">
+                    <option value="">All sides</option>
+                    <option value="BUY">BUY</option>
+                    <option value="SELL">SELL</option>
+                  </select>
+                </label>
+              </div>
+              <p class="muted" id="market-signals-empty">No market signals yet today.</p>
+              <ul class="alert-feed" id="market-signal-feed" aria-live="polite" aria-label="Latest market signals"></ul>
+              <div class="market-signal-enable" id="market-signal-enable" hidden>
+                <button type="button" id="market-signal-enable-button" class="button">Enable alerts</button>
+                <p class="muted small" id="market-signal-enable-note"></p>
+              </div>
+            </section>
 
             <h2 class="subhead">Market &amp; Industry News</h2>
             <p class="muted small" id="news-note">Live RSS headlines, labelled by source trust. A default keyword set is preloaded; edit it under Settings → Market News keywords.</p>
@@ -379,6 +425,7 @@
                   <option value="">All sources</option>
                   <option value="kite_live">Kite live (LIVE)</option>
                   <option value="nse_delayed">Delayed NSE (DELAYED)</option>
+                  <option value="forex">Forex (LIVE / DELAYED)</option>
                   <option value="crypto_showcase">Crypto (SHOWCASE)</option>
                 </select>
               </label>

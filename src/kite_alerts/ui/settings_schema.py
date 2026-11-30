@@ -149,7 +149,8 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             ("alert_sources",),
             "advanced",
             "Chart alert sources (opt-in)",
-            "Comma-separated: nse_delayed, crypto_showcase. Labelled, display-only alerts.",
+            "Comma-separated: nse_delayed, nse_live, forex, crypto_showcase. "
+            "Labelled, display-only alerts.",
             advanced=True,
         ),
         FieldSpec(
@@ -164,8 +165,8 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "KITE_ALERTS_PREDICTION_PROFILES",
             ("prediction_profiles",),
             "advanced",
-            "Prediction profiles (opt-in, future)",
-            "Comma-separated: nse_model, crypto_model. Display-only model signals.",
+            "Prediction profiles (opt-in)",
+            "Comma-separated: nse_model, crypto_model. Labelled, display-only model signal lanes.",
             advanced=True,
         ),
         FieldSpec(
@@ -294,6 +295,15 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "rules",
             "Rules that must agree",
             "How many rules must point the same way before an alert fires.",
+        ),
+        FieldSpec(
+            "CONFLICT_POLICY",
+            ("params", "conflict_policy"),
+            "rules",
+            "Conflict policy",
+            "unanimous (default) blocks alerts when any rule disagrees; "
+            "majority allows them when the agreeing weight is strictly greater.",
+            advanced=True,
         ),
         FieldSpec(
             "MIN_AVAILABLE_RULES",

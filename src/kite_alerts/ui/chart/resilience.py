@@ -21,6 +21,12 @@ log = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
+#: Binance allows ~6000 request weight/minute per IP; a klines call weighs 2,
+#: so ~3000 calls/minute are possible. The crypto showcase therefore tolerates a
+#: longer failure streak before its circuit opens than the shared default.
+BINANCE_BREAKER_THRESHOLD = 6
+BINANCE_BREAKER_RESET = 30.0
+
 
 @dataclass(frozen=True, slots=True)
 class CacheResult(Generic[T]):

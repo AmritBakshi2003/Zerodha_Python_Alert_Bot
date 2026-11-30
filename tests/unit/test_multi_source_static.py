@@ -21,11 +21,13 @@ class TestMultiSourceStaticTruth:
         assert "source.dataset.badge = item.badge" in dom
         assert "source.title = item.market || item.source" in dom
 
-    def test_dashboard_feed_and_history_use_labelled_endpoints(self) -> None:
+    def test_dashboard_separates_bot_history_from_labelled_market_signals(self) -> None:
         app = read("app.js")
-        assert '"/api/ui-alerts/today?limit=20"' in app
-        assert "historyState.source" in app
+        assert '"/api/ui-alerts/today?"' in app
         assert '"/api/alerts/history?"' in app
+        assert "historyState.source" in app
+        bot = app.split("async function refreshBotAlerts", 1)[1].split("/* Area 2", 1)[0]
+        assert '"/api/ui-alerts/today?"' not in bot
 
     def test_alerts_page_offers_a_source_filter_and_column(self) -> None:
         html = read("index.html")

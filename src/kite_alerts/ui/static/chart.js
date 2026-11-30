@@ -27,11 +27,13 @@ const KEYS = {
   log: "kiteAlertsChartLog",
 };
 
-const SOURCE_IDS = ["nse_delayed", "crypto_showcase", "demo", "kite_live"];
-const SOURCE_ORDER = { nse_delayed: 0, crypto_showcase: 1, demo: 2, kite_live: 3 };
+const SOURCE_IDS = ["nse_live", "nse_delayed", "forex", "crypto_showcase", "demo", "kite_live"];
+const SOURCE_ORDER = { nse_live: 0, nse_delayed: 1, forex: 2, crypto_showcase: 3, demo: 4, kite_live: 5 };
 const INDICATORS = ["ema", "rsi", "macd", "volume", "orb", "oi"];
 const FALLBACK_SOURCES = [
+  { id: "nse_live", label: "NSE live (Upstox)", badge: "DELAYED", enabled: true, notice: "Live NSE data via Upstox when a token is set; otherwise delayed NSE." },
   { id: "nse_delayed", label: "Delayed NSE", badge: "DELAYED", enabled: true, notice: "Unofficial delayed data. Not live." },
+  { id: "forex", label: "Forex (INR pairs)", badge: "DELAYED", enabled: true, notice: "Free public spot rates, 24x5. LIVE only while the newest rate is fresh." },
   { id: "crypto_showcase", label: "Crypto showcase", badge: "SHOWCASE", enabled: true, notice: "Crypto showcase is not NSE data." },
   { id: "demo", label: "Demo replay", badge: "DEMO", enabled: true, notice: "A made-up day for practice." },
   { id: "kite_live", label: "Kite live", badge: "LIVE", enabled: false, reason: "Connect to Zerodha to use live Kite market data.", notice: "Connect to Zerodha to use live Kite market data." },
@@ -1307,6 +1309,22 @@ function applyPreferencesToControls() {
   });
 }
 
+async function ensureSourceAlerts() {
+  // Selecting a labelled source on this page is the user's opt-in. Crypto is
+  // 24x7, so without this the chart stayed empty forever when NSE was closed.
+  if (state.source !== "crypto_showcase" && state.source !== "nse_delayed") {
+    return;
+  }
+  try {
+    await api("/api/alerts/sources", {
+      method: "POST",
+      body: JSON.stringify({ source: state.source, enabled: true }),
+    });
+  } catch (error) {
+    /* the source note already reports an unavailable backend */
+  }
+}
+
 function bindControls() {
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;
@@ -1315,6 +1333,7 @@ function bindControls() {
     await loadSymbols();
     await loadChart();
     await loadWatchlist();
+    await ensureSourceAlerts();
     await refreshAlerts();
     startLivePolling();
   });
@@ -1481,6 +1500,7 @@ async function initChart() {
   await loadSymbols();
   await loadChart();
   await loadWatchlist();
+  await ensureSourceAlerts();
   startLivePolling();
 }
 
@@ -1496,6 +1516,7 @@ export async function onShowChart() {
     await loadChart();
   } else {
     await loadWatchlist();
+    await ensureSourceAlerts();
     startLivePolling();
   }
 }

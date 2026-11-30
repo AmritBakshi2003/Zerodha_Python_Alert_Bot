@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/p11-correctness` (P11, base `main` = latest): full suite green, coverage **92.12%** (floor 85%), `ruff check` / `black --check` / `mypy` clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -187,6 +187,154 @@ SIMULATED instead of OFF. Failing-first: 4 static-truth tests + 1 JS feed-state
 test failed on base, all green after. Full repeat gate: **1093 passed /
 13 deselected / 92.22%**, ruff/black/mypy/alerts-only/npm clean. Remaining
 audit items (U2–U4) are separate phases.
+
+U2 (this branch): the crypto showcase advertised 13 pairs (`CRYPTO_SYMBOLS`)
+but its fetch allowlist held only BTC/ETH, so the other rows had no candles and
+no chart. `KRAKEN_PAIRS` now derives from the symbol universe so the two cannot
+drift; the old two-pair test was replaced. Verified live: Kraken returned real
+`SOLUSD` OHLC for a non-BTC pair.
+
+A1–A5 (this branch, from the full alert-system audit): **A1** added the read-only
+`/api/alerts/diagnostics` endpoint and replaced the "Try the demo player" empty
+copy with the real producers. **A2** made Settings changes to alert sources take
+effect without a dashboard restart (`reload()` rebuilds the worker) and removed
+the 30 s cold delay. **A3** wired opt-in prediction profiles into the existing
+labelled alert worker as display-only heuristic lanes (`DELAYED-MODEL` /
+`SHOWCASE-MODEL`) — no second engine, poll loop, store or external send; model
+signals appear under their underlying market in the chart strip. **A4** scheduled
+the 365-day bot prune at worker startup, enforced the documented seven-day window
+in `/api/alerts/history`, and passed the configured session window to source
+alerts. **A5** added an opt-in `CONFLICT_POLICY=majority` (default unanimous, so
+prototype semantics are unchanged). Each phase had its own failing-first tests
+and a full gate; final **1108 passed / 13 deselected / 92.50%**, ruff/black/mypy/
+alerts-only/npm (42 tests) clean.
+
+M1 (this branch, multi-phase upgrade — Phase 1): the `crypto_showcase` source now
+fetches **Binance public klines** (`https://api.binance.com/api/v3/klines`)
+instead of Kraken. No key, account or Kite dependency; the 13-pair allowlist is
+unchanged and still derived from `CRYPTO_SYMBOLS`. Internal labels stay `BTC`
+etc.; `to_binance_symbol()` removes the `/` only at the fetch call
+(`BTC/USDT -> BTCUSDT`). `openTime` milliseconds are divided by 1000, `limit`
+requests 100 candles, the 1.5 s `ProviderCache` TTL is kept, and the circuit
+breaker is relaxed to 6 failures / 30 s to match Binance's much larger weight
+budget. 429 and 418 are both surfaced as a plain "rate limited" message. The
+source id and `SHOWCASE` badge are unchanged, so no frontend code changed; the
+profile's market label now reads "Crypto (Binance, 24x7)". Failing-first tests
+pin the URL/params, the ms→seconds conversion, the symbol conversion and the
+error payload; the smoke script and provider docs were updated. Also fixed a
+test-isolation gap where `make_context()` read the repo's live `data/ui_alerts.db`
+(now every default store lives under the test's `tmp_path`).
+
+M2 (this branch, Phase 2): added the optional **`nse_live`** chart source backed
+by Upstox's read-only intraday candle REST endpoint. The token and expiry are
+read from `UPSTOX_ACCESS_TOKEN` / `UPSTOX_TOKEN_EXPIRY` through `Settings` (a
+dashboard `.env` is not exported to `os.environ`, so the adapter asks the loaded
+settings first and only then the process environment). A thread-safe token
+bucket enforces 10 requests/second, responses are cached for 8 s, and Upstox's
+ISO-8601 candle timestamps are converted to UTC epoch seconds. The intraday API
+only offers `1minute`/`30minute`, so 3/5/15-minute candles are resampled locally
+from the 1-minute series. If the token is missing, expired, rejected or rate
+limited, `ChartService.resolve_source()` and the source-alert worker's
+`source_resolver` fall back to `nse_delayed`; the payload then reports
+`source: nse_delayed` and the amber `DELAYED` badge, so a fallback lane can never
+be labelled `LIVE`. The symbol map covers the 14 default NSE equities/indices,
+four NSE ETFs (`NIFTYBEES`, `BANKBEES`, `GOLDBEES`, `ITBEES`) and three MCX
+near-month futures (`GOLD`, `SILVER`, `CRUDEOIL`, with a December rollover), all
+as exchange+ISIN/index keys. The new `nse_live` alert profile uses
+`ema_cross/rsi_zone/macd/orb/oi` with `min_agree=3` and the `LIVE` badge; crypto
+and forex keep rules that do not pretend NSE ORB/OI applies. The chart picker,
+source order, fallback list and 5-second poll table include `nse_live`, and
+`.env.example` documents the three optional Upstox keys. New offline tests
+(`tests/unit/test_upstox_source.py`, 28 tests) pin connection state, both
+response shapes, ISO/numeric/ms timestamps, resampling, 401/403/429, bucket
+refusal, symbol/ETF/MCX resolution, the profile and both fallback paths.
+**Not verified live:** this machine has no Upstox token, so no real request was
+made; the instrument keys are configuration from the public ISINs and must be
+re-checked against Upstox's instrument dump before a live run.
+
+M3 (this branch, Phase 3): added the **`forex`** chart source for `USDINR`,
+`EURINR`, `JPYINR` and `GBPINR`. It needs no account, key or Kite dependency: a
+free public mid-market spot rate (`https://wise.com/rates/live`) is polled at
+most once every 10 seconds per pair, and Yahoo's public 1-minute candles seed the
+day's history once. Each sample is appended to a bounded in-memory rate buffer;
+samples inside one minute become an OHLC candle (first/last as open/close,
+min/max as low/high, zero volume), and 3/5/15-minute charts resample that minute
+series locally. Because Yahoo's seed can itself be minutes old, the badge is
+**dynamic**: `LIVE` only while a sample fetched from the live provider is within
+120 seconds, otherwise `DELAYED`. That label is carried into stored alerts via a
+new `SourceAlert.badge_override`, an optional `badge` argument on
+`evaluate_frame()`, a `SourceAlertWorker.badge_resolver` and the dashboard's
+`UiContext._alert_badge`, so a delayed rate can never be persisted or rendered
+as `LIVE`. The `forex` alert profile uses only `ema_cross/rsi_zone/macd` with
+`min_agree=2` and no ORB/OI (it is a 24×5 spot market, not an NSE session). The
+picker, source order, fallback list, 30-second poll table and
+`/api/data-sources` include `forex`, and `.env.example` lists it as an opt-in
+source. New offline tests (`tests/unit/test_forex_source.py`, 19 tests) pin
+symbol mapping, rate parsing, minute aggregation, history seeding, 5/15-minute
+resampling, LIVE/DELAYED freshness, provider failure with and without a seed,
+429 handling, throttling, the profile and the stored badge. **Not verified
+live:** the Wise and Yahoo contracts were probed once during design, but no
+long-running 24×5 observation or weekend-close behaviour was exercised here.
+
+M4 (this branch, Phase 4): the dashboard now has **two alert areas that are
+never merged**. Area 1 (*Bot alerts*) reads `/api/status` and
+`/api/alerts/history?source=kite_live`; when the bot is stopped the area gets
+`.alert-area.is-off` (greyed), a clear `bot-alerts-stopped` notice and a
+stopped-specific empty line instead of a generic feed. Area 2 (*Market
+signals*) reads `/api/ui-alerts/today` and is always visible, with source,
+symbol and side selects plus a one-click **Enable alerts** button.
+`/api/ui-alerts/today` no longer merges bot history: it returns labelled rows
+only, validates `source` against the labelled profiles (rejecting `kite_live`
+and unknown ids), validates `side` as BUY/SELL, and adds `sources` metadata
+(label/badge/market/`active` from the persisted + runtime opt-in), `symbols`,
+`active_sources` and `worker_active`. The button enables `forex`,
+`crypto_showcase` and `nse_live` (which falls back to delayed NSE on its own)
+and never turns on both NSE lanes at once, so the same candles cannot be
+evaluated twice under two labels. The stale "No alerts yet. Try the Practice
+page." copy is gone. New failing-first tests
+(`tests/unit/test_dashboard_alert_areas.py`, 11 tests) pin the unmerged lists,
+the filters, 422 validation, the active flags and the static two-area markup;
+the existing multi-source static assertion was updated. No engine, worker,
+notifier or alerts-only scanner code was touched.
+
+M5 (this branch, Phase 5): the diagnostics surface now tells the truth about
+what is actually running. `GET /api/alerts/diagnostics` adds
+`runtime_alert_sources`, a `data_source` map (each active lane -> the lane that
+will actually serve it, so `nse_live` -> `nse_delayed` without an Upstox token),
+`last_poll_ts` and a per-serving-source `last_candle_ts`; `sources_active` is now
+the union of the persisted and runtime opt-ins. The false "No chart alert source
+is opted in" reason is suppressed whenever a worker is active, so a runtime-only
+opt-in no longer looks broken. A new `GET /api/alerts/sources` reports
+`persisted`, `runtime`, `active`, `worker_active`, `last_poll_ts`,
+`last_candle_ts` and `resolved` separately. `SourceAlertWorker` gained a
+thread-safe `snapshot()` backed by a lock around the last poll and the
+`(source, symbol)` candle stamps. Ten failing-first tests
+(`tests/unit/test_alert_source_diagnostics.py`) pin the snapshot, the endpoint
+shape, the runtime union, the fallback map and the corrected reason. The
+pre-existing network/thread race in `test_chart_source_alerts.py` (the route
+starts the worker, whose first pass could beat the manual step) was made
+deterministic by keeping that first pass offline and empty.
+
+M6 (this branch, Phase 6): scaffolded the **`news_sentiment`** rule without
+wiring it in. `NewsSentimentRule` exists
+(`strategy/rules/news_sentiment.py`), carries the reserved id/label and returns
+`None` for every frame, so it can never vote. It is exported from
+`strategy.rules` but deliberately kept out of `RULES`, `RULE_IDS`, the default
+registry and every `SOURCE_PROFILES` entry, so the evaluator's behaviour and the
+five-rule reason order are unchanged. `config.defaults.CANONICAL_RULE_ORDER` is
+new: the full id order (`RULE_IDS` plus `news_sentiment`) for a later phase.
+Four disabled-by-default settings reserve the knobs —
+`KITE_ALERTS_NEWS_SENTIMENT_{ENABLED,LOOKBACK_HOURS,MIN_SCORE,WEIGHT}` — read in
+`Settings`/`_build` and documented in `.env.example`; turning the flag on still
+changes nothing because the rule is not registered. Nine failing-first tests
+(`tests/unit/test_news_sentiment_scaffold.py`) pin the inert behaviour, the
+unchanged registry/`RULE_IDS`, the absent profile wiring, the disabled defaults
+and the `.env.example` template.
+
+**Still open (recorded, not implemented here):** `mark_delivered()` remains
+unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
+durable `last_candle_ts` can still silence a symbol for a session; the
+`/api/alerts/diagnostics` data is not yet rendered as a dashboard panel.
 
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
@@ -420,9 +568,21 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
 | N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
 | UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
+| U2 crypto pair universe | **DONE** (U2, this branch) | `ui/chart/sources.py`, `ui/chart/symbols.py` |
+| A1 alert diagnostics + honest empty copy | **DONE** (A1, this branch) | `ui/routes/alerts.py`, `ui/history.py`, `ui/static/index.html` |
+| A2 live source reconfiguration | **DONE** (A2, this branch) | `ui/app.py`, `ui/alert_worker.py` |
+| A3 prediction signal lanes | **DONE** (A3, this branch) | `ui/multi_source_alerts.py`, `ui/static/chart_alerts.js` |
+| A4 retention + seven-day truth | **DONE** (A4, this branch) | `engine/{engine,worker}.py`, `ui/routes/alerts.py`, `ui/alert_worker.py` |
+| A5 opt-in conflict policy | **DONE** (A5, this branch) | `config/settings.py`, `strategy/evaluator.py`, `ui/settings_schema.py` |
 | JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
 | News search + browser cache | **DONE** (Search/cache, same PR) | `ui/static/news_cache.js`, `app.js`, `settings.js`, `index.html`, `styles.css` |
 | U1 data-honesty UI fixes | **DONE** (U1, this branch) | `ui/static/{index.html,app.js,settings.js,chart.js,badge.js}`, `tests/unit/test_ui_honesty_u1.py` |
+| M1 crypto on Binance public klines | **DONE** (M1, this branch) | `ui/chart/sources.py`, `docs/data-sources.md` |
+| M2 optional Upstox `nse_live` + delayed fallback | **DONE** (M2, this branch; live token UNVERIFIED) | `ui/chart/upstox_source.py`, `ui/app.py`, `ui/alert_worker.py` |
+| M3 no-key forex INR source + dynamic badge | **DONE** (M3, this branch; long-run UNVERIFIED) | `ui/chart/forex_source.py`, `ui/multi_source_alerts.py` |
+| M4 two distinct dashboard alert areas | **DONE** (M4, this branch) | `ui/routes/alerts.py`, `ui/static/{index.html,app.js,styles.css,dom.js}` |
+| M5 runtime source diagnostics + `/api/alerts/sources` | **DONE** (M5, this branch) | `ui/routes/alerts.py`, `ui/alert_worker.py` |
+| M6 inert `news_sentiment` scaffold | **DONE** (M6, this branch) | `strategy/rules/news_sentiment.py`, `config/{defaults,settings}.py`, `.env.example` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

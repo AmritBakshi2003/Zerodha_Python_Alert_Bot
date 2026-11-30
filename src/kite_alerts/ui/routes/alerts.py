@@ -5,12 +5,14 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Annotated, Any
 
+import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ...core.clock import to_ist
+from ...core.clock import IST
+from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
-from ..multi_source_alerts import SOURCE_PROFILES
+from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
 from ..security import require_csrf_token, require_same_origin
 from .shared import _ndjson
 
@@ -22,6 +24,116 @@ def alerts_router(context: UiContext) -> APIRouter:
     """Build the router for alert reads, the demo replay and the test alert."""
     router = APIRouter()
     guard = write_guard(bool(context.hosted))
+
+    @router.get("/api/alerts/diagnostics")
+    def diagnostics() -> dict[str, Any]:
+        """Read-only answer to "why is nothing showing?" for the UI and owner."""
+        status = context.status.snapshot()
+        persisted = enabled_sources(settings=context.settings)
+        runtime = sorted(context.runtime_alert_sources)
+        active = list(dict.fromkeys([*persisted, *runtime]))
+        worker = context.source_alert_worker
+        worker_active = worker is not None
+        worker_snapshot = (
+            worker.snapshot()
+            if worker is not None
+            else {"last_poll_ts": None, "last_candle_ts": {}}
+        )
+        notify = notify_sources(settings=context.settings)
+        configured = (
+            getattr(context.settings, "prediction_profiles", "") if context.settings else ""
+        )
+        profiles = (
+            tuple(
+                item
+                for raw in str(configured).split(",")
+                if (item := raw.strip()) in PREDICTION_PROFILES
+            )
+            if str(configured or "").strip()
+            else enabled_prediction_profiles()
+        )
+        reasons: list[str] = []
+        if not status.running:
+            reasons.append("The bot process is not running (`kite-alerts run`).")
+        # An active worker already polls a source, so claiming none is opted in
+        # would be false. Only say it when there genuinely is no lane at all.
+        if not active and not worker_active:
+            reasons.append("No chart alert source is opted in (ALERT_SOURCES).")
+        if not context.ui_alert_store:
+            reasons.append("The labelled alert store is unavailable.")
+        if profiles and not any(source.endswith("_model") for source in active):
+            reasons.append("Prediction profiles are enabled but are not wired to a source yet.")
+        return {
+            "ok": True,
+            "bot_running": bool(status.running),
+            "bot_detail": status.detail,
+            "sources_active": active,
+            "runtime_alert_sources": runtime,
+            "data_source": {item: context.resolve_alert_source(item) for item in active},
+            "last_candle_ts": worker_snapshot["last_candle_ts"],
+            "last_poll_ts": worker_snapshot["last_poll_ts"],
+            "notify_sources": list(notify),
+            "prediction_profiles": list(profiles),
+            "source_worker_active": worker_active,
+            "bot_store_available": context.history.path.exists(),
+            "ui_store_available": context.ui_alert_store is not None,
+            "reasons": reasons,
+        }
+
+    @router.get("/api/alerts/sources")
+    def alert_sources() -> dict[str, Any]:
+        """Which labelled lanes are on, and what the worker last did.
+
+        ``persisted`` is the ``.env`` opt-in, ``runtime`` is the session-only
+        addition made from the Chart page, and ``active`` is their union.
+        ``resolved`` shows the lane that will actually serve each request after
+        fallbacks (for example ``nse_live`` -> ``nse_delayed`` without a token).
+        """
+        persisted = list(enabled_sources(settings=context.settings))
+        runtime = sorted(context.runtime_alert_sources)
+        active = list(dict.fromkeys([*persisted, *runtime]))
+        worker = context.source_alert_worker
+        snapshot = (
+            worker.snapshot()
+            if worker is not None
+            else {"last_poll_ts": None, "last_candle_ts": {}}
+        )
+        return {
+            "persisted": persisted,
+            "runtime": runtime,
+            "active": active,
+            "worker_active": worker is not None,
+            "last_poll_ts": snapshot["last_poll_ts"],
+            "last_candle_ts": snapshot["last_candle_ts"],
+            "resolved": {item: context.resolve_alert_source(item) for item in active},
+        }
+
+    @router.post("/api/alerts/sources", dependencies=[Depends(guard)])
+    def set_alert_source(request: Request, payload: dict[str, Any]) -> JSONResponse:
+        """Activate a labelled alert lane from the Chart page, for this session.
+
+        Selecting a source on the chart is an explicit user opt-in. Nothing is
+        persisted to .env and no external notification channel is involved.
+        """
+        require_same_origin(request)
+        require_csrf_token(request)
+        source = str(payload.get("source", "")).strip()
+        enabled = bool(payload.get("enabled", True))
+        if source not in SOURCE_PROFILES or source == "kite_live":
+            raise HTTPException(status_code=422, detail="labelled source required")
+        if enabled:
+            context.runtime_alert_sources.add(source)
+        else:
+            context.runtime_alert_sources.discard(source)
+        context._configure_source_worker(start=True)
+        return JSONResponse(
+            {
+                "ok": True,
+                "source": source,
+                "enabled": enabled,
+                "active": sorted(context.runtime_alert_sources),
+            }
+        )
 
     @router.get("/api/alerts/recent")
     def recent(
@@ -67,10 +179,14 @@ def alerts_router(context: UiContext) -> APIRouter:
         store = context.ui_alert_store
         if store is not None and source != "kite_live":
             items.extend(store.recent(limit=200, source=source))
+        # Enforce the documented seven-day window on BOTH lanes, not just the
+        # UI store (the bot store retains 365 days for the CLI).
+        cutoff = str((pd.Timestamp.now(tz=IST) - pd.Timedelta(days=7)).date())
         filtered_items = [
             row
             for row in items
-            if (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
+            if str(row.get("ts", ""))[:10] >= cutoff
+            and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
             and (not side or str(row.get("side", "")).upper() == side.upper())
         ]
         all_symbols = sorted({str(row.get("symbol", "")) for row in items if row.get("symbol")})
@@ -109,34 +225,63 @@ def alerts_router(context: UiContext) -> APIRouter:
 
     @router.get("/api/ui-alerts/today")
     def today_context(
+        source: Annotated[str | None, Query(max_length=32)] = None,
+        symbol: Annotated[str | None, Query(max_length=40)] = None,
+        side: Annotated[str | None, Query(max_length=8)] = None,
         limit: Annotated[int, Query(ge=1, le=20)] = 8,
     ) -> dict[str, Any]:
-        """Today's alerts, latest first, with a few recent ones as market context."""
-        from datetime import datetime, timezone
+        """Today's labelled market signals only, newest first.
 
-        day = to_ist(datetime.now(timezone.utc)).strftime("%Y-%m-%d")
-        labelled: list[dict[str, Any]] = []
+        This is dashboard Area 2. Bot alerts stay on ``/api/alerts/history``;
+        the two lists are deliberately never merged here, so a delayed, forex
+        or crypto signal can never be shown as a bot alert.
+        """
+        market_sources = tuple(key for key in SOURCE_PROFILES if key != "kite_live")
+        if source not in (None, *market_sources):
+            raise HTTPException(status_code=422, detail="unknown market signal source")
+        if side and str(side).upper() not in {"BUY", "SELL"}:
+            raise HTTPException(status_code=422, detail="side must be BUY or SELL")
+        day = pd.Timestamp.now(tz=IST).strftime("%Y-%m-%d")
         store = context.ui_alert_store
-        if store is not None:
-            labelled = store.recent(limit=limit, day=day)
-        bot_items: list[dict[str, Any]] = []
-        bot = context.history.recent(limit=limit)
-        for item in bot.get("items", []):
-            if str(item.get("ts", "")).startswith(day):
-                enriched = dict(item)
-                enriched.update(
-                    {
-                        "source": "kite_live",
-                        "badge": "LIVE",
-                        "market": "NSE / Kite Connect",
-                        "day": day,
-                    }
-                )
-                bot_items.append(enriched)
-        merged = sorted(labelled + bot_items, key=lambda row: str(row.get("ts", "")), reverse=True)[
-            :limit
+        rows: list[dict[str, Any]] = store.recent(limit=200, day=day) if store else []
+        symbols = sorted({str(row.get("symbol", "")) for row in rows if row.get("symbol")})
+        wanted_side = str(side).upper() if side else None
+        filtered = [
+            row
+            for row in rows
+            if (not source or row.get("source") == source)
+            and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
+            and (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
         ]
-        return {"day": day, "items": merged, "latest": merged[0] if merged else None}
+        items = filtered[:limit]
+        active = {
+            item
+            for item in (
+                *enabled_sources(settings=context.settings),
+                *context.runtime_alert_sources,
+            )
+            if item in SOURCE_PROFILES and item != "kite_live"
+        }
+        return {
+            "day": day,
+            "items": items,
+            "latest": items[0] if items else None,
+            "symbols": symbols,
+            "sources": [
+                {
+                    "id": key,
+                    "label": profile.label,
+                    "badge": profile.badge,
+                    "market": profile.market,
+                    "active": key in active,
+                }
+                for key, profile in SOURCE_PROFILES.items()
+                if key != "kite_live"
+            ],
+            "active_sources": sorted(active),
+            "worker_active": context.source_alert_worker is not None,
+            "message": None if items else "No market signals yet today.",
+        }
 
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:

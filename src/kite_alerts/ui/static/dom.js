@@ -95,7 +95,7 @@ export function alertRow(item) {
   const head = make("div", "alert-head");
   head.appendChild(make("span", "badge " + sideClass(item.side), item.side));
   head.appendChild(make("span", "alert-symbol", item.symbol));
-  head.appendChild(make("span", "alert-time", item.time));
+  head.appendChild(make("span", "alert-time", item.time || formatTimestamp(item.ts).slice(11)));
   head.appendChild(make("span", "alert-price", "@ " + formatPrice(item.price)));
   if (item.badge) {
     const source = make("span", "source-badge", item.badge);

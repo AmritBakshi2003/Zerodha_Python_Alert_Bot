@@ -1,10 +1,11 @@
 """Manual smoke test for the two free chart providers (F16).
 
 CI only ever sees fakes. Run this by hand on a networked machine to prove the
-real Yahoo Finance and Kraken OHLC shapes still match what the adapters parse:
+real Yahoo Finance and Binance klines shapes still match what the adapters
+parse:
 
     py -3 scripts/smoke_sources.py
-    py -3 scripts/smoke_sources.py --provider kraken --interval 5
+    py -3 scripts/smoke_sources.py --provider binance --interval 5
     py -3 scripts/smoke_sources.py --provider nse --symbol NSE:TCS
 
 Exit code 0 means every requested provider returned usable candles in the
@@ -95,7 +96,7 @@ def probe_crypto(
     interval: int = 1,
     now: Callable[[], float] = time.time,
 ) -> Probe:
-    """Fetch one real Kraken sample and describe it."""
+    """Fetch one real Binance sample and describe it."""
     kwargs: dict[str, Any] = {"now": now}
     if http_get is not None:
         kwargs["http_get"] = http_get
@@ -130,7 +131,7 @@ def main(
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--provider",
-        choices=("nse", "kraken", "both"),
+        choices=("nse", "binance", "both"),
         default="both",
         help="which real provider to call (default: both)",
     )
@@ -150,7 +151,7 @@ def main(
         checks.append(
             ("nse_delayed", lambda: nse_probe(symbol=args.symbol, interval=args.interval))
         )
-    if args.provider in ("kraken", "both"):
+    if args.provider in ("binance", "both"):
         checks.append(
             ("crypto_showcase", lambda: crypto_probe(symbol=args.pair, interval=args.interval))
         )

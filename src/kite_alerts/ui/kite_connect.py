@@ -30,6 +30,7 @@ from typing import Any
 
 from ..config.settings import Settings
 from ..core.clock import SystemClock, to_ist
+from .chart.upstox_source import EXPIRY_ENV, TOKEN_ENV, upstox_connection_state
 from .live_feed import STATE_SIMULATED
 from .settings_store import SettingsStore
 
@@ -523,7 +524,26 @@ class KiteConnectService:
                     notice=notice,
                     supports_oi=True,
                 )
+        if settings is not None:
+            _upstox_live, _upstox_reason = upstox_connection_state(
+                {
+                    TOKEN_ENV: settings.upstox_access_token.get_secret_value(),
+                    EXPIRY_ENV: settings.upstox_token_expiry,
+                }
+            )
+        else:
+            _upstox_live, _upstox_reason = upstox_connection_state()
         sources = (
+            DataSource(
+                "nse_live",
+                "NSE live (Upstox)",
+                _upstox_live,
+                _upstox_reason,
+                badge="LIVE" if _upstox_live else "DELAYED",
+                enabled=True,
+                notice=_upstox_reason or "Live NSE data via Upstox. Read-only, no orders.",
+                supports_oi=True,
+            ),
             DataSource(
                 "nse_delayed",
                 "Delayed NSE",
@@ -531,6 +551,17 @@ class KiteConnectService:
                 "Delayed NSE quotes need no login and are used when live data is unavailable.",
                 badge="DELAYED",
                 notice="Unofficial delayed data from a free public source. Not live.",
+            ),
+            DataSource(
+                "forex",
+                "Forex (INR pairs)",
+                True,
+                "USD/INR, EUR/INR, JPY/INR and GBP/INR need no account or key.",
+                badge="DELAYED",
+                notice=(
+                    "Free public spot rates, 24x5. The chart shows LIVE only while "
+                    "the newest rate is fresh; otherwise it says DELAYED."
+                ),
             ),
             live,
             DataSource(
