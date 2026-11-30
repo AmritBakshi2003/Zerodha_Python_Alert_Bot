@@ -13,10 +13,12 @@ import asyncio
 from pathlib import Path
 
 import pandas as pd
+from unit.ui_support import BASE_URL, DashboardClient
 
 from kite_alerts.news.sources import FeedSource
 from kite_alerts.news.store import NewsStore
 from kite_alerts.news.worker import NewsWorker
+from kite_alerts.ui.app import build_context, create_app
 
 FEED = FeedSource("et", "Economic Times", "https://example.com/rss", "india", 2)
 NOW = pd.Timestamp("2026-11-30 10:00", tz="Asia/Kolkata")
@@ -105,3 +107,28 @@ class TestRefreshIfEmpty:
         now[0] = NOW + pd.Timedelta(seconds=61)
         asyncio.run(worker.refresh_if_empty())
         assert len(calls) == 2
+
+
+class TestNewsRouteRefresh:
+    def test_route_populates_an_empty_instance_store(self, tmp_path: Path) -> None:
+        store = _store(tmp_path / "news.db")
+        calls: list[str] = []
+
+        async def fetch(url: str) -> str:
+            calls.append(url)
+            return RSS
+
+        worker = NewsWorker(
+            store=store, feeds=(FEED,), fetch=fetch, enabled=False, clock=lambda: NOW
+        )
+        context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
+        context.news_store = store
+        context.news_worker = worker
+        with DashboardClient(create_app(context), base_url=BASE_URL) as client:
+            first = client.get("/api/news").json()
+            second = client.get("/api/news").json()
+        assert first["items"], "the reading request must populate a cold instance"
+        assert [row["title"] for row in first["items"]] == [
+            row["title"] for row in second["items"]
+        ]
+        assert calls == [FEED.url], "a populated store must not re-fetch"
