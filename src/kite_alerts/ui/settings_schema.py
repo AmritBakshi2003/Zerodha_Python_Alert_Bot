@@ -296,6 +296,15 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "How many rules must point the same way before an alert fires.",
         ),
         FieldSpec(
+            "CONFLICT_POLICY",
+            ("params", "conflict_policy"),
+            "rules",
+            "Conflict policy",
+            "unanimous (default) blocks alerts when any rule disagrees; "
+            "majority allows them when the agreeing weight is strictly greater.",
+            advanced=True,
+        ),
+        FieldSpec(
             "MIN_AVAILABLE_RULES",
             ("params", "min_available_rules"),
             "rules",

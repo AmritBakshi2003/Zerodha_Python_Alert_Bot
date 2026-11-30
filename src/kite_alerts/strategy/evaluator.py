@@ -162,13 +162,14 @@ def evaluate(
     alert: Alert | None = None
     if not degraded:
         required_ids = _required_rule_ids(enabled)
-        if bull_score >= need and not bear and _required_rules_agree(required_ids, votes, Side.BUY):
+        # Opt-in majority mode keeps the legacy unanimous semantics as the
+        # default; it only allows an alert when the winning side strictly leads.
+        majority = getattr(params, "conflict_policy", "unanimous") == "majority"
+        bull_ok = bull_score >= need and (bull_score > bear_score if majority else not bear)
+        bear_ok = bear_score >= need and (bear_score > bull_score if majority else not bull)
+        if bull_ok and _required_rules_agree(required_ids, votes, Side.BUY):
             alert = _build_alert(symbol, frame, params, Side.BUY, bull, available, enabled)
-        elif (
-            bear_score >= need
-            and not bull
-            and _required_rules_agree(required_ids, votes, Side.SELL)
-        ):
+        elif bear_ok and _required_rules_agree(required_ids, votes, Side.SELL):
             alert = _build_alert(symbol, frame, params, Side.SELL, bear, available, enabled)
 
     if degraded:

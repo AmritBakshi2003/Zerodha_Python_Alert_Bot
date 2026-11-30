@@ -138,6 +138,9 @@ class StrategyParams(BaseModel):
     warmup_bars: int = Field(40, ge=5, le=20000)
     max_bars: int = Field(500, ge=50, le=20000)
     indicator_seed: Literal["first", "sma"] = "first"
+    #: unanimous (legacy) requires zero opposing votes; majority allows them
+    #: as long as the agreeing weight is strictly greater. Opt-in only.
+    conflict_policy: Literal["unanimous", "majority"] = "unanimous"
     rules: dict[str, RuleSettings] = Field(default_factory=_default_rules)
 
     @model_validator(mode="after")
@@ -513,6 +516,11 @@ def _build(env: _Env) -> dict[str, Any]:
         warmup_bars=env.integer("WARMUP_BARS", 40),
         max_bars=env.integer("MAX_BARS", 500),
         indicator_seed=env.text("INDICATOR_SEED", "first").lower(),
+        conflict_policy=(
+            "majority"
+            if env.text("CONFLICT_POLICY", "unanimous").strip().lower() == "majority"
+            else "unanimous"
+        ),
         rules=_rules_from_env(env),
     )
 
