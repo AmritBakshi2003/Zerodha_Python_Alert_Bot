@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 5): full suite green, coverage **92.39%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.4%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -314,6 +314,22 @@ shape, the runtime union, the fallback map and the corrected reason. The
 pre-existing network/thread race in `test_chart_source_alerts.py` (the route
 starts the worker, whose first pass could beat the manual step) was made
 deterministic by keeping that first pass offline and empty.
+
+M6 (this branch, Phase 6): scaffolded the **`news_sentiment`** rule without
+wiring it in. `NewsSentimentRule` exists
+(`strategy/rules/news_sentiment.py`), carries the reserved id/label and returns
+`None` for every frame, so it can never vote. It is exported from
+`strategy.rules` but deliberately kept out of `RULES`, `RULE_IDS`, the default
+registry and every `SOURCE_PROFILES` entry, so the evaluator's behaviour and the
+five-rule reason order are unchanged. `config.defaults.CANONICAL_RULE_ORDER` is
+new: the full id order (`RULE_IDS` plus `news_sentiment`) for a later phase.
+Four disabled-by-default settings reserve the knobs —
+`KITE_ALERTS_NEWS_SENTIMENT_{ENABLED,LOOKBACK_HOURS,MIN_SCORE,WEIGHT}` — read in
+`Settings`/`_build` and documented in `.env.example`; turning the flag on still
+changes nothing because the rule is not registered. Nine failing-first tests
+(`tests/unit/test_news_sentiment_scaffold.py`) pin the inert behaviour, the
+unchanged registry/`RULE_IDS`, the absent profile wiring, the disabled defaults
+and the `.env.example` template.
 
 **Still open (recorded, not implemented here):** `mark_delivered()` remains
 unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
