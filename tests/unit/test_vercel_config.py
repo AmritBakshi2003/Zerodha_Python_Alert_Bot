@@ -55,6 +55,22 @@ class TestVercelConfig:
         for package in ("fastapi", "uvicorn", "yfinance", "httpx"):
             assert package in names, f"{package} missing from [project.dependencies]"
 
+    def test_pyproject_main_dependencies_cover_the_news_worker(self) -> None:
+        """Vercel's cold start imports news.worker, which needs aiohttp + feedparser.
+
+        Runtime log (Nov 30 2026): ``asgi.py`` -> ``ui/app.py`` ->
+        ``news/worker.py`` raised ``ModuleNotFoundError: No module named
+        'aiohttp'`` -> 500 FUNCTION_INVOCATION_FAILED on every path. The flat
+        requirements files already listed both packages, but Vercel installs
+        ONLY ``[project.dependencies]`` (see H3), where they were missing.
+        """
+        deps = _pyproject()["project"]["dependencies"]
+        names = {
+            str(dep).split(">=")[0].split("<")[0].split("=")[0].strip().lower() for dep in deps
+        }
+        for package in ("aiohttp", "feedparser"):
+            assert package in names, f"{package} missing from [project.dependencies]"
+
     def test_the_static_bundle_and_config_are_shipped_but_tests_are_not(self) -> None:
         function = _vercel_config()["functions"]["asgi.py"]
         includes = function["includeFiles"]
