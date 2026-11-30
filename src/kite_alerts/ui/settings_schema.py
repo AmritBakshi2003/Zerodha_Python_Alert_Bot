@@ -164,8 +164,8 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             "KITE_ALERTS_PREDICTION_PROFILES",
             ("prediction_profiles",),
             "advanced",
-            "Prediction profiles (opt-in, future)",
-            "Comma-separated: nse_model, crypto_model. Display-only model signals.",
+            "Prediction profiles (opt-in)",
+            "Comma-separated: nse_model, crypto_model. Labelled, display-only model signal lanes.",
             advanced=True,
         ),
         FieldSpec(

@@ -30,6 +30,13 @@ test("bot alerts are labelled live and filtered by symbol", () => {
   assert.equal(alertsForSelection([row], "kite_live", "NSE:TCS").length, 0);
 });
 
+test("opt-in model signals show under their underlying market, with their own badge", () => {
+  const model = asChartAlert({ source: "nse_model", badge: "DELAYED-MODEL", symbol: "NSE:NIFTY 50", side: "BUY", ts: "2026-11-30T10:00:00+05:30" });
+  assert.equal(alertsForSelection([model], "nse_delayed", "NSE:NIFTY 50").length, 1);
+  assert.equal(alertsForSelection([model], "crypto_showcase", "NSE:NIFTY 50").length, 0);
+  assert.equal(model.badge, "DELAYED-MODEL");
+});
+
 test("IST day is stable for the current counters", () => {
   assert.match(istDay(new Date("2026-11-29T04:30:00Z")), /^2026-11-29$/);
 });

@@ -1,5 +1,8 @@
 /* Pure helpers for the chart page's alert strip. */
 
+/** Opt-in model lanes appear under the market whose candles they evaluate. */
+const MODEL_OF_SOURCE = { nse_delayed: "nse_model", crypto_showcase: "crypto_model" };
+
 /** Normalise a bot alert into the labelled shape used by the chart strip. */
 export function asChartAlert(item) {
   return {
@@ -25,7 +28,7 @@ export function alertsForSelection(items, source, symbol) {
       if (!item || item.symbol !== symbol) {
         return false;
       }
-      if (item.source === source) {
+      if (item.source === source || item.source === MODEL_OF_SOURCE[source]) {
         return true;
       }
       return source === "kite_live" && item.badge === "LIVE";

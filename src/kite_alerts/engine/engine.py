@@ -181,8 +181,11 @@ class Engine:
         The 365-day prune used to be defined in the store but never invoked in
         production, so the database grew without bound.
         """
+        prune = getattr(self._store, "prune", None)
+        if not callable(prune):
+            return 0  # in-memory demo stores have no retention to enforce
         with self._lock:
-            return int(self._store.prune())
+            return int(prune())
 
     # ------------------------------------------------------------------ diagnostics
     def stats(self) -> Mapping[str, Any]:

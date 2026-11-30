@@ -33,7 +33,7 @@ class TestSourceAlertWorker:
 
         calls: list[str] = []
 
-        def fake(source: str, symbol: str, frame: pd.DataFrame) -> SourceAlert:
+        def fake(source: str, symbol: str, frame: pd.DataFrame, session=None) -> SourceAlert:
             calls.append(source)
             return SourceAlert(
                 source_id=source,
