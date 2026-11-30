@@ -129,6 +129,12 @@ class MarketWorker:
 
     def run(self) -> None:
         log.info("worker started (queue=%d)", self._queue.maxsize)
+        try:
+            removed = self._engine.prune_history()
+            if removed:
+                log.info("pruned %d expired alert row(s)", removed)
+        except Exception:
+            log.exception("alert retention prune failed; the run continues")
         while not self._stop_event.is_set():
             try:
                 self.step()

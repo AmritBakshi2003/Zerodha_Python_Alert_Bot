@@ -175,6 +175,15 @@ class Engine:
             return gap_minutes >= params.min_side_flip_minutes
         return gap_minutes >= params.cooldown_minutes
 
+    def prune_history(self) -> int:
+        """Apply the configured retention once at worker startup.
+
+        The 365-day prune used to be defined in the store but never invoked in
+        production, so the database grew without bound.
+        """
+        with self._lock:
+            return int(self._store.prune())
+
     # ------------------------------------------------------------------ diagnostics
     def stats(self) -> Mapping[str, Any]:
         with self._lock:

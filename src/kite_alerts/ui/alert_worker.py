@@ -15,6 +15,7 @@ from typing import Any
 
 import pandas as pd
 
+from ..core.calendar import SessionWindow
 from ..core.clock import IST
 from .multi_source_alerts import SourceAlert, evaluate_frame
 from .multi_source_store import MultiSourceAlertStore
@@ -58,6 +59,7 @@ class SourceAlertWorker:
     clock: Callable[[], pd.Timestamp] = lambda: pd.Timestamp.now(tz=IST)
     notify_sources: tuple[str, ...] = ()
     on_notify: Callable[[SourceAlert], None] | None = None
+    session: SessionWindow = field(default_factory=SessionWindow)
     _last: dict[tuple[str, str], str] = field(default_factory=dict, init=False)
     _stop: threading.Event = field(default_factory=threading.Event, init=False)
     _thread: threading.Thread | None = field(default=None, init=False)
@@ -109,7 +111,7 @@ class SourceAlertWorker:
                     continue  # only newly closed candles are evaluated
                 self._last[key] = stamp
                 try:
-                    alert = evaluate_frame(source, symbol, frame)
+                    alert = evaluate_frame(source, symbol, frame, session=self.session)
                 except Exception as exc:
                     log.warning(
                         "source alert evaluation failed (%s): %s", source, type(exc).__name__

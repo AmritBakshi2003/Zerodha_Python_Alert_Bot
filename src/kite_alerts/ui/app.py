@@ -53,6 +53,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
 from ..config.settings import Settings, load_settings
+from ..core.calendar import SessionWindow
 from ..core.errors import ConfigError
 from ..news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 from ..news.store import NewsStore
@@ -339,6 +340,9 @@ class UiContext:
             fetcher=self._source_candles,
             sources=wanted,
             notify_sources=notify_sources(settings=self.settings),
+            session=(
+                self.settings.session.window() if self.settings is not None else SessionWindow()
+            ),
         )
         self.source_alert_worker = worker
         if start:

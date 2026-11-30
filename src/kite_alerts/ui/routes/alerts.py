@@ -5,10 +5,11 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Annotated, Any
 
+import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ...core.clock import to_ist
+from ...core.clock import IST, to_ist
 from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
@@ -108,10 +109,14 @@ def alerts_router(context: UiContext) -> APIRouter:
         store = context.ui_alert_store
         if store is not None and source != "kite_live":
             items.extend(store.recent(limit=200, source=source))
+        # Enforce the documented seven-day window on BOTH lanes, not just the
+        # UI store (the bot store retains 365 days for the CLI).
+        cutoff = str((pd.Timestamp.now(tz=IST) - pd.Timedelta(days=7)).date())
         filtered_items = [
             row
             for row in items
-            if (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
+            if str(row.get("ts", ""))[:10] >= cutoff
+            and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
             and (not side or str(row.get("side", "")).upper() == side.upper())
         ]
         all_symbols = sorted({str(row.get("symbol", "")) for row in items if row.get("symbol")})
