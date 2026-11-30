@@ -22,8 +22,10 @@ class TestNewsRoutes:
             )
             assert payload.status_code == 200, payload.text
             keywords = client.get("/api/news/keywords").json()["items"]
-            assert len(keywords) == 1
-            keyword_id = keywords[0]["id"]
+            # A fresh store is preloaded with curated defaults, so assert the
+            # rule under test by value rather than by absolute list length.
+            assert any(row["keyword"] == "rally" for row in keywords)
+            keyword_id = next(row["id"] for row in keywords if row["keyword"] == "rally")
             updated = client.put(
                 f"/api/news/keywords/{keyword_id}",
                 json={"keyword": "breakout", "enabled": False},
@@ -31,7 +33,8 @@ class TestNewsRoutes:
             assert updated.status_code == 200
             assert updated.json()["item"]["keyword"] == "breakout"
             assert client.delete(f"/api/news/keywords/{keyword_id}").status_code == 200
-            assert client.get("/api/news/keywords").json()["items"] == []
+            remaining = client.get("/api/news/keywords").json()["items"]
+            assert all(row["id"] != keyword_id for row in remaining)
         if context.news_store is not None:
             context.news_store.close()
 

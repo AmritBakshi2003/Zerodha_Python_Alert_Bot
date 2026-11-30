@@ -54,6 +54,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config.settings import Settings, load_settings
 from ..core.errors import ConfigError
+from ..news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 from ..news.store import NewsStore
 from ..news.worker import NewsWorker
 from .alert_worker import SourceAlertWorker
@@ -302,6 +303,20 @@ class UiContext:
                     )
                 except OSError:
                     self.news_store = None
+        defaults_on = str(
+            os.environ.get("KITE_ALERTS_NEWS_DEFAULT_KEYWORDS", "1")
+        ).strip().lower() not in {"0", "false", "no", "off"}
+        if self.news_store is not None and defaults_on:
+            try:
+                seeded_version = int(self.news_store.get_meta("defaults_version") or "0")
+            except ValueError:
+                seeded_version = 0
+            if seeded_version < DEFAULTS_VERSION:
+                known = {row["keyword"].lower() for row in self.news_store.keywords()}
+                for keyword, ticker in DEFAULT_KEYWORDS:
+                    if keyword.lower() not in known:
+                        self.news_store.add_keyword(keyword, ticker)
+                self.news_store.set_meta("defaults_version", str(DEFAULTS_VERSION))
         if (
             self.news_worker is None
             and self.news_store is not None
@@ -447,11 +462,17 @@ def create_app(
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        errors = []
-        for err in exc.errors():
-            item = dict(err)
-            item.pop("url", None)
-            errors.append(item)
+        # Only the safe, serialisable fields: `input` can hold raw bytes (a
+        # text/plain body) or a secret the user typed, and `ctx` can hold
+        # exception objects. Neither belongs in a response or a log.
+        errors = [
+            {
+                "type": str(err.get("type", "")),
+                "loc": [str(part) for part in err.get("loc", ())],
+                "msg": str(err.get("msg", "")),
+            }
+            for err in exc.errors()
+        ]
         return JSONResponse({"detail": errors}, status_code=422)
 
     @app.exception_handler(HostedReadOnlyError)

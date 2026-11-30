@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS news_items (
     matched_keywords TEXT NOT NULL,
     matched_tickers  TEXT NOT NULL,
     sentiment        TEXT NOT NULL,
+    badge            TEXT NOT NULL DEFAULT 'LOW',
     tier             INTEGER NOT NULL,
     score            INTEGER NOT NULL
 );
@@ -33,6 +34,10 @@ CREATE TABLE IF NOT EXISTS news_keywords (
     keyword  TEXT NOT NULL,
     ticker   TEXT NOT NULL DEFAULT '',
     enabled  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS news_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 """
 
@@ -51,6 +56,19 @@ class NewsStore:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(_SCHEMA)
+            # Old databases predate the trust badge. CREATE TABLE IF NOT EXISTS
+            # will not add a column, so migrate in place and backfill from the
+            # score the worker already stored.
+            columns = {row[1] for row in self._conn.execute("PRAGMA table_info(news_items)")}
+            if "badge" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE news_items ADD COLUMN badge TEXT NOT NULL DEFAULT 'LOW'"
+                )
+                self._conn.execute(
+                    "UPDATE news_items SET badge = CASE "
+                    "WHEN score >= 90 THEN 'VERIFIED' WHEN score >= 60 THEN 'MEDIUM' "
+                    "ELSE 'LOW' END"
+                )
             self._conn.commit()
 
     @staticmethod
@@ -69,8 +87,8 @@ class NewsStore:
                 """
                 INSERT OR IGNORE INTO news_items
                     (guid, source, region, title, link, published_at,
-                     matched_keywords, matched_tickers, sentiment, tier, score)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     matched_keywords, matched_tickers, sentiment, badge, tier, score)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(item["guid"]),
@@ -82,6 +100,7 @@ class NewsStore:
                     json.dumps(list(item.get("matched_keywords") or [])),
                     json.dumps(list(item.get("matched_tickers") or [])),
                     str(item.get("sentiment", "NEUTRAL")),
+                    str(item.get("badge", "LOW")),
                     int(item.get("tier", 3)),
                     int(item.get("score", 35)),
                 ),
@@ -113,6 +132,22 @@ class NewsStore:
         with self._lock:
             rows = self._conn.execute("SELECT * FROM news_keywords ORDER BY id").fetchall()
         return [self._row(row) for row in rows]
+
+    def get_meta(self, key: str) -> str | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT value FROM news_meta WHERE key = ?", (str(key),)
+            ).fetchone()
+        return str(row["value"]) if row is not None else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO news_meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (str(key), str(value)),
+            )
+            self._conn.commit()
 
     def add_keyword(self, keyword: str, ticker: str = "") -> dict[str, Any]:
         with self._lock:

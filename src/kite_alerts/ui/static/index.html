@@ -254,7 +254,7 @@
             <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest alerts"></ul>
 
             <h2 class="subhead">Market &amp; Industry News</h2>
-            <p class="muted small" id="news-note">Live RSS headlines, labelled by source trust.</p>
+            <p class="muted small" id="news-note">Live RSS headlines, labelled by source trust. A default keyword set is preloaded; edit it under Settings → Market News keywords.</p>
             <div class="news-tabs" role="tablist" aria-label="News region">
               <button type="button" class="button button-quiet" id="news-india" data-region="india" aria-selected="true">India</button>
               <button type="button" class="button button-quiet" id="news-world" data-region="world" aria-selected="false">World</button>
@@ -435,7 +435,13 @@
                 </label>
                 <button type="submit" class="button">Add keyword</button>
               </form>
+              <p class="muted small" id="news-keyword-count" role="status"></p>
               <ul id="news-keyword-list" class="news-keyword-list"></ul>
+              <div class="news-keyword-actions">
+                <button type="button" class="button button-quiet button-small" id="news-keywords-enable-all">Enable all</button>
+                <button type="button" class="button button-quiet button-small" id="news-keywords-disable">Disable selected</button>
+                <button type="button" class="button button-small" id="news-keywords-delete">Delete selected</button>
+              </div>
             </article>
 
             <form id="settings-form" novalidate>

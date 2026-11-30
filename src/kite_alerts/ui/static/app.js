@@ -269,16 +269,25 @@ function renderNews(data) {
     headline.target = "_blank";
     headline.rel = "noopener noreferrer";
     row.appendChild(headline);
-    row.appendChild(make("span", "news-time", formatTimestamp(item.published_at)));
+    const meta = make("div", "news-meta");
+    meta.appendChild(make("span", "news-time", formatTimestamp(item.published_at)));
     const tag = (item.matched_tickers || []).concat(item.matched_keywords || []).join(", ");
     if (tag) {
-      row.appendChild(make("span", "news-tag", tag));
+      meta.appendChild(make("span", "news-tag", tag));
     }
     const sentiment = String(item.sentiment || "NEUTRAL").toLowerCase();
-    row.appendChild(make("span", "news-sentiment " + sentiment, sentiment));
+    meta.appendChild(make("span", "news-sentiment " + sentiment, sentiment));
     const trust = String(item.badge || "LOW").toLowerCase();
-    row.appendChild(make("span", "news-trust " + trust, (item.badge || "LOW") + " " + (item.score || 0)));
-    row.appendChild(make("span", "news-source", item.source || ""));
+    const trustNode = make(
+      "span",
+      "news-trust " + trust,
+      "Authenticity: " + (item.badge || "LOW") + " " + (item.score || 0) + "%"
+    );
+    trustNode.title =
+      "Source-tier trust heuristic (publisher tier plus corroboration), not editorial fact-checking.";
+    meta.appendChild(trustNode);
+    meta.appendChild(make("span", "news-source", item.source || ""));
+    row.appendChild(meta);
     feed.appendChild(row);
   });
 }

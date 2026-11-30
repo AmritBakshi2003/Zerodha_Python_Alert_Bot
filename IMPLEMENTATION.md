@@ -81,6 +81,85 @@ now green. The deployment itself must still be redeployed and re-probed by the
 owner; no live Vercel action was taken from this machine.
 
 
+N5 (this branch, complete): a fresh dashboard showed "No matching headlines
+yet" even though `/api/news/status` reported a healthy 5-feed worker: both the
+deployed and local stores had **0 keywords / 0 items**, and `news/worker.py`
+returns early when no enabled keyword exists. Fix: `news/defaults.py` supplies
+a small curated, user-editable keyword set, seeded by `UiContext` only when the
+store is empty (`KITE_ALERTS_NEWS_DEFAULT_KEYWORDS=0` opts out). A second defect
+meant `news/store.py` had no `badge` column, so the worker's tier badge was
+dropped and every card fell back to `LOW 35`; the column now persists with an
+in-place migration and score backfill for existing databases. The dashboard
+note points at Settings → Market News keywords.
+
+Failing-first: 5 new tests failed on base (`assert 0 >= 5`, empty feed, missing
+"Settings" hint, `KeyError: 'badge'` twice), now all 6 pass. One existing keyword
+CRUD test was adjusted to identify its rule by value now that defaults exist.
+Full suite **1068 passed, 13 deselected**, coverage **92.05%**; ruff/black/mypy/
+alerts-only clean. Serverless persistence remains a separate N6 phase.
+
+
+N6 (this branch, same PR as N5 per owner instruction): **on-demand news refresh
+for stateless deployments**. A Vercel instance has its own ephemeral `/tmp`
+store and the lifespan-bound worker is cancelled when a response ends, so a
+background poll cannot reliably populate the feed a later request reads.
+`NewsWorker.refresh_if_empty()` fetches once when an instance has no
+current-month rows and throttles further calls (60 s, injectable clock); the
+async `/api/news` route calls it before reading. A populated store is never
+re-polled. Failing-first: 3 tests failed on base with
+`AttributeError: NewsWorker has no attribute 'refresh_if_empty'`, and 1 route
+test failed with `assert []`; all 4 green after the fix. Two parts, each with a
+full repeat gate: **1071 passed / 92.08%** then **1072 passed / 13 deselected /
+92.08→92.19%**, ruff/black/mypy/alerts-only clean. Rows are still per-instance
+and ephemeral — the docs say so; no paid/storage service was introduced.
+
+
+UI (this branch, same PR as N5/N6): per owner request, news cards now put the
+headline alone on line 1 and the time/tags/sentiment/authenticity/portal on a
+wrapped line 2. The trust chip is labelled `Authenticity: MEDIUM 60%` with a
+tooltip stating it is a source-tier heuristic, not editorial fact-checking
+(the previous bare "MEDIUM 60" could be read as verified accuracy). Settings'
+keyword rules render as inline selectable chips with Enable/Disable/Delete
+**selected** bulk actions instead of per-row buttons, and the curated default
+set grew to 18 market terms. Defaults are now versioned (`news_meta` table):
+an existing store gains only missing rules and a user's later deletion is not
+restored. Failing-first: 6 static/state tests failed on base, all green after.
+Two parts, each with a full repeat gate: **1074 passed / 92.19%** then
+**1078 passed / 13 deselected / 92.19%**; ruff/black/mypy/alerts-only clean.
+
+JSON (this branch, same PR): the local server log captured a browser
+`PUT /api/news/keywords/1` crashing with `TypeError: bytes is not JSON
+serializable`. Two causes: `dom.js` sent `JSON.stringify(...)` bodies without
+a `Content-Type` (fetch defaults to text/plain), and the 422 handler echoed
+the raw `input` bytes (which could also leak a secret). Fix: the helper now
+declares `application/json` for string bodies and the handler returns only
+`type`/`loc`/`msg`. Failing-first: 2 tests failed on base, now green. Full
+repeat gate: **1080 passed / 13 deselected / 92.18%**, ruff/black/mypy/
+alerts-only clean.
+
+Selection (this branch, same PR): the keyword chips used to render unticked
+even for the active rules that filter RSS, "Enable selected" ignored unticked
+boxes, and there was no count of the rules. Fix: each checkbox now mirrors
+`item.enabled` (active keywords ticked by default), the button is **Enable all**
+and acts on every rule irrespective of ticks, Disable/Delete still act on the
+ticked subset, and a line reports enabled / disabled / total. Failing-first:
+3 tests failed on base, now all 6 keyword-UI tests pass. Full repeat gate:
+**1082 passed / 13 deselected / 92.18%**, ruff/black/mypy/alerts-only clean.
+
+Keyword-effect verification (this branch): the owner asked whether the Settings
+tags actually drive RSS ingestion or are hard-coded. `NewsWorker.step()` reads
+`store.keywords()` on every poll, and the Settings routes mutate that same
+`UiContext.news_store`; no feed-side tag list exists in code (only the seed list
+and an unrelated sentiment lexicon word). Two characterization tests (pass on
+base by design) prove a disable + add changes which fresh headlines are stored
+and that an API PUT reaches the worker's store. Live probe on 8765: disabling
+`rally` -> 17/18 enabled, "Enable all" -> 18/18, both HTTP 200. Caveats recorded:
+existing rows are not retroactively removed (only fresh polls are filtered),
+and on Vercel each ephemeral instance has its own store, so an edit may not be
+visible to another instance. Gate after: **1084 passed / 13 deselected /
+92.20%**, ruff/black/mypy/alerts-only clean.
+
+
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
 page. Decisions approved by the owner: rule 3 amended to "only if the user
@@ -309,6 +388,10 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N5 phase assignments for leftover findings | **RECORDED** | §2.N |
 | H1 hosted Vercel 500 + missing read-only mode | **DONE** (H1, this branch) | `ui/hosted.py`, `ui/app.py`, routers, frontend, Vercel config |
 | H6 Vercel cold-start 500 (news deps absent from main deps) | **DONE** (H6, this branch) | `pyproject.toml` `[project.dependencies]` |
+| N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
+| N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
+| UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
+| JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

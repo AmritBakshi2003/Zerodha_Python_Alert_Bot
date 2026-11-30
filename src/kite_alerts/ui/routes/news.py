@@ -20,11 +20,18 @@ def news_router(context: UiContext) -> APIRouter:
     guard = write_guard(bool(context.hosted))
 
     @router.get("/api/news")
-    def news(
+    async def news(
         region: Annotated[str | None, Query(max_length=16)] = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> dict[str, Any]:
         store = context.news_store
+        worker = context.news_worker
+        # A serverless instance has its own ephemeral store and loses the
+        # lifespan task when the response ends. Let the reading request do one
+        # throttled fetch so a cold instance can show headlines; an instance
+        # that already has rows never re-polls here.
+        if store is not None and worker is not None:
+            await worker.refresh_if_empty()
         items = store.recent(region=region, limit=limit) if store is not None else []
         return {
             "ok": True,
