@@ -6,9 +6,9 @@ so the other rows appeared in the watchlist with no candles and no chart.
 
 from __future__ import annotations
 
+from kite_alerts.ui.chart.resilience import ProviderCache
 from kite_alerts.ui.chart.sources import KRAKEN_PAIRS, CryptoShowcaseSource
 from kite_alerts.ui.chart.symbols import CRYPTO_SYMBOLS
-from kite_alerts.ui.chart.resilience import ProviderCache
 
 
 class _Response:
@@ -32,13 +32,13 @@ class _Response:
 def test_fetch_allowlist_matches_the_symbol_universe() -> None:
     expected = {info.symbol: info.provider_symbol for info in CRYPTO_SYMBOLS}
     assert len(expected) >= 10
-    assert KRAKEN_PAIRS == expected
+    assert expected == KRAKEN_PAIRS
 
 
 def test_non_btc_eth_pairs_return_candles() -> None:
     for info in CRYPTO_SYMBOLS:
         source = CryptoShowcaseSource(
-            http_get=lambda *_, **__: _Response(info.provider_symbol),
+            http_get=lambda *_, _pair=info.provider_symbol, **__: _Response(_pair),
             cache=ProviderCache(ttl=0),
         )
         result = source.fetch(info.symbol, 5, None)

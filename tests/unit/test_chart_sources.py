@@ -155,10 +155,10 @@ class TestCryptoShowcase:
         with pytest.raises(SourceError):
             source.fetch("BTC", 1, None)
 
-    def test_only_btc_and_eth_are_allowed(self) -> None:
+    def test_unknown_symbols_are_rejected_but_showcase_pairs_are_allowed(self) -> None:
         source = CryptoShowcaseSource(http_get=lambda *_, **__: pytest.fail("no call"))
         with pytest.raises(SourceError):
-            source.fetch("DOGE", 1, None)
+            source.fetch("NOTACOIN", 1, None)
 
 
 class TestDemoAndKite:

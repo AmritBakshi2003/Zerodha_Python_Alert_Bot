@@ -34,7 +34,9 @@ from .types import Candle, RawSeries, SourceError, SourceSeries, SymbolInfo
 log = logging.getLogger(__name__)
 
 KRAKEN_OHLC_URL = "https://api.kraken.com/0/public/OHLC"
-KRAKEN_PAIRS: dict[str, str] = {"BTC": "XBTUSD", "ETH": "ETHUSD"}
+# Derived from the advertised symbol universe so the watchlist and the fetch
+# allowlist can never drift apart again (they used to list 13 vs 2 pairs).
+KRAKEN_PAIRS: dict[str, str] = {info.symbol: info.provider_symbol for info in crypto_symbols()}
 INTERVALS: tuple[int, ...] = (1, 3, 5, 15)
 
 
@@ -201,7 +203,7 @@ class CryptoShowcaseSource:
         normalized = str(symbol).strip().upper()
         if normalized not in KRAKEN_PAIRS:
             raise SourceError(
-                "The crypto showcase supports BTC and ETH only.",
+                "That symbol is not part of the crypto showcase pair list.",
                 code="unsupported_symbol",
             )
         return KRAKEN_PAIRS[normalized]
