@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 3): full suite green, coverage **92.31%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 4): full suite green, coverage **92.37%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -275,6 +275,27 @@ resampling, LIVE/DELAYED freshness, provider failure with and without a seed,
 429 handling, throttling, the profile and the stored badge. **Not verified
 live:** the Wise and Yahoo contracts were probed once during design, but no
 long-running 24×5 observation or weekend-close behaviour was exercised here.
+
+M4 (this branch, Phase 4): the dashboard now has **two alert areas that are
+never merged**. Area 1 (*Bot alerts*) reads `/api/status` and
+`/api/alerts/history?source=kite_live`; when the bot is stopped the area gets
+`.alert-area.is-off` (greyed), a clear `bot-alerts-stopped` notice and a
+stopped-specific empty line instead of a generic feed. Area 2 (*Market
+signals*) reads `/api/ui-alerts/today` and is always visible, with source,
+symbol and side selects plus a one-click **Enable alerts** button.
+`/api/ui-alerts/today` no longer merges bot history: it returns labelled rows
+only, validates `source` against the labelled profiles (rejecting `kite_live`
+and unknown ids), validates `side` as BUY/SELL, and adds `sources` metadata
+(label/badge/market/`active` from the persisted + runtime opt-in), `symbols`,
+`active_sources` and `worker_active`. The button enables `forex`,
+`crypto_showcase` and `nse_live` (which falls back to delayed NSE on its own)
+and never turns on both NSE lanes at once, so the same candles cannot be
+evaluated twice under two labels. The stale "No alerts yet. Try the Practice
+page." copy is gone. New failing-first tests
+(`tests/unit/test_dashboard_alert_areas.py`, 11 tests) pin the unmerged lists,
+the filters, 422 validation, the active flags and the static two-area markup;
+the existing multi-source static assertion was updated. No engine, worker,
+notifier or alerts-only scanner code was touched.
 
 **Still open (recorded, not implemented here):** `mark_delivered()` remains
 unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead

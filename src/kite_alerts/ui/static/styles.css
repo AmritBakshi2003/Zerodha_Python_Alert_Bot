@@ -276,6 +276,25 @@ main:focus { outline: none; }
 .alert-time, .alert-price { color: var(--muted); font-variant-numeric: tabular-nums; }
 .alert-reason { margin: 0.4rem 0 0; }
 
+/* Two dashboard alert areas: bot alerts (Area 1) and market signals (Area 2).
+ * Bot alerts grey out when the bot is stopped; market signals stay visible. */
+.alert-area { margin-top: 0.4rem; }
+.alert-area.is-off { opacity: 0.6; }
+.alert-area.is-off .alert-feed { filter: grayscale(0.55); }
+.alert-area-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 1rem; }
+.alert-area-head .subhead { margin-bottom: 0.2rem; }
+.badge-bot { background: var(--chip); color: var(--text); border: 1px solid var(--border); }
+.badge-market { background: var(--chip); color: var(--text); border: 1px dashed var(--border); }
+.market-signal-filters { margin: 0.4rem 0 0.8rem; }
+.market-signal-enable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+.market-signal-enable p { margin: 0; }
+
 .badge {
   display: inline-block;
   padding: 0.05rem 0.5rem;

@@ -80,6 +80,15 @@ the current page. Practice, Settings and Connect initialise once and then keep
 their state; returning to Settings while the form is dirty does not discard
 edits.
 
+The Dashboard has **two alert areas that are never merged**. *Bot alerts*
+(Area 1) reads `/api/status` and `/api/alerts/history?source=kite_live`; it
+shows a clear "the bot is not running" notice and greys out (`.alert-area.is-off`)
+when the bot is stopped. *Market signals* (Area 2) reads
+`/api/ui-alerts/today` and stays visible; it offers source, symbol and side
+filters and one-click "Enable alerts" for the labelled, display-only lanes
+(`nse_live` with its delayed fallback, `forex`, `crypto_showcase`). A delayed or
+crypto signal can therefore never appear as a bot alert, or the reverse.
+
 ## API surface
 
 | Route | Method | Purpose |
@@ -87,6 +96,7 @@ edits.
 | `/api/status` | GET | bot health + today's counts |
 | `/api/alerts/recent` | GET | latest alerts |
 | `/api/alerts/history` | GET | filters + pagination (read-only DB) |
+| `/api/ui-alerts/today` | GET | labelled market signals only, with source/symbol/side filters |
 | `/api/demo/timeline` | GET | full demo timeline |
 | `/api/demo/stream` | GET | NDJSON replay |
 | `/api/test-alert` | POST | rate-limited TEST delivery |

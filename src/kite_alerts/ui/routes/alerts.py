@@ -9,7 +9,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ...core.clock import IST, to_ist
+from ...core.clock import IST
 from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
@@ -182,34 +182,63 @@ def alerts_router(context: UiContext) -> APIRouter:
 
     @router.get("/api/ui-alerts/today")
     def today_context(
+        source: Annotated[str | None, Query(max_length=32)] = None,
+        symbol: Annotated[str | None, Query(max_length=40)] = None,
+        side: Annotated[str | None, Query(max_length=8)] = None,
         limit: Annotated[int, Query(ge=1, le=20)] = 8,
     ) -> dict[str, Any]:
-        """Today's alerts, latest first, with a few recent ones as market context."""
-        from datetime import datetime, timezone
+        """Today's labelled market signals only, newest first.
 
-        day = to_ist(datetime.now(timezone.utc)).strftime("%Y-%m-%d")
-        labelled: list[dict[str, Any]] = []
+        This is dashboard Area 2. Bot alerts stay on ``/api/alerts/history``;
+        the two lists are deliberately never merged here, so a delayed, forex
+        or crypto signal can never be shown as a bot alert.
+        """
+        market_sources = tuple(key for key in SOURCE_PROFILES if key != "kite_live")
+        if source not in (None, *market_sources):
+            raise HTTPException(status_code=422, detail="unknown market signal source")
+        if side and str(side).upper() not in {"BUY", "SELL"}:
+            raise HTTPException(status_code=422, detail="side must be BUY or SELL")
+        day = pd.Timestamp.now(tz=IST).strftime("%Y-%m-%d")
         store = context.ui_alert_store
-        if store is not None:
-            labelled = store.recent(limit=limit, day=day)
-        bot_items: list[dict[str, Any]] = []
-        bot = context.history.recent(limit=limit)
-        for item in bot.get("items", []):
-            if str(item.get("ts", "")).startswith(day):
-                enriched = dict(item)
-                enriched.update(
-                    {
-                        "source": "kite_live",
-                        "badge": "LIVE",
-                        "market": "NSE / Kite Connect",
-                        "day": day,
-                    }
-                )
-                bot_items.append(enriched)
-        merged = sorted(labelled + bot_items, key=lambda row: str(row.get("ts", "")), reverse=True)[
-            :limit
+        rows: list[dict[str, Any]] = store.recent(limit=200, day=day) if store else []
+        symbols = sorted({str(row.get("symbol", "")) for row in rows if row.get("symbol")})
+        wanted_side = str(side).upper() if side else None
+        filtered = [
+            row
+            for row in rows
+            if (not source or row.get("source") == source)
+            and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
+            and (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
         ]
-        return {"day": day, "items": merged, "latest": merged[0] if merged else None}
+        items = filtered[:limit]
+        active = {
+            item
+            for item in (
+                *enabled_sources(settings=context.settings),
+                *context.runtime_alert_sources,
+            )
+            if item in SOURCE_PROFILES and item != "kite_live"
+        }
+        return {
+            "day": day,
+            "items": items,
+            "latest": items[0] if items else None,
+            "symbols": symbols,
+            "sources": [
+                {
+                    "id": key,
+                    "label": profile.label,
+                    "badge": profile.badge,
+                    "market": profile.market,
+                    "active": key in active,
+                }
+                for key, profile in SOURCE_PROFILES.items()
+                if key != "kite_live"
+            ],
+            "active_sources": sorted(active),
+            "worker_active": context.source_alert_worker is not None,
+            "message": None if items else "No market signals yet today.",
+        }
 
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:

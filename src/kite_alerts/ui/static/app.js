@@ -42,6 +42,9 @@ let aboutLoaded = false;
 let hostedMode = false;
 let notifySources = [];
 let seenAlertKeys = new Set();
+let botRunning = false;
+const marketSignalState = { source: "", symbol: "", side: "" };
+let marketSignalSources = [];
 
 /* ------------------------------------------------------------------ router */
 
@@ -68,7 +71,8 @@ function startDashboardTimer() {
   dashboardTimer = window.setInterval(function () {
     if (currentRoute() === "dashboard") {
       refreshStatus();
-      refreshFeed();
+      refreshBotAlerts();
+      refreshMarketSignals();
       refreshNews();
     }
   }, 5000);
@@ -98,7 +102,8 @@ function showPage(route, focus) {
 
   if (route === "dashboard") {
     refreshStatus();
-    refreshFeed();
+    refreshBotAlerts();
+    refreshMarketSignals();
     refreshNews();
     startDashboardTimer();
   } else {
@@ -193,6 +198,26 @@ function renderStatus(data) {
     status.detail || "",
     checked,
   );
+  botRunning = running;
+  const botArea = byId("bot-alerts-area");
+  if (botArea) {
+    botArea.classList.toggle("is-off", !running);
+    botArea.dataset.state = running ? "running" : "stopped";
+  }
+  const botState = byId("bot-alerts-state");
+  if (botState) {
+    botState.textContent = running
+      ? "The bot is running. Newest bot alerts first."
+      : "The bot is not running.";
+  }
+  show(byId("bot-alerts-stopped"), !running);
+  const feedEmpty = byId("feed-empty");
+  const feed = byId("alert-feed");
+  if (feedEmpty && feed && !feed.children.length && !feedEmpty.hidden) {
+    feedEmpty.textContent = running
+      ? "The bot is running, but no alerts have fired in the last seven days."
+      : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
+  }
   const today = data.today || {};
   byId("count-buys").textContent = String(today.buys || 0);
   byId("count-sells").textContent = String(today.sells || 0);
@@ -226,24 +251,172 @@ async function refreshStatus() {
   }
 }
 
-function renderFeed(data) {
+/* Area 1: bot alerts. Read-only, from the bot's own history. ----------------- */
+
+function renderBotAlerts(data) {
   const feed = byId("alert-feed");
   clear(feed);
   const items = data.items || [];
   const empty = byId("feed-empty");
   show(empty, items.length === 0);
   if (!items.length) {
-    empty.textContent = data.message || "No alerts yet. Try the Practice page.";
+    empty.textContent = botRunning
+      ? (data.message || "The bot is running, but no alerts have fired in the last seven days.")
+      : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   items.forEach(function (item) {
     feed.appendChild(alertRow(item));
   });
 }
 
-async function refreshFeed() {
+async function refreshBotAlerts() {
+  const params = new URLSearchParams();
+  params.set("source", "kite_live");
+  params.set("page", "1");
+  params.set("page_size", "20");
   try {
-    const data = await api("/api/ui-alerts/today?limit=20");
-    renderFeed(data);
+    renderBotAlerts(await api("/api/alerts/history?" + params.toString()));
+  } catch (error) {
+    clear(byId("alert-feed"));
+    const empty = byId("feed-empty");
+    show(empty, true);
+    empty.textContent = error.message;
+  }
+}
+
+/* Area 2: labelled market signals. Never merged with the bot lane. ----------- */
+
+function marketSignalQuery() {
+  const params = new URLSearchParams();
+  params.set("limit", "20");
+  if (marketSignalState.source) {
+    params.set("source", marketSignalState.source);
+  }
+  if (marketSignalState.symbol) {
+    params.set("symbol", marketSignalState.symbol);
+  }
+  if (marketSignalState.side) {
+    params.set("side", marketSignalState.side);
+  }
+  return "/api/ui-alerts/today?" + params.toString();
+}
+
+function populateMarketSignalSources(sources) {
+  const select = byId("market-signal-source");
+  if (!select) {
+    return;
+  }
+  const selected = marketSignalState.source;
+  clear(select);
+  const all = make("option", null, "All sources");
+  all.value = "";
+  select.appendChild(all);
+  sources.forEach(function (source) {
+    const option = make("option", null, source.label + " (" + source.badge + ")");
+    option.value = source.id;
+    select.appendChild(option);
+  });
+  select.value = sources.some(function (source) {
+    return source.id === selected;
+  }) ? selected : "";
+  marketSignalState.source = select.value;
+}
+
+function populateMarketSignalSymbols(symbols) {
+  const select = byId("market-signal-symbol");
+  if (!select) {
+    return;
+  }
+  const existing = Array.prototype.map.call(select.options, function (option) {
+    return option.value;
+  }).slice(1);
+  const same = existing.length === symbols.length && existing.every(function (value, index) {
+    return value === symbols[index];
+  });
+  if (same) {
+    return;
+  }
+  const selected = marketSignalState.symbol;
+  clear(select);
+  const all = make("option", null, "All symbols");
+  all.value = "";
+  select.appendChild(all);
+  symbols.forEach(function (symbol) {
+    const option = make("option", null, symbol);
+    option.value = symbol;
+    select.appendChild(option);
+  });
+  select.value = symbols.indexOf(selected) >= 0 ? selected : "";
+  marketSignalState.symbol = select.value;
+}
+
+function marketSignalEnableIds(sources) {
+  const active = {};
+  (sources || []).forEach(function (source) {
+    active[source.id] = Boolean(source.active);
+  });
+  const ids = [];
+  // nse_live falls back to delayed NSE on its own, so enabling both would run
+  // the same candles twice under two labels.
+  if (!active.nse_live && !active.nse_delayed) {
+    ids.push("nse_live");
+  }
+  if (!active.forex) {
+    ids.push("forex");
+  }
+  if (!active.crypto_showcase) {
+    ids.push("crypto_showcase");
+  }
+  return ids;
+}
+
+function renderMarketSignalEnable(sources) {
+  const wrap = byId("market-signal-enable");
+  const note = byId("market-signal-enable-note");
+  if (!wrap) {
+    return;
+  }
+  const ids = hostedMode ? [] : marketSignalEnableIds(sources);
+  if (!ids.length) {
+    show(wrap, false);
+    return;
+  }
+  const labels = ids.map(function (id) {
+    const source = (sources || []).filter(function (item) {
+      return item.id === id;
+    })[0];
+    return source ? source.label : id;
+  });
+  if (note) {
+    note.textContent =
+      "Turn on labelled, display-only alerts for " + labels.join(", ") +
+      ". This never sends an external message.";
+  }
+  show(wrap, true);
+}
+
+function renderMarketSignals(data) {
+  const feed = byId("market-signal-feed");
+  clear(feed);
+  const items = data.items || [];
+  const empty = byId("market-signals-empty");
+  show(empty, items.length === 0);
+  if (!items.length) {
+    empty.textContent = data.message || "No market signals yet today.";
+  }
+  items.forEach(function (item) {
+    feed.appendChild(alertRow(item));
+  });
+  marketSignalSources = data.sources || [];
+  populateMarketSignalSources(marketSignalSources);
+  populateMarketSignalSymbols(data.symbols || []);
+  renderMarketSignalEnable(marketSignalSources);
+}
+
+async function refreshMarketSignals() {
+  try {
+    const data = await api(marketSignalQuery());
+    renderMarketSignals(data);
     const items = data.items || [];
     for (const item of items) {
       if (notifySources.indexOf(item.source) >= 0 && !seenAlertKeys.has(item.dedup_key)) {
@@ -258,7 +431,65 @@ async function refreshFeed() {
       }
     }
   } catch (error) {
-    // The status card already reports a connectivity problem.
+    clear(byId("market-signal-feed"));
+    const empty = byId("market-signals-empty");
+    show(empty, true);
+    empty.textContent = error.message;
+  }
+}
+
+async function enableMarketSignals() {
+  const button = byId("market-signal-enable-button");
+  const ids = marketSignalEnableIds(marketSignalSources);
+  if (!button || !ids.length) {
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Enabling…";
+  try {
+    for (const source of ids) {
+      await api("/api/alerts/sources", {
+        method: "POST",
+        body: JSON.stringify({ source: source, enabled: true }),
+      });
+    }
+    await refreshMarketSignals();
+  } catch (error) {
+    const note = byId("market-signal-enable-note");
+    if (note) {
+      note.textContent = error.message;
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Enable alerts";
+  }
+}
+
+function bindMarketSignalControls() {
+  const source = byId("market-signal-source");
+  if (source) {
+    source.addEventListener("change", function (event) {
+      marketSignalState.source = event.target.value;
+      refreshMarketSignals();
+    });
+  }
+  const symbol = byId("market-signal-symbol");
+  if (symbol) {
+    symbol.addEventListener("change", function (event) {
+      marketSignalState.symbol = event.target.value;
+      refreshMarketSignals();
+    });
+  }
+  const side = byId("market-signal-side");
+  if (side) {
+    side.addEventListener("change", function (event) {
+      marketSignalState.side = event.target.value;
+      refreshMarketSignals();
+    });
+  }
+  const enable = byId("market-signal-enable-button");
+  if (enable) {
+    enable.addEventListener("click", enableMarketSignals);
   }
 }
 
@@ -471,7 +702,7 @@ function renderHistory(data) {
   const empty = byId("history-empty");
   show(empty, items.length === 0);
   if (!items.length) {
-    empty.textContent = data.message || "No alerts yet. Try the Practice page.";
+    empty.textContent = data.message || "No alert history yet. Bot alerts and labelled market signals appear here after they fire.";
   }
   byId("history-page").textContent =
     "Page " + historyState.page + " of " + historyState.pages + " · " +
@@ -586,6 +817,7 @@ async function loadAbout(force) {
 function init() {
   bindHistoryControls();
   bindNewsTabs();
+  bindMarketSignalControls();
   byId("status-refresh").addEventListener("click", refreshStatus);
   window.addEventListener("hashchange", routeChange);
   loadAbout(false);
