@@ -7,6 +7,12 @@
 
 import { api, byId, clear, make, setStatus, show } from "./dom.js";
 import { attachTooltips, tipForAction, tipForField } from "./tooltip.js";
+import {
+  RETENTION_PRESETS,
+  cacheKey,
+  normalizeRetention,
+  retentionKey,
+} from "./news_cache.js";
 
 const state = {
   data: null,
@@ -668,6 +674,61 @@ async function addNewsKeyword(event) {
   }
 }
 
+/* ----------------------------------------------------------------- news cache */
+
+function initNewsCache() {
+  const holder = byId("news-cache-retention");
+  if (!holder) {
+    return;
+  }
+  const custom = byId("news-cache-custom-days");
+  const status = byId("news-cache-status");
+
+  function report(text) {
+    if (status) {
+      status.textContent = text;
+    }
+  }
+
+  function showRetention() {
+    const days = normalizeRetention(localStorage.getItem(retentionKey()));
+    holder.querySelectorAll("[data-days]").forEach(function (button) {
+      button.setAttribute("aria-pressed", Number(button.dataset.days) === days ? "true" : "false");
+    });
+    if (custom && !RETENTION_PRESETS.includes(days)) {
+      custom.value = String(days);
+    }
+    report("Cached headlines are removed after " + days + " days.");
+  }
+
+  function setRetention(days) {
+    localStorage.setItem(retentionKey(), String(normalizeRetention(days)));
+    showRetention();
+  }
+
+  RETENTION_PRESETS.forEach(function (days) {
+    const button = make("button", "button button-quiet button-small", days + " days");
+    button.type = "button";
+    button.dataset.days = String(days);
+    button.addEventListener("click", function () { setRetention(days); });
+    holder.appendChild(button);
+  });
+
+  if (custom) {
+    custom.addEventListener("change", function () { setRetention(custom.value); });
+  }
+  const clear = byId("news-cache-clear");
+  if (clear) {
+    clear.addEventListener("click", function () {
+      ["india", "world"].forEach(function (region) {
+        localStorage.removeItem(cacheKey(region));
+      });
+      report("Cached news cleared from this browser.");
+    });
+  }
+  showRetention();
+}
+
 /* ------------------------------------------------------------- notifications */
 
 async function findChatId() {
@@ -879,6 +940,7 @@ export function initSettings() {
   byId("news-keywords-disable").addEventListener("click", function () { bulkKeyword("disable"); });
   byId("news-keywords-enable-all").addEventListener("click", function () { bulkKeyword("enable"); });
   byId("news-keywords-delete").addEventListener("click", function () { bulkKeyword("delete"); });
+  initNewsCache();
   loadNewsKeywords();
   const actions = ["settings-save", "settings-check", "telegram-find", "test-alert-button"];
   actions.forEach(function (id) {

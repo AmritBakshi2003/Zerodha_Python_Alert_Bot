@@ -258,7 +258,12 @@
             <div class="news-tabs" role="tablist" aria-label="News region">
               <button type="button" class="button button-quiet" id="news-india" data-region="india" aria-selected="true">India</button>
               <button type="button" class="button button-quiet" id="news-world" data-region="world" aria-selected="false">World</button>
+              <label class="news-search">Search news
+                <input type="search" id="news-search" maxlength="60" placeholder="gold, RBI, IPO…">
+              </label>
             </div>
+            <div class="news-presets" id="news-search-presets" aria-label="Curated news searches"></div>
+            <p class="muted small" id="news-cache-status" role="status"></p>
             <ul class="news-feed" id="news-feed" aria-live="polite"></ul>
           </section>
 
@@ -441,6 +446,23 @@
                 <button type="button" class="button button-quiet button-small" id="news-keywords-enable-all">Enable all</button>
                 <button type="button" class="button button-quiet button-small" id="news-keywords-disable">Disable selected</button>
                 <button type="button" class="button button-small" id="news-keywords-delete">Delete selected</button>
+              </div>
+            </article>
+
+            <article class="panel" id="news-cache-panel">
+              <div class="panel-head">
+                <h2>News cache</h2>
+                <p class="panel-note">Headlines are cached in this browser only. Nothing is uploaded or shared. Choose when cached headlines are removed automatically, or clear them yourself.</p>
+              </div>
+              <div class="news-keyword-actions" id="news-cache-retention" aria-label="Auto-delete cached news after">
+                <span class="muted small">Auto-delete after</span>
+              </div>
+              <label class="control">Custom days (1–365)
+                <input type="number" id="news-cache-custom-days" min="1" max="365" placeholder="e.g. 45">
+              </label>
+              <div class="news-keyword-actions">
+                <button type="button" class="button button-quiet button-small" id="news-cache-clear">Clear cached news now</button>
+                <p class="test-status" id="news-cache-status" role="status"></p>
               </div>
             </article>
 

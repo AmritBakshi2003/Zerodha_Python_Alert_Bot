@@ -42,6 +42,25 @@ push feed. No paid service, API key or telemetry is used.
    1–30 Nov. Older headlines are not stored, not returned by `/api/news`, and
    pruned from the database.
 
+## Dashboard search and browser cache
+
+The Dashboard news section has a search box beside the India/World tabs and
+curated one-click presets ("Top gold news", "IPO news", "RBI news", "Market
+rally", FII/DII, earnings, inflation). A preset fills the search term; search
+and presets filter the headlines already cached in this browser by title,
+ticker, matched keyword, sentiment and source. They do **not** add a new URL or
+query a paid service — the five source URLs above remain a fixed allowlist.
+
+Fetched headlines are kept in the browser's `localStorage` under versioned,
+per-region keys. The dashboard draws the cached copy immediately, then refreshes
+it from `/api/news` in the background, so the feed stays readable offline.
+Cache entries carry their first-seen timestamp. Settings → News cache offers
+**30 / 60 / 90 day** presets plus a custom 1–365 day value for automatic removal,
+and a **Clear cached news now** button for manual removal. Pruning runs on every
+dashboard read; both controls live entirely in the browser (no server setting,
+no telemetry). The server still shows only the current IST calendar month, so a
+longer cache does not surface older headlines.
+
 ## Controls
 
 - `KITE_ALERTS_NEWS=0` disables the worker (useful in tests).

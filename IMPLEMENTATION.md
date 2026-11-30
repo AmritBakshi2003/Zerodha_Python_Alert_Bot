@@ -159,6 +159,20 @@ and on Vercel each ephemeral instance has its own store, so an edit may not be
 visible to another instance. Gate after: **1084 passed / 13 deselected /
 92.20%**, ruff/black/mypy/alerts-only clean.
 
+Search/cache (this branch, same PR): per owner request the dashboard news
+section gained a search box beside the region tabs and seven curated preset
+chips (e.g. "Top gold news" -> `gold`). Search and presets filter the headlines
+already cached in this browser by title/source/tag/sentiment; they do not add
+URLs or query a paid service (the five-feed allowlist is unchanged). Headlines
+are cached in `localStorage` under versioned per-region keys with guid dedup
+and a first-seen timestamp; the page draws the cached copy immediately, then
+refreshes from `/api/news`. Settings gained a News cache panel with 30/60/90
+day presets, a custom 1–365 day value and a "Clear cached news now" button;
+pruning runs on every read. Server-side month visibility is unchanged. Pure
+logic lives in `news_cache.js` (5 Node tests, 41 total pass). Three parts, each
+with a full repeat gate: JS/pytest/ruff/black/mypy/alerts-only green at every
+step; final **1089 passed / 13 deselected / 92.20%**.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -392,6 +406,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
 | UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
 | JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
+| News search + browser cache | **DONE** (Search/cache, same PR) | `ui/static/news_cache.js`, `app.js`, `settings.js`, `index.html`, `styles.css` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
