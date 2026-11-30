@@ -164,6 +164,9 @@ class UiContext:
     source_alert_worker: SourceAlertWorker | None = None
     news_store: NewsStore | None = None
     news_worker: NewsWorker | None = None
+    #: Sources activated at runtime from the Chart page (in addition to the
+    #: persisted opt-in). In-memory by design: never persisted or notified.
+    runtime_alert_sources: set[str] = field(default_factory=set)
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
         if source == "crypto_showcase":
@@ -326,7 +329,9 @@ class UiContext:
         The worker used to be created only in ``__post_init__``, so changing
         ALERT_SOURCES in Settings had no effect until the dashboard restarted.
         """
-        wanted = enabled_sources(settings=self.settings)
+        wanted = tuple(
+            dict.fromkeys([*enabled_sources(settings=self.settings), *self.runtime_alert_sources])
+        )
         current = self.source_alert_worker.sources if self.source_alert_worker else ()
         if tuple(current) == tuple(wanted) and self.ui_alert_store is not None:
             return

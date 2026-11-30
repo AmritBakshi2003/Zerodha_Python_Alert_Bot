@@ -65,6 +65,33 @@ def alerts_router(context: UiContext) -> APIRouter:
             "reasons": reasons,
         }
 
+    @router.post("/api/alerts/sources", dependencies=[Depends(guard)])
+    def set_alert_source(request: Request, payload: dict[str, Any]) -> JSONResponse:
+        """Activate a labelled alert lane from the Chart page, for this session.
+
+        Selecting a source on the chart is an explicit user opt-in. Nothing is
+        persisted to .env and no external notification channel is involved.
+        """
+        require_same_origin(request)
+        require_csrf_token(request)
+        source = str(payload.get("source", "")).strip()
+        enabled = bool(payload.get("enabled", True))
+        if source not in SOURCE_PROFILES or source == "kite_live":
+            raise HTTPException(status_code=422, detail="labelled source required")
+        if enabled:
+            context.runtime_alert_sources.add(source)
+        else:
+            context.runtime_alert_sources.discard(source)
+        context._configure_source_worker(start=True)
+        return JSONResponse(
+            {
+                "ok": True,
+                "source": source,
+                "enabled": enabled,
+                "active": sorted(context.runtime_alert_sources),
+            }
+        )
+
     @router.get("/api/alerts/recent")
     def recent(
         limit: Annotated[int, Query(ge=1, le=100)] = 20,

@@ -1307,6 +1307,22 @@ function applyPreferencesToControls() {
   });
 }
 
+async function ensureSourceAlerts() {
+  // Selecting a labelled source on this page is the user's opt-in. Crypto is
+  // 24x7, so without this the chart stayed empty forever when NSE was closed.
+  if (state.source !== "crypto_showcase" && state.source !== "nse_delayed") {
+    return;
+  }
+  try {
+    await api("/api/alerts/sources", {
+      method: "POST",
+      body: JSON.stringify({ source: state.source, enabled: true }),
+    });
+  } catch (error) {
+    /* the source note already reports an unavailable backend */
+  }
+}
+
 function bindControls() {
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;
@@ -1315,6 +1331,7 @@ function bindControls() {
     await loadSymbols();
     await loadChart();
     await loadWatchlist();
+    await ensureSourceAlerts();
     await refreshAlerts();
     startLivePolling();
   });
@@ -1481,6 +1498,7 @@ async function initChart() {
   await loadSymbols();
   await loadChart();
   await loadWatchlist();
+  await ensureSourceAlerts();
   startLivePolling();
 }
 
@@ -1496,6 +1514,7 @@ export async function onShowChart() {
     await loadChart();
   } else {
     await loadWatchlist();
+    await ensureSourceAlerts();
     startLivePolling();
   }
 }
