@@ -953,7 +953,11 @@ code {
 
 
 /* ------------------------------------------------------------- market news */
-.news-tabs { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; }
+.news-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.6rem; }
+.news-search { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.8rem; margin-left: auto; }
+.news-search input { min-width: 12rem; }
+.news-presets { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+.news-preset { padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); font-size: 0.75rem; cursor: pointer; }
 .news-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .news-item {
   display: block;

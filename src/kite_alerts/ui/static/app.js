@@ -10,6 +10,15 @@ import { initPractice, onShowPractice } from "./practice.js";
 import { initSettings, onShowSettings } from "./settings.js";
 import { onShowChart } from "./chart.js";
 import { HOSTED_BANNER_TEXT, isHosted, navRouteVisible } from "./hosted.js";
+import {
+  SEARCH_PRESETS,
+  cacheKey,
+  filterNews,
+  mergeCache,
+  normalizeRetention,
+  pruneCache,
+  retentionKey,
+} from "./news_cache.js";
 
 const ROUTES = ["chart", "dashboard", "practice", "alerts", "settings", "connect", "help"];
 const TITLES = {
@@ -254,14 +263,55 @@ async function refreshFeed() {
 }
 
 let newsRegion = "india";
+let newsQuery = "";
+let newsCache = [];
 
-function renderNews(data) {
+function cachedNews(region) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(cacheKey(region)) || "[]");
+    const retention = normalizeRetention(localStorage.getItem(retentionKey()));
+    const kept = pruneCache(Array.isArray(raw) ? raw : [], retention);
+    localStorage.setItem(cacheKey(region), JSON.stringify(kept));
+    return kept;
+  } catch (error) {
+    return [];
+  }
+}
+
+function rememberNews(region, rows) {
+  const stamped = rows.map(function (item) {
+    return Object.assign({}, item, { cached_at: new Date().toISOString() });
+  });
+  const merged = mergeCache(cachedNews(region), stamped).slice(0, 100);
+  try {
+    localStorage.setItem(cacheKey(region), JSON.stringify(merged));
+  } catch (error) {
+    /* a full or disabled localStorage must not break the dashboard */
+  }
+  return merged;
+}
+
+function renderNews(items) {
   const feed = byId("news-feed");
   clear(feed);
-  const items = data.items || [];
-  if (!items.length) {
-    feed.appendChild(make("li", "muted", "No matching headlines yet for " + newsRegion + "."));
+  const shown = filterNews(items, newsQuery, newsRegion);
+  const status = byId("news-cache-status");
+  if (status) {
+    status.textContent =
+      shown.length + " of " + items.length + " cached headlines" +
+      (newsQuery ? ' matching "' + newsQuery + '"' : "") +
+      " · cached in this browser only";
   }
+  if (!shown.length) {
+    feed.appendChild(make(
+      "li",
+      "muted",
+      newsQuery
+        ? 'No cached headlines match "' + newsQuery + '" for ' + newsRegion + "."
+        : "No matching headlines yet for " + newsRegion + "."
+    ));
+  }
+  items = shown;
   items.forEach(function (item) {
     const row = make("li", "news-item");
     const headline = make("a", "news-headline", item.title);
@@ -293,10 +343,28 @@ function renderNews(data) {
 }
 
 async function refreshNews() {
+  // Read-through cache: draw the browser copy immediately, then refresh both
+  // regions so a search never depends on which tab was last open.
+  renderNews(cachedNews(newsRegion));
   try {
-    renderNews(await api("/api/news?region=" + encodeURIComponent(newsRegion) + "&limit=25"));
+    const results = await Promise.all(
+      ["india", "world"].map(function (region) {
+        return api("/api/news?region=" + encodeURIComponent(region) + "&limit=25");
+      })
+    );
+    newsCache = mergeCache(
+      results.reduce(function (all, page) { return all.concat(page.items || []); }, []),
+      []
+    );
+    ["india", "world"].forEach(function (region) {
+      rememberNews(
+        region,
+        newsCache.filter(function (item) { return !item.region || item.region === region; })
+      );
+    });
+    renderNews(cachedNews(newsRegion));
   } catch (error) {
-    /* the dashboard status already reports a disconnected backend */
+    /* offline: the cached headlines already on screen stay readable */
   }
 }
 
@@ -311,9 +379,33 @@ function bindNewsTabs() {
       ["india", "world"].forEach(function (other) {
         byId("news-" + other).setAttribute("aria-selected", other === region ? "true" : "false");
       });
+      renderNews(cachedNews(newsRegion));
       refreshNews();
     });
   });
+
+  const search = byId("news-search");
+  if (search) {
+    search.addEventListener("input", function () {
+      newsQuery = search.value;
+      renderNews(cachedNews(newsRegion));
+    });
+  }
+  const presets = byId("news-search-presets");
+  if (presets) {
+    SEARCH_PRESETS.forEach(function (preset) {
+      const button = make("button", "news-preset", preset.label);
+      button.type = "button";
+      button.addEventListener("click", function () {
+        newsQuery = preset.term;
+        if (search) {
+          search.value = preset.term;
+        }
+        renderNews(cachedNews(newsRegion));
+      });
+      presets.appendChild(button);
+    });
+  }
 }
 
 /* ------------------------------------------------------------------ history */

@@ -258,7 +258,12 @@
             <div class="news-tabs" role="tablist" aria-label="News region">
               <button type="button" class="button button-quiet" id="news-india" data-region="india" aria-selected="true">India</button>
               <button type="button" class="button button-quiet" id="news-world" data-region="world" aria-selected="false">World</button>
+              <label class="news-search">Search news
+                <input type="search" id="news-search" maxlength="60" placeholder="gold, RBI, IPO…">
+              </label>
             </div>
+            <div class="news-presets" id="news-search-presets" aria-label="Curated news searches"></div>
+            <p class="muted small" id="news-cache-status" role="status"></p>
             <ul class="news-feed" id="news-feed" aria-live="polite"></ul>
           </section>
 
