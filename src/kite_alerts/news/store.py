@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS news_items (
     matched_keywords TEXT NOT NULL,
     matched_tickers  TEXT NOT NULL,
     sentiment        TEXT NOT NULL,
+    badge            TEXT NOT NULL DEFAULT 'LOW',
     tier             INTEGER NOT NULL,
     score            INTEGER NOT NULL
 );
@@ -51,6 +52,19 @@ class NewsStore:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(_SCHEMA)
+            # Old databases predate the trust badge. CREATE TABLE IF NOT EXISTS
+            # will not add a column, so migrate in place and backfill from the
+            # score the worker already stored.
+            columns = {row[1] for row in self._conn.execute("PRAGMA table_info(news_items)")}
+            if "badge" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE news_items ADD COLUMN badge TEXT NOT NULL DEFAULT 'LOW'"
+                )
+                self._conn.execute(
+                    "UPDATE news_items SET badge = CASE "
+                    "WHEN score >= 90 THEN 'VERIFIED' WHEN score >= 60 THEN 'MEDIUM' "
+                    "ELSE 'LOW' END"
+                )
             self._conn.commit()
 
     @staticmethod
@@ -69,8 +83,8 @@ class NewsStore:
                 """
                 INSERT OR IGNORE INTO news_items
                     (guid, source, region, title, link, published_at,
-                     matched_keywords, matched_tickers, sentiment, tier, score)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     matched_keywords, matched_tickers, sentiment, badge, tier, score)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(item["guid"]),
@@ -82,6 +96,7 @@ class NewsStore:
                     json.dumps(list(item.get("matched_keywords") or [])),
                     json.dumps(list(item.get("matched_tickers") or [])),
                     str(item.get("sentiment", "NEUTRAL")),
+                    str(item.get("badge", "LOW")),
                     int(item.get("tier", 3)),
                     int(item.get("score", 35)),
                 ),

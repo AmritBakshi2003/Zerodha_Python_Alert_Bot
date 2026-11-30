@@ -54,6 +54,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config.settings import Settings, load_settings
 from ..core.errors import ConfigError
+from ..news.defaults import DEFAULT_KEYWORDS
 from ..news.store import NewsStore
 from ..news.worker import NewsWorker
 from .alert_worker import SourceAlertWorker
@@ -302,6 +303,12 @@ class UiContext:
                     )
                 except OSError:
                     self.news_store = None
+        defaults_on = str(
+            os.environ.get("KITE_ALERTS_NEWS_DEFAULT_KEYWORDS", "1")
+        ).strip().lower() not in {"0", "false", "no", "off"}
+        if self.news_store is not None and defaults_on and not self.news_store.keywords():
+            for keyword, ticker in DEFAULT_KEYWORDS:
+                self.news_store.add_keyword(keyword, ticker)
         if (
             self.news_worker is None
             and self.news_store is not None
