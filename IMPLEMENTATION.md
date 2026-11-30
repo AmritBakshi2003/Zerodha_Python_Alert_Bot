@@ -146,6 +146,19 @@ ticked subset, and a line reports enabled / disabled / total. Failing-first:
 3 tests failed on base, now all 6 keyword-UI tests pass. Full repeat gate:
 **1082 passed / 13 deselected / 92.18%**, ruff/black/mypy/alerts-only clean.
 
+Keyword-effect verification (this branch): the owner asked whether the Settings
+tags actually drive RSS ingestion or are hard-coded. `NewsWorker.step()` reads
+`store.keywords()` on every poll, and the Settings routes mutate that same
+`UiContext.news_store`; no feed-side tag list exists in code (only the seed list
+and an unrelated sentiment lexicon word). Two characterization tests (pass on
+base by design) prove a disable + add changes which fresh headlines are stored
+and that an API PUT reaches the worker's store. Live probe on 8765: disabling
+`rally` -> 17/18 enabled, "Enable all" -> 18/18, both HTTP 200. Caveats recorded:
+existing rows are not retroactively removed (only fresh polls are filtered),
+and on Vercel each ephemeral instance has its own store, so an edit may not be
+visible to another instance. Gate after: **1084 passed / 13 deselected /
+92.20%**, ruff/black/mypy/alerts-only clean.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
