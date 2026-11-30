@@ -55,6 +55,9 @@ news = [
 ui = [
   "fastapi>=0.110,<1",
   "uvicorn>=0.29,<1",
+  # Live RSS news worker (imported at app module load).
+  "aiohttp>=3.9,<4",
+  "feedparser>=6.0,<7",
   # Delayed NSE candles. Apache-2.0; imported lazily so the bot never needs it.
   "yfinance>=0.2.54,<1.9",
 ]
@@ -72,6 +75,8 @@ dev = [
   "fastapi>=0.110,<1",
   "uvicorn>=0.29,<1",
   "yfinance>=0.2.54,<1.9",
+  "aiohttp>=3.9,<4",
+  "feedparser>=6.0,<7",
   # Starlette's TestClient (used only by the UI tests) needs httpx.
   "httpx>=0.27,<1",
   # Playwright for e2e_ui browser tests.

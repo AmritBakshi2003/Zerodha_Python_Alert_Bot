@@ -243,6 +243,15 @@ floor; the worker refuses to store older headlines, `/api/news` filters them,
 and `prune()` deletes them. Failing-first: 4 new tests failed on base, now green.
 Full suite **1060 passed**, coverage **92.04%**.
 
+
+PR #54 CI fix: CI installs `.[dev]` only, but `aiohttp`/`feedparser` were listed
+solely in the new `news` extra while `ui/app.py` imports `news.worker` at module
+load — every test module therefore failed collection on GitHub Actions. Added
+both packages to the `ui` and `dev` extras and a reverse-coverage guard test
+(`tests/unit/test_news_ci_deps.py`) that failed on base. Verified in a clean
+venv with `pip install -e ".[dev]"`: 1074 tests collected, full suite
+**1061 passed**, mypy clean. Local gate: ruff/black clean.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |
