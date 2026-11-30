@@ -13,12 +13,12 @@ import asyncio
 from pathlib import Path
 
 import pandas as pd
-from unit.ui_support import BASE_URL, DashboardClient
 
 from kite_alerts.news.sources import FeedSource
 from kite_alerts.news.store import NewsStore
 from kite_alerts.news.worker import NewsWorker
 from kite_alerts.ui.app import build_context, create_app
+from unit.ui_support import BASE_URL, DashboardClient
 
 FEED = FeedSource("et", "Economic Times", "https://example.com/rss", "india", 2)
 NOW = pd.Timestamp("2026-11-30 10:00", tz="Asia/Kolkata")
@@ -128,7 +128,5 @@ class TestNewsRouteRefresh:
             first = client.get("/api/news").json()
             second = client.get("/api/news").json()
         assert first["items"], "the reading request must populate a cold instance"
-        assert [row["title"] for row in first["items"]] == [
-            row["title"] for row in second["items"]
-        ]
+        assert [row["title"] for row in first["items"]] == [row["title"] for row in second["items"]]
         assert calls == [FEED.url], "a populated store must not re-fetch"
