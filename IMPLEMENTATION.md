@@ -236,6 +236,13 @@ N2–N4 (same PR #54, completing the news engine):
 Failing-first: 15 new tests failed on base, now green. Full suite **1056 passed**,
 coverage **92.03%**; ruff/black/mypy/alerts-only/npm clean.
 
+
+N1–N4 follow-up (news window): only the current **calendar month** is visible.
+On 30 Nov 2026 the window is 1–30 Nov. `news/window.py` supplies the IST month
+floor; the worker refuses to store older headlines, `/api/news` filters them,
+and `prune()` deletes them. Failing-first: 4 new tests failed on base, now green.
+Full suite **1060 passed**, coverage **92.04%**.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |

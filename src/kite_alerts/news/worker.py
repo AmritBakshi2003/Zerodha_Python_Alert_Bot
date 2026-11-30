@@ -21,6 +21,7 @@ from .sentiment import sentiment_of
 from .sources import FEEDS, FeedSource
 from .store import NewsStore
 from .trust import trust_for
+from .window import within_month
 
 
 async def _http_fetch(url: str) -> str:
@@ -66,6 +67,8 @@ class NewsWorker:
                 continue  # one failing feed must not stop the others
 
         for feed, item in collected:
+            if not within_month(item["published_at"], now):
+                continue  # block headlines older than the current calendar month
             title = item["title"]
             matched = [k["keyword"] for k in keywords if k["keyword"].lower() in title.lower()]
             tickers = _matched_tickers(title, keywords)

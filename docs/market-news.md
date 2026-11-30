@@ -29,7 +29,9 @@ push feed. No paid service, API key or telemetry is used.
 4. Each row carries sentiment (`BULLISH` / `BEARISH` / `NEUTRAL`), a source-tier
    trust badge (`VERIFIED` / `MEDIUM` / `LOW` + 1–100 score), matched tags and
    the original source link. Cross-source corroboration raises the score.
-5. History is pruned to 7 days.
+5. Only the **current calendar month** is shown: on 30 Nov 2026 the window is
+   1–30 Nov. Older headlines are not stored, not returned by `/api/news`, and
+   pruned from the database.
 
 ## Controls
 

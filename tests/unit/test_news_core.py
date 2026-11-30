@@ -83,9 +83,9 @@ class TestNewsStore:
         store.delete_keyword(first["id"])
         assert store.keywords() == []
 
-    def test_prune_keeps_seven_days(self, tmp_path: Path) -> None:
+    def test_prune_keeps_current_month(self, tmp_path: Path) -> None:
         store = NewsStore(tmp_path / "news.db")
-        store.add(_item("old", published_at="2026-11-01T09:15:00+05:30"))
+        store.add(_item("old", published_at="2026-10-31T09:15:00+05:30"))
         store.add(_item("recent", published_at="2026-11-30T09:15:00+05:30"))
-        assert store.prune(days=7, now="2026-11-30T09:15:00+05:30") == 1
+        assert store.prune(now="2026-11-30T09:15:00+05:30") == 1
         assert [row["guid"] for row in store.recent()] == ["recent"]

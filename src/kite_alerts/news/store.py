@@ -10,6 +10,8 @@ from typing import Any
 
 import pandas as pd
 
+from .window import month_start, within_month
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS news_items (
     guid             TEXT PRIMARY KEY,
@@ -87,9 +89,18 @@ class NewsStore:
             self._conn.commit()
             return cursor.rowcount > 0
 
-    def recent(self, *, region: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
-        where = "WHERE region = ?" if region else ""
-        values: list[Any] = [region] if region else []
+    def recent(
+        self,
+        *,
+        region: str | None = None,
+        limit: int = 20,
+        now: str | pd.Timestamp | None = None,
+    ) -> list[dict[str, Any]]:
+        where = "WHERE published_at >= ?"
+        values: list[Any] = [month_start(now)]
+        if region:
+            where += " AND region = ?"
+            values.append(region)
         values.append(max(1, min(int(limit), 200)))
         with self._lock:
             rows = self._conn.execute(
@@ -150,13 +161,12 @@ class NewsStore:
             self._conn.commit()
             return cursor.rowcount > 0
 
-    def prune(self, *, days: int = 7, now: str | pd.Timestamp | None = None) -> int:
-        moment = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="Asia/Kolkata")
-        cutoff = moment - pd.Timedelta(days=int(days))
+    def prune(self, *, now: str | pd.Timestamp | None = None) -> int:
+        """Drop rows earlier than the first of the current IST month."""
         with self._lock:
             rows = self._conn.execute("SELECT guid, published_at FROM news_items").fetchall()
             stale = [
-                str(row["guid"]) for row in rows if pd.Timestamp(str(row["published_at"])) < cutoff
+                str(row["guid"]) for row in rows if not within_month(str(row["published_at"]), now)
             ]
             for guid in stale:
                 self._conn.execute("DELETE FROM news_items WHERE guid = ?", (guid,))
