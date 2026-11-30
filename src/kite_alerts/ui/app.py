@@ -70,7 +70,12 @@ from .hosted import (
     is_hosted,
 )
 from .kite_connect import KiteConnectService, default_kite_factory
-from .multi_source_alerts import MODEL_FEED, enabled_sources, notify_sources
+from .multi_source_alerts import (
+    MODEL_FEED,
+    SOURCE_PROFILES,
+    enabled_sources,
+    notify_sources,
+)
 from .multi_source_store import MultiSourceAlertStore
 from .notifications import TelegramSetupService
 from .routes import (
@@ -173,6 +178,10 @@ class UiContext:
             from .chart.symbols import crypto_symbols
 
             return tuple(info.symbol for info in crypto_symbols())
+        if source == "forex":
+            from .chart.symbols import forex_symbols
+
+            return tuple(info.symbol for info in forex_symbols())
         configured = tuple(self.settings.symbols) if self.settings else ()
         if configured:
             return configured
@@ -187,6 +196,16 @@ class UiContext:
             if live is None or not bool(getattr(live, "is_available", lambda: False)()):
                 return "nse_delayed"
         return source
+
+    def _alert_badge(self, source: str) -> str:
+        """The badge the serving source has at this instant, for stored alerts."""
+        if self.chart is not None:
+            try:
+                return str(self.chart.resolve_source(source).badge)
+            except Exception:
+                pass
+        profile = SOURCE_PROFILES.get(source)
+        return profile.badge if profile is not None else ""
 
     def _source_candles(self, source: str) -> dict[str, list[dict[str, Any]]]:
         if self.chart is None:
@@ -353,6 +372,7 @@ class UiContext:
             fetcher=self._source_candles,
             sources=wanted,
             source_resolver=self.resolve_alert_source,
+            badge_resolver=self._alert_badge,
             notify_sources=notify_sources(settings=self.settings),
             session=(
                 self.settings.session.window() if self.settings is not None else SessionWindow()

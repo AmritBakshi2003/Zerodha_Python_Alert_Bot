@@ -39,6 +39,16 @@ DEFAULT_NSE_SYMBOLS: tuple[str, ...] = (
     "NSE:BANK NIFTY",
 )
 
+#: Forex pairs that are quoted against the rupee. Internal labels avoid ``/``
+#: because the chart routes accept only safe symbol characters; the provider
+#: ticker keeps the Yahoo ``=X`` suffix and Wise gets the ISO codes at fetch time.
+FOREX_SYMBOLS: tuple[SymbolInfo, ...] = (
+    SymbolInfo("USDINR", "USD / INR", "USDINR=X"),
+    SymbolInfo("EURINR", "EUR / INR", "EURINR=X"),
+    SymbolInfo("JPYINR", "JPY / INR", "JPYINR=X"),
+    SymbolInfo("GBPINR", "GBP / INR", "GBPINR=X"),
+)
+
 CRYPTO_SYMBOLS: tuple[SymbolInfo, ...] = (
     SymbolInfo("BTC", "BTC / USD", "BTCUSDT"),
     SymbolInfo("ETH", "ETH / USD", "ETHUSDT"),
@@ -230,6 +240,26 @@ def delayed_symbols(configured: Iterable[str]) -> tuple[SymbolInfo, ...]:
 
 def crypto_symbols() -> tuple[SymbolInfo, ...]:
     return CRYPTO_SYMBOLS
+
+
+def forex_symbols() -> tuple[SymbolInfo, ...]:
+    """The four INR pairs offered by the ``forex`` chart source."""
+    return FOREX_SYMBOLS
+
+
+def resolve_forex_symbol(raw: str) -> SymbolInfo:
+    """Map one internal pair label (``USDINR``) to a Yahoo ticker, or explain why."""
+    symbol = " ".join(str(raw).strip().upper().replace("/", "").replace("-", "").split())
+    for info in FOREX_SYMBOLS:
+        if info.symbol == symbol:
+            return info
+    return SymbolInfo(
+        symbol or str(raw).strip().upper(),
+        symbol or str(raw).strip().upper(),
+        "",
+        supported=False,
+        reason=("The forex source supports USD/INR, EUR/INR, JPY/INR and GBP/INR only."),
+    )
 
 
 def is_safe_symbol(symbol: str) -> bool:

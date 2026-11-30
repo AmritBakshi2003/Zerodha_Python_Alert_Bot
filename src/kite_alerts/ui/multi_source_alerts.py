@@ -73,6 +73,14 @@ SOURCE_PROFILES: dict[str, AlertSourceProfile] = {
         rule_ids=("ema_cross", "rsi_zone", "macd"),
         min_agree=2,
     ),
+    "forex": AlertSourceProfile(
+        source_id="forex",
+        label="Forex (INR pairs)",
+        badge="LIVE",
+        market="Forex (USD/EUR/JPY/GBP vs INR, 24x5)",
+        rule_ids=("ema_cross", "rsi_zone", "macd"),
+        min_agree=2,
+    ),
     # A3: opt-in prediction lanes. They reuse the same audited voting engine on
     # already-cached candles; they are display-only heuristic signals, never a
     # trained model or an external notification unless explicitly opted in.
@@ -166,6 +174,9 @@ class SourceAlert:
     reasons: tuple[str, ...]
     rules_used: tuple[str, ...]
     rules_available: int
+    #: When set, this overrides the profile badge for this row. The forex source
+    #: uses it so a delayed rate can never be persisted or rendered as LIVE.
+    badge_override: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ts", to_ist_ts(self.ts))
@@ -178,7 +189,7 @@ class SourceAlert:
 
     @property
     def badge(self) -> str:
-        return self.profile.badge
+        return self.badge_override or self.profile.badge
 
     @property
     def market(self) -> str:
@@ -193,7 +204,7 @@ class SourceAlert:
         return f"{self.source_id}|{self.symbol}|{self.side.value}|{self.ts.isoformat()}"
 
     @classmethod
-    def from_alert(cls, alert: Alert, source_id: str) -> SourceAlert:
+    def from_alert(cls, alert: Alert, source_id: str, *, badge: str | None = None) -> SourceAlert:
         return cls(
             source_id=source_id,
             symbol=alert.symbol,
@@ -203,6 +214,7 @@ class SourceAlert:
             reasons=alert.reasons,
             rules_used=alert.rules_used,
             rules_available=alert.rules_available,
+            badge_override=badge,
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -248,8 +260,14 @@ def evaluate_frame(
     *,
     params: StrategyParams | None = None,
     session: SessionWindow | None = None,
+    badge: str | None = None,
 ) -> SourceAlert | None:
-    """Evaluate a closed-candle frame with the source's policy; label the result."""
+    """Evaluate a closed-candle frame with the source's policy; label the result.
+
+    ``badge`` lets a source whose honesty label changes at runtime (forex goes
+    from LIVE to DELAYED when its rate ages) stamp the row with the label that
+    was true at evaluation time.
+    """
     profile = SOURCE_PROFILES[source_id]
     alert = evaluate(
         symbol,
@@ -257,4 +275,4 @@ def evaluate_frame(
         profile_params(profile, params),
         session=session or SessionWindow(),
     )
-    return SourceAlert.from_alert(alert, source_id) if alert is not None else None
+    return SourceAlert.from_alert(alert, source_id, badge=badge) if alert is not None else None

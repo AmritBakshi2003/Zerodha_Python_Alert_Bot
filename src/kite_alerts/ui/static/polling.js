@@ -8,6 +8,7 @@
 export const POLL_INTERVALS = {
   nse_live: 5_000,
   nse_delayed: 10_000,
+  forex: 30_000,
   crypto_showcase: 2_000,
 };
 

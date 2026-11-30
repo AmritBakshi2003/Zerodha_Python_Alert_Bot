@@ -69,6 +69,7 @@ The project is built on strict design principles that must be maintained across 
 - **Multi-Source Data Adapters**:
   - `UpstoxSource`: Optional read-only NSE live candles (16 equities/indices, 4 ETFs, 3 MCX futures) with an 8 s cache, a 10 req/s bucket and a delayed-NSE fallback.
   - `DelayedNSESource`: 15-minute delayed equity quotes via `yfinance` with query coalescing and in-memory TTL caching.
+  - `ForexSource`: USD/EUR/JPY/GBP against INR from a free public spot-rate buffer, with a dynamic LIVE/DELAYED badge.
   - `CryptoShowcaseSource`: Live demonstration feed using public Binance klines (13 crypto pairs).
   - `DemoSource`: Synthetic trading day replay.
   - Watchlist persistence in local git-ignored JSON (`data/chart_watchlist.json`).

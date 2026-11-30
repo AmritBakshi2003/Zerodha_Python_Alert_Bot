@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 2): full suite green, coverage **92.38%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 3): full suite green, coverage **92.31%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -251,6 +251,30 @@ refusal, symbol/ETF/MCX resolution, the profile and both fallback paths.
 **Not verified live:** this machine has no Upstox token, so no real request was
 made; the instrument keys are configuration from the public ISINs and must be
 re-checked against Upstox's instrument dump before a live run.
+
+M3 (this branch, Phase 3): added the **`forex`** chart source for `USDINR`,
+`EURINR`, `JPYINR` and `GBPINR`. It needs no account, key or Kite dependency: a
+free public mid-market spot rate (`https://wise.com/rates/live`) is polled at
+most once every 10 seconds per pair, and Yahoo's public 1-minute candles seed the
+day's history once. Each sample is appended to a bounded in-memory rate buffer;
+samples inside one minute become an OHLC candle (first/last as open/close,
+min/max as low/high, zero volume), and 3/5/15-minute charts resample that minute
+series locally. Because Yahoo's seed can itself be minutes old, the badge is
+**dynamic**: `LIVE` only while a sample fetched from the live provider is within
+120 seconds, otherwise `DELAYED`. That label is carried into stored alerts via a
+new `SourceAlert.badge_override`, an optional `badge` argument on
+`evaluate_frame()`, a `SourceAlertWorker.badge_resolver` and the dashboard's
+`UiContext._alert_badge`, so a delayed rate can never be persisted or rendered
+as `LIVE`. The `forex` alert profile uses only `ema_cross/rsi_zone/macd` with
+`min_agree=2` and no ORB/OI (it is a 24×5 spot market, not an NSE session). The
+picker, source order, fallback list, 30-second poll table and
+`/api/data-sources` include `forex`, and `.env.example` lists it as an opt-in
+source. New offline tests (`tests/unit/test_forex_source.py`, 19 tests) pin
+symbol mapping, rate parsing, minute aggregation, history seeding, 5/15-minute
+resampling, LIVE/DELAYED freshness, provider failure with and without a seed,
+429 handling, throttling, the profile and the stored badge. **Not verified
+live:** the Wise and Yahoo contracts were probed once during design, but no
+long-running 24×5 observation or weekend-close behaviour was exercised here.
 
 **Still open (recorded, not implemented here):** `mark_delivered()` remains
 unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead

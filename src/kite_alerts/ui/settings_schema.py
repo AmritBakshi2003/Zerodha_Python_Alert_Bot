@@ -149,7 +149,8 @@ def _settings_fields() -> tuple[FieldSpec, ...]:
             ("alert_sources",),
             "advanced",
             "Chart alert sources (opt-in)",
-            "Comma-separated: nse_delayed, crypto_showcase. Labelled, display-only alerts.",
+            "Comma-separated: nse_delayed, nse_live, forex, crypto_showcase. "
+            "Labelled, display-only alerts.",
             advanced=True,
         ),
         FieldSpec(

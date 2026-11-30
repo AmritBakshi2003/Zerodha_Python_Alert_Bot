@@ -232,8 +232,8 @@ class ChartService:
         source = self.sources.get(str(source_id))
         if source is None:
             raise ChartError(
-                "Unknown data source. Choose Delayed NSE, NSE live, Crypto showcase, "
-                "Demo replay or Kite live.",
+                "Unknown data source. Choose Delayed NSE, NSE live, Forex, Crypto "
+                "showcase, Demo replay or Kite live.",
                 status=422,
                 code="unknown_source",
             )
@@ -260,10 +260,11 @@ class ChartService:
         notice = {
             "nse_live": "Live NSE data via Upstox. Read-only market data, no orders.",
             "nse_delayed": "Unofficial delayed NSE data. Not live.",
+            "forex": "Forex spot rates from a free public provider. Read-only, no orders.",
             "crypto_showcase": "Crypto showcase is not NSE data.",
             "demo": "A made-up day for practice. Nothing is saved.",
         }.get(source.id, "")
-        if source.id in ("kite_live", "nse_live"):
+        if source.id in ("kite_live", "nse_live", "forex"):
             # The source owns the wording so it can never drift from its state.
             notice = str(getattr(source, "notice", "") or notice)
         enabled = source.enabled

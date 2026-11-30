@@ -345,6 +345,7 @@ class TestDataSources:
         assert {source["id"] for source in body["sources"]} == {
             "nse_live",
             "nse_delayed",
+            "forex",
             "kite_live",
             "crypto_showcase",
             "demo",

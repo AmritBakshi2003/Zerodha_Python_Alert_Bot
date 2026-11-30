@@ -61,6 +61,9 @@ class SourceAlertWorker:
     #: ``nse_live`` -> ``nse_delayed`` when the Upstox token is missing). This
     #: keeps a falling-back lane from ever being labelled LIVE.
     source_resolver: Callable[[str], str] = lambda source: source
+    #: Returns the honesty badge the serving source has *right now*. Forex uses
+    #: it so an aged rate is stored as DELAYED even though its profile says LIVE.
+    badge_resolver: Callable[[str], str] | None = None
     notify_sources: tuple[str, ...] = ()
     on_notify: Callable[[SourceAlert], None] | None = None
     session: SessionWindow = field(default_factory=SessionWindow)
@@ -100,6 +103,12 @@ class SourceAlertWorker:
             except Exception as exc:  # a provider must never stop other sources
                 log.warning("source alert fetch failed (%s): %s", source, type(exc).__name__)
                 continue
+            badge: str | None = None
+            if self.badge_resolver is not None:
+                try:
+                    badge = self.badge_resolver(source) or None
+                except Exception:
+                    badge = None
             for symbol, candles in series.items():
                 try:
                     frame = candles_to_frame(candles)
@@ -116,7 +125,12 @@ class SourceAlertWorker:
                     continue  # only newly closed candles are evaluated
                 self._last[key] = stamp
                 try:
-                    alert = evaluate_frame(source, symbol, frame, session=self.session)
+                    if badge is None:
+                        alert = evaluate_frame(source, symbol, frame, session=self.session)
+                    else:
+                        alert = evaluate_frame(
+                            source, symbol, frame, session=self.session, badge=badge
+                        )
                 except Exception as exc:
                     log.warning(
                         "source alert evaluation failed (%s): %s", source, type(exc).__name__

@@ -13,6 +13,7 @@ sent to an external channel.
 |---|---|---|---|---|
 | NSE live (Upstox) | `LIVE` / `DELAYED` | Yes with a token; otherwise delayed fallback | Yes when the provider returns it | Optional Upstox token (read-only) |
 | Delayed NSE (default) | `DELAYED` | No, unofficial and delayed | No | No |
+| Forex (INR pairs) | `LIVE` / `DELAYED` | Free public spot rate, 24×5 | No | No |
 | Crypto showcase | `SHOWCASE` | Forming candle, about 1–2 s | No | No |
 | Demo replay | `DEMO` | No, synthetic | Yes (synthetic) | No |
 | Kite live | `LIVE` / `SIMULATED` | Yes (real ticks) / Synthetic | Yes (NFO futures/options) | Yes (Zerodha account + data plan), or `--simulate-kite` |
@@ -55,6 +56,35 @@ cached for 8 seconds through the same `ProviderCache` used by the other sources.
 `UPSTOX_ACCESS_TOKEN`. A 429 or an empty bucket is reported as rate limited. In
 every case the chart service falls back to Delayed NSE, so this source can never
 block the dashboard.
+
+## Forex (INR pairs)
+
+**What it is.** The `forex` source offers `USDINR`, `EURINR`, `JPYINR` and
+`GBPINR` (displayed as `USD / INR` and so on) without an account, key or Kite
+dependency. It is a 24×5 market, so the NSE opening-range rule and open interest
+never apply; the alert profile uses only EMA, RSI and MACD with `min_agree=2`.
+
+**Provider.** A free public mid-market spot rate from
+`https://wise.com/rates/live` is polled at most once every 10 seconds per pair.
+Yahoo's public 1-minute candles (`USDINR=X`, `EURINR=X`, `JPYINR=X`, `GBPINR=X`)
+are fetched once to seed the day's history. The provider is a mid-market
+reference rate, not a tradable quote, and can differ from any broker's price.
+
+**Candles from a rate buffer.** Each sample is appended to a small in-memory
+buffer. Samples inside the same minute become one OHLC candle (first/last sample
+as open/close, min/max as low/high); volume is zero. The 3/5/15-minute charts
+resample that minute series locally. The buffer is process memory only, so a
+restart re-seeds it from the public history.
+
+**Honesty badge.** The badge is dynamic. It is `LIVE` only while a sample fetched
+from the live provider is no more than 120 seconds old. Seeded history alone, a
+closed weekend, a throttle skip or a provider failure shows `DELAYED` with the
+last known prices. The same label is stamped on any opt-in labelled alert, so a
+delayed rate can never be stored or rendered as `LIVE`.
+
+**Failure.** If the live provider is down, a seeded buffer still serves candles
+as `DELAYED`. With no history and no live sample the chart reports a plain
+"temporarily unavailable" message and the rest of the dashboard keeps working.
 
 ## Delayed NSE
 

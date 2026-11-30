@@ -552,6 +552,17 @@ class KiteConnectService:
                 badge="DELAYED",
                 notice="Unofficial delayed data from a free public source. Not live.",
             ),
+            DataSource(
+                "forex",
+                "Forex (INR pairs)",
+                True,
+                "USD/INR, EUR/INR, JPY/INR and GBP/INR need no account or key.",
+                badge="DELAYED",
+                notice=(
+                    "Free public spot rates, 24x5. The chart shows LIVE only while "
+                    "the newest rate is fresh; otherwise it says DELAYED."
+                ),
+            ),
             live,
             DataSource(
                 "crypto_showcase",

@@ -233,16 +233,18 @@ when the account has a market-data plan.
 
 ## Chart workstation
 
-**One source interface, four real adapters.** `chart/sources.py` defines
+**One source interface, five real adapters.** `chart/sources.py` defines
 `ChartSource`: `id`, `label`, `badge`, `supports_oi`, `enabled`, `session_based`,
 `symbols()` and `fetch()`. `UpstoxSource` calls Upstox's read-only intraday
 candle endpoint when `UPSTOX_ACCESS_TOKEN` works and otherwise resolves to the
 delayed source. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
 and the two indices to `^NSEI`/`^NSEBANK` through `yfinance` (Apache-2.0, lazily
-imported); NFO is refused with a reason. `CryptoShowcaseSource` calls Binance's
-fixed public klines host with allowlisted pairs; `DemoSource` reuses
-`synthetic_day()`; `KiteLiveSource` is enabled by the guided Connect flow and
-streams ticks through `LiveFeedService`. See [data-sources.md](data-sources.md).
+imported); NFO is refused with a reason. `ForexSource` buffers a free public
+USD/EUR/JPY/GBP-INR spot rate into minute candles and publishes `LIVE` only
+while that rate is fresh. `CryptoShowcaseSource` calls Binance's fixed public
+klines host with allowlisted pairs; `DemoSource` reuses `synthetic_day()`;
+`KiteLiveSource` is enabled by the guided Connect flow and streams ticks through
+`LiveFeedService`. See [data-sources.md](data-sources.md).
 
 **Normalised data.** A `Candle` carries a true UTC epoch second plus the original
 values; the browser formats IST with `Intl.DateTimeFormat` for the axis, tooltip

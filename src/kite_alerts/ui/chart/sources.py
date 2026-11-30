@@ -21,6 +21,7 @@ from ...config.settings import Settings
 from ...core.clock import IST, to_ist_ts
 from ...demo import synthetic_day
 from ..hosted import is_hosted
+from .forex_source import ForexSource
 from .resilience import (
     BINANCE_BREAKER_RESET,
     BINANCE_BREAKER_THRESHOLD,
@@ -571,6 +572,7 @@ def default_sources() -> dict[str, ChartSource]:
     return {
         "nse_live": UpstoxSource(),
         "nse_delayed": DelayedNSESource(),
+        "forex": ForexSource(),
         "crypto_showcase": CryptoShowcaseSource(),
         "demo": DemoSource(),
         "kite_live": KiteLiveSource(),
@@ -585,6 +587,7 @@ __all__ = [
     "CryptoShowcaseSource",
     "DelayedNSESource",
     "DemoSource",
+    "ForexSource",
     "KiteLiveSource",
     "UpstoxSource",
     "default_sources",
