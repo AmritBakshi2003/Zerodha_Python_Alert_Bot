@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 4): full suite green, coverage **92.37%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 5): full suite green, coverage **92.39%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -296,6 +296,24 @@ page." copy is gone. New failing-first tests
 the filters, 422 validation, the active flags and the static two-area markup;
 the existing multi-source static assertion was updated. No engine, worker,
 notifier or alerts-only scanner code was touched.
+
+M5 (this branch, Phase 5): the diagnostics surface now tells the truth about
+what is actually running. `GET /api/alerts/diagnostics` adds
+`runtime_alert_sources`, a `data_source` map (each active lane -> the lane that
+will actually serve it, so `nse_live` -> `nse_delayed` without an Upstox token),
+`last_poll_ts` and a per-serving-source `last_candle_ts`; `sources_active` is now
+the union of the persisted and runtime opt-ins. The false "No chart alert source
+is opted in" reason is suppressed whenever a worker is active, so a runtime-only
+opt-in no longer looks broken. A new `GET /api/alerts/sources` reports
+`persisted`, `runtime`, `active`, `worker_active`, `last_poll_ts`,
+`last_candle_ts` and `resolved` separately. `SourceAlertWorker` gained a
+thread-safe `snapshot()` backed by a lock around the last poll and the
+`(source, symbol)` candle stamps. Ten failing-first tests
+(`tests/unit/test_alert_source_diagnostics.py`) pin the snapshot, the endpoint
+shape, the runtime union, the fallback map and the corrected reason. The
+pre-existing network/thread race in `test_chart_source_alerts.py` (the route
+starts the worker, whose first pass could beat the manual step) was made
+deterministic by keeping that first pass offline and empty.
 
 **Still open (recorded, not implemented here):** `mark_delivered()` remains
 unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead

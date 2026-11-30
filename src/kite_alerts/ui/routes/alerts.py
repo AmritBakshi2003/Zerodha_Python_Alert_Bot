@@ -29,7 +29,16 @@ def alerts_router(context: UiContext) -> APIRouter:
     def diagnostics() -> dict[str, Any]:
         """Read-only answer to "why is nothing showing?" for the UI and owner."""
         status = context.status.snapshot()
-        sources = enabled_sources(settings=context.settings)
+        persisted = enabled_sources(settings=context.settings)
+        runtime = sorted(context.runtime_alert_sources)
+        active = list(dict.fromkeys([*persisted, *runtime]))
+        worker = context.source_alert_worker
+        worker_active = worker is not None
+        worker_snapshot = (
+            worker.snapshot()
+            if worker is not None
+            else {"last_poll_ts": None, "last_candle_ts": {}}
+        )
         notify = notify_sources(settings=context.settings)
         configured = (
             getattr(context.settings, "prediction_profiles", "") if context.settings else ""
@@ -46,23 +55,57 @@ def alerts_router(context: UiContext) -> APIRouter:
         reasons: list[str] = []
         if not status.running:
             reasons.append("The bot process is not running (`kite-alerts run`).")
-        if not sources:
+        # An active worker already polls a source, so claiming none is opted in
+        # would be false. Only say it when there genuinely is no lane at all.
+        if not active and not worker_active:
             reasons.append("No chart alert source is opted in (ALERT_SOURCES).")
         if not context.ui_alert_store:
             reasons.append("The labelled alert store is unavailable.")
-        if profiles and not any(source.endswith("_model") for source in sources):
+        if profiles and not any(source.endswith("_model") for source in active):
             reasons.append("Prediction profiles are enabled but are not wired to a source yet.")
         return {
             "ok": True,
             "bot_running": bool(status.running),
             "bot_detail": status.detail,
-            "sources_active": list(sources),
+            "sources_active": active,
+            "runtime_alert_sources": runtime,
+            "data_source": {item: context.resolve_alert_source(item) for item in active},
+            "last_candle_ts": worker_snapshot["last_candle_ts"],
+            "last_poll_ts": worker_snapshot["last_poll_ts"],
             "notify_sources": list(notify),
             "prediction_profiles": list(profiles),
-            "source_worker_active": context.source_alert_worker is not None,
+            "source_worker_active": worker_active,
             "bot_store_available": context.history.path.exists(),
             "ui_store_available": context.ui_alert_store is not None,
             "reasons": reasons,
+        }
+
+    @router.get("/api/alerts/sources")
+    def alert_sources() -> dict[str, Any]:
+        """Which labelled lanes are on, and what the worker last did.
+
+        ``persisted`` is the ``.env`` opt-in, ``runtime`` is the session-only
+        addition made from the Chart page, and ``active`` is their union.
+        ``resolved`` shows the lane that will actually serve each request after
+        fallbacks (for example ``nse_live`` -> ``nse_delayed`` without a token).
+        """
+        persisted = list(enabled_sources(settings=context.settings))
+        runtime = sorted(context.runtime_alert_sources)
+        active = list(dict.fromkeys([*persisted, *runtime]))
+        worker = context.source_alert_worker
+        snapshot = (
+            worker.snapshot()
+            if worker is not None
+            else {"last_poll_ts": None, "last_candle_ts": {}}
+        )
+        return {
+            "persisted": persisted,
+            "runtime": runtime,
+            "active": active,
+            "worker_active": worker is not None,
+            "last_poll_ts": snapshot["last_poll_ts"],
+            "last_candle_ts": snapshot["last_candle_ts"],
+            "resolved": {item: context.resolve_alert_source(item) for item in active},
         }
 
     @router.post("/api/alerts/sources", dependencies=[Depends(guard)])

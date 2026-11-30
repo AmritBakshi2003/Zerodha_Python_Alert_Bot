@@ -97,6 +97,8 @@ crypto signal can therefore never appear as a bot alert, or the reverse.
 | `/api/alerts/recent` | GET | latest alerts |
 | `/api/alerts/history` | GET | filters + pagination (read-only DB) |
 | `/api/ui-alerts/today` | GET | labelled market signals only, with source/symbol/side filters |
+| `/api/alerts/diagnostics` | GET | why a surface is empty: bot/runtime sources, resolved lane, last poll and candle |
+| `/api/alerts/sources` | GET | persisted vs runtime opt-ins, active union, worker state and last poll |
 | `/api/demo/timeline` | GET | full demo timeline |
 | `/api/demo/stream` | GET | NDJSON replay |
 | `/api/test-alert` | POST | rate-limited TEST delivery |

@@ -32,6 +32,10 @@ def _candles() -> dict[str, list[dict[str, object]]]:
 def test_chart_selection_activates_crypto_alerts(tmp_path: Path) -> None:
     context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
     assert context.source_alert_worker is None
+    # The route starts the worker, whose first pass runs immediately. Keep that
+    # pass offline and empty so the assertion below is about the manual step
+    # only and never races a real Binance request.
+    context._source_candles = lambda _source: {}
 
     with DashboardClient(create_app(context), base_url=BASE_URL) as client:
         response = client.post(

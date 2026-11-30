@@ -68,8 +68,29 @@ class SourceAlertWorker:
     on_notify: Callable[[SourceAlert], None] | None = None
     session: SessionWindow = field(default_factory=SessionWindow)
     _last: dict[tuple[str, str], str] = field(default_factory=dict, init=False)
+    #: When the last full pass finished; ``None`` before the worker ever ran.
+    _last_poll: str | None = field(default=None, init=False)
+    #: Guards ``_last`` and ``_last_poll`` because ``step()`` runs on the worker
+    #: thread while the dashboard reads ``snapshot()`` on a request thread.
+    _state_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _stop: threading.Event = field(default_factory=threading.Event, init=False)
     _thread: threading.Thread | None = field(default=None, init=False)
+
+    def snapshot(self) -> dict[str, Any]:
+        """Read-only view of the last poll and the latest candle per source.
+
+        ``last_candle_ts`` maps the *serving* source to the newest closed candle
+        it has yielded, so a fallback (``nse_live`` -> ``nse_delayed``) is
+        reported under the lane that actually produced it.
+        """
+        with self._state_lock:
+            last_poll = self._last_poll
+            seen = dict(self._last)
+        latest: dict[str, str] = {}
+        for (source, _symbol), stamp in seen.items():
+            if stamp and (source not in latest or stamp > latest[source]):
+                latest[source] = stamp
+        return {"last_poll_ts": last_poll, "last_candle_ts": latest}
 
     def start(self) -> None:
         if not self.sources or self._thread is not None:
@@ -121,9 +142,10 @@ class SourceAlertWorker:
                     continue
                 stamp = str(frame.index[-1].isoformat())
                 key = (source, symbol)
-                if self._last.get(key) == stamp:
-                    continue  # only newly closed candles are evaluated
-                self._last[key] = stamp
+                with self._state_lock:
+                    if self._last.get(key) == stamp:
+                        continue  # only newly closed candles are evaluated
+                    self._last[key] = stamp
                 try:
                     if badge is None:
                         alert = evaluate_frame(source, symbol, frame, session=self.session)
@@ -149,4 +171,6 @@ class SourceAlertWorker:
             self.store.prune(days=7, now=moment)
         except OSError:
             log.info("source alert history could not be pruned on this filesystem")
+        with self._state_lock:
+            self._last_poll = str(moment.isoformat())
         return recorded
