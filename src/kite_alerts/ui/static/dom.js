@@ -39,6 +39,13 @@ export function show(node, visible) {
 export async function api(path, options) {
   const settings = Object.assign({ credentials: "same-origin", cache: "no-store" }, options || {});
   const method = String(settings.method || "GET").toUpperCase();
+  if (typeof settings.body === "string") {
+    // Every caller sends JSON.stringify(...); without this fetch defaults to
+    // text/plain, so FastAPI rejects the body and the mutation never lands.
+    settings.headers = Object.assign({}, settings.headers || {}, {
+      "Content-Type": "application/json",
+    });
+  }
   if (method !== "GET" && method !== "HEAD") {
     const meta = document.querySelector('meta[name="kite-alerts-csrf"]');
     const token = meta ? meta.getAttribute("content") : "";

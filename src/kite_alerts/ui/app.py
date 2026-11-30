@@ -462,11 +462,17 @@ def create_app(
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        errors = []
-        for err in exc.errors():
-            item = dict(err)
-            item.pop("url", None)
-            errors.append(item)
+        # Only the safe, serialisable fields: `input` can hold raw bytes (a
+        # text/plain body) or a secret the user typed, and `ctx` can hold
+        # exception objects. Neither belongs in a response or a log.
+        errors = [
+            {
+                "type": str(err.get("type", "")),
+                "loc": [str(part) for part in err.get("loc", ())],
+                "msg": str(err.get("msg", "")),
+            }
+            for err in exc.errors()
+        ]
         return JSONResponse({"detail": errors}, status_code=422)
 
     @app.exception_handler(HostedReadOnlyError)

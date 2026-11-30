@@ -11,9 +11,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from unit.ui_support import BASE_URL, DashboardClient
-
 from kite_alerts.ui.app import build_context, create_app
+from unit.ui_support import BASE_URL, DashboardClient
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / "src" / "kite_alerts" / "ui" / "static"
