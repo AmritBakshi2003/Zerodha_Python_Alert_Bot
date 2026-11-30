@@ -173,6 +173,21 @@ logic lives in `news_cache.js` (5 Node tests, 41 total pass). Three parts, each
 with a full repeat gate: JS/pytest/ruff/black/mypy/alerts-only green at every
 step; final **1089 passed / 13 deselected / 92.20%**.
 
+U1 (this branch): data-honesty fixes from the full UI/UX audit. The dashboard
+and Settings cache-status nodes shared one DOM id, so Settings messages were
+written into the hidden Dashboard node and overwritten every 5 s — each now has
+its own id (`news-cache-dashboard-status` / `news-cache-settings-status`), with
+a global unique-id guard. The chart badge was only re-evaluated on incoming SSE
+events, so a feed that went quiet could keep a green LIVE badge forever; a
+10 s timer now recomputes tick age even with no events. PNG export used the
+original payload badge (could say LIVE while the screen said EXPIRED) and drew
+the timestamp at a negative x on narrow charts — it now reads the visible
+badge and clamps the x. `badge.js` maps the backend's `simulated` feed state to
+SIMULATED instead of OFF. Failing-first: 4 static-truth tests + 1 JS feed-state
+test failed on base, all green after. Full repeat gate: **1093 passed /
+13 deselected / 92.22%**, ruff/black/mypy/alerts-only/npm clean. Remaining
+audit items (U2–U4) are separate phases.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -407,6 +422,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
 | JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
 | News search + browser cache | **DONE** (Search/cache, same PR) | `ui/static/news_cache.js`, `app.js`, `settings.js`, `index.html`, `styles.css` |
+| U1 data-honesty UI fixes | **DONE** (U1, this branch) | `ui/static/{index.html,app.js,settings.js,chart.js,badge.js}`, `tests/unit/test_ui_honesty_u1.py` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

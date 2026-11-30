@@ -69,6 +69,14 @@ export function badgeState(input) {
     }
     return staleInfo(since);
   }
+  if (feedState === "simulated") {
+    return {
+      badge: "SIMULATED",
+      key: "SIMULATED",
+      title: "SIMULATED, not real market data",
+      tone: "",
+    };
+  }
   if (feedState === "connecting") {
     return {
       badge: "Connecting...",

@@ -682,7 +682,7 @@ function initNewsCache() {
     return;
   }
   const custom = byId("news-cache-custom-days");
-  const status = byId("news-cache-status");
+  const status = byId("news-cache-settings-status");
 
   function report(text) {
     if (status) {
