@@ -114,6 +114,20 @@ full repeat gate: **1071 passed / 92.08%** then **1072 passed / 13 deselected /
 and ephemeral — the docs say so; no paid/storage service was introduced.
 
 
+UI (this branch, same PR as N5/N6): per owner request, news cards now put the
+headline alone on line 1 and the time/tags/sentiment/authenticity/portal on a
+wrapped line 2. The trust chip is labelled `Authenticity: MEDIUM 60%` with a
+tooltip stating it is a source-tier heuristic, not editorial fact-checking
+(the previous bare "MEDIUM 60" could be read as verified accuracy). Settings'
+keyword rules render as inline selectable chips with Enable/Disable/Delete
+**selected** bulk actions instead of per-row buttons, and the curated default
+set grew to 18 market terms. Defaults are now versioned (`news_meta` table):
+an existing store gains only missing rules and a user's later deletion is not
+restored. Failing-first: 6 static/state tests failed on base, all green after.
+Two parts, each with a full repeat gate: **1074 passed / 92.19%** then
+**1078 passed / 13 deselected / 92.19%**; ruff/black/mypy/alerts-only clean.
+
+
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
 page. Decisions approved by the owner: rule 3 amended to "only if the user
@@ -344,6 +358,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | H6 Vercel cold-start 500 (news deps absent from main deps) | **DONE** (H6, this branch) | `pyproject.toml` `[project.dependencies]` |
 | N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
 | N6 empty feed on stateless deployments | **DONE** (N6, same PR as N5) | `news/worker.py`, `ui/routes/news.py`, `docs/market-news.md` |
+| UI two-line news cards + bulk keyword chips | **DONE** (UI, same PR as N5/N6) | `ui/static/{app.js,settings.js,index.html,styles.css}`, `news/defaults.py` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

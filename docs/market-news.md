@@ -24,11 +24,16 @@ push feed. No paid service, API key or telemetry is used.
    loop. The dashboard process owns it — the bot's trading loop is untouched.
 2. Headlines are funnelled through live keywords/tickers stored in SQLite
    (`news_keywords` table). Edit them on the **Settings → Market News keywords**
-   panel; changes apply on the next poll without a restart.
+   panel; changes apply on the next poll without a restart. Rules render as
+   compact selectable chips: tick one or more and use Enable / Disable / Delete
+   selected. A curated set is preloaded on first run; growing it is versioned so
+   existing stores gain only new rules and never restore a deleted one.
 3. Rows are deduplicated by GUID and rate-limited per ticker (5 min default).
-4. Each row carries sentiment (`BULLISH` / `BEARISH` / `NEUTRAL`), a source-tier
-   trust badge (`VERIFIED` / `MEDIUM` / `LOW` + 1–100 score), matched tags and
-   the original source link. Cross-source corroboration raises the score.
+4. Each card shows the headline alone on the first line; time, matched tags,
+   sentiment, an `Authenticity: <badge> <score>%` label and the portal follow on
+   a second line. The badge is a **source-tier trust heuristic** (publisher tier
+   plus cross-source corroboration), not editorial fact-checking — the label's
+   tooltip says so. Cross-source corroboration raises the score.
 5. Only the **current calendar month** is shown: on 30 Nov 2026 the window is
    1–30 Nov. Older headlines are not stored, not returned by `/api/news`, and
    pruned from the database.
