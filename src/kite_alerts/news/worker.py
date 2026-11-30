@@ -38,9 +38,12 @@ class NewsWorker:
     fetch: Callable[[str], Awaitable[str]] | None = None
     interval_seconds: float = 30.0
     cooldown_seconds: float = 300.0
+    #: Minimum gap between two on-demand refreshes on the same instance.
+    refresh_cooldown_seconds: float = 60.0
     enabled: bool = True
     clock: Callable[[], pd.Timestamp] = lambda: pd.Timestamp.now(tz=IST)
     _last_ticker: dict[str, pd.Timestamp] = field(default_factory=dict, init=False)
+    _last_refresh: pd.Timestamp | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         if self.fetch is None:
@@ -99,6 +102,26 @@ class NewsWorker:
             for ticker in tickers:
                 self._last_ticker[ticker] = now
         return stored
+
+    async def refresh_if_empty(self, *, min_rows: int = 1) -> int:
+        """Fetch once when this instance has no current-month headlines.
+
+        A serverless instance has its own ephemeral store and the lifespan task
+        is cancelled when the response ends, so a background poll cannot
+        reliably populate the feed a later request reads. The reading request
+        calls this instead; the cooldown stops a busy feed re-polling on every
+        call. Returns the number of rows stored (0 means nothing to do).
+        """
+        if len(self.store.recent(limit=min_rows)) >= min_rows:
+            return 0
+        now = self.clock()
+        if (
+            self._last_refresh is not None
+            and (now - self._last_refresh).total_seconds() < self.refresh_cooldown_seconds
+        ):
+            return 0
+        self._last_refresh = now
+        return await self.step()
 
     async def run(self) -> None:
         """Poll forever; the caller cancels this task on shutdown."""
