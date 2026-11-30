@@ -66,6 +66,21 @@ updated with the security/storage caveats (no dashboard auth, ephemeral FS, no
 bot process). Host-trust is unchanged (`ui.security` still accepts Vercel hosts).
 
 
+H6 (this branch, complete): after PR #54/#55 merged and Vercel redeployed **main**,
+every path 500'd again (runtime log, 30 Nov 2026):
+`asgi.py` -> `ui/app.py` (line 58) -> `news/worker.py` (line 15) raised
+`ModuleNotFoundError: No module named 'aiohttp'` -> `FUNCTION_INVOCATION_FAILED`.
+Root cause: H3's build log proved Vercel installs ONLY `[project.dependencies]`,
+yet the N2 news deps (`aiohttp`, `feedparser`) were added to the `news`/`ui`/`dev`
+extras and to both flat requirements files but **not** there. Fix: both packages
+are now in `[project.dependencies]` (all three dependency sources agree again).
+Failing-first guard
+`test_vercel_config.py::test_pyproject_main_dependencies_cover_the_news_worker`
+failed on base with `AssertionError: aiohttp missing from [project.dependencies]`,
+now green. The deployment itself must still be redeployed and re-probed by the
+owner; no live Vercel action was taken from this machine.
+
+
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
 page. Decisions approved by the owner: rule 3 amended to "only if the user
@@ -293,6 +308,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N4 holiday list empty on this machine | **RECORDED** — manual owner step | §2.N |
 | N5 phase assignments for leftover findings | **RECORDED** | §2.N |
 | H1 hosted Vercel 500 + missing read-only mode | **DONE** (H1, this branch) | `ui/hosted.py`, `ui/app.py`, routers, frontend, Vercel config |
+| H6 Vercel cold-start 500 (news deps absent from main deps) | **DONE** (H6, this branch) | `pyproject.toml` `[project.dependencies]` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
