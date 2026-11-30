@@ -137,6 +137,15 @@ declares `application/json` for string bodies and the handler returns only
 repeat gate: **1080 passed / 13 deselected / 92.18%**, ruff/black/mypy/
 alerts-only clean.
 
+Selection (this branch, same PR): the keyword chips used to render unticked
+even for the active rules that filter RSS, "Enable selected" ignored unticked
+boxes, and there was no count of the rules. Fix: each checkbox now mirrors
+`item.enabled` (active keywords ticked by default), the button is **Enable all**
+and acts on every rule irrespective of ticks, Disable/Delete still act on the
+ticked subset, and a line reports enabled / disabled / total. Failing-first:
+3 tests failed on base, now all 6 keyword-UI tests pass. Full repeat gate:
+**1082 passed / 13 deselected / 92.18%**, ruff/black/mypy/alerts-only clean.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts

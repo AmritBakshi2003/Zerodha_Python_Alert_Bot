@@ -25,9 +25,13 @@ push feed. No paid service, API key or telemetry is used.
 2. Headlines are funnelled through live keywords/tickers stored in SQLite
    (`news_keywords` table). Edit them on the **Settings → Market News keywords**
    panel; changes apply on the next poll without a restart. Rules render as
-   compact selectable chips: tick one or more and use Enable / Disable / Delete
-   selected. A curated set is preloaded on first run; growing it is versioned so
-   existing stores gain only new rules and never restore a deleted one.
+   compact selectable chips with a enabled / disabled / total counter. The tick
+   set mirrors the active rules: enabled keywords are ticked by default, and
+   unticking narrows a Disable / Delete selection without changing that rule's
+   enabled bit. **Enable all** makes every rule active regardless of the tick
+   set; Disable selected and Delete selected act only on ticked chips. A curated
+   set is preloaded on first run; growing it is versioned so existing stores
+   gain only new rules and never restore a deleted one.
 3. Rows are deduplicated by GUID and rate-limited per ticker (5 min default).
 4. Each card shows the headline alone on the first line; time, matched tags,
    sentiment, an `Authenticity: <badge> <score>%` label and the portal follow on
