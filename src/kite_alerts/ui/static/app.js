@@ -577,8 +577,12 @@ function renderNews(items) {
         : "No matching headlines yet for " + newsRegion + "."
     ));
   }
-  items = shown;
-  items.forEach(function (item) {
+  const newsPageSize = 10;
+  const newsTotalPages = Math.max(1, Math.ceil(shown.length / newsPageSize));
+  if (newsPage > newsTotalPages) { newsPage = newsTotalPages; }
+  if (newsPage < 1) { newsPage = 1; }
+  const pageItems = shown.slice((newsPage - 1) * newsPageSize, newsPage * newsPageSize);
+  pageItems.forEach(function (item) {
     const row = make("li", "news-item");
     const headline = make("a", "news-headline", item.title);
     headline.href = item.link || "#";
@@ -607,7 +611,7 @@ function renderNews(items) {
     feed.appendChild(row);
   });
   const newsShown = filterNews(newsCache, newsQuery, newsRegion);
-  const newsTotalPages = Math.max(1, Math.ceil(newsShown.length / 10));
+  // newsTotalPages already declared above
   if (newsPage > newsTotalPages) { newsPage = newsTotalPages; }
   if (newsPage < 1) { newsPage = 1; }
   const newsPageLabel = byId("news-page");
