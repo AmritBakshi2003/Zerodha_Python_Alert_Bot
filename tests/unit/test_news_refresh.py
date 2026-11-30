@@ -1,0 +1,107 @@
+"""N6: on-demand news refresh for stateless (serverless) deployments.
+
+A Vercel instance has its own ephemeral store and its lifespan-bound worker is
+cancelled when the response ends, so a background poll cannot reliably populate
+the feed that a later request reads. ``refresh_if_empty`` lets the reading
+request fetch once when its instance has nothing yet, throttled so it cannot
+poll repeatedly.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pandas as pd
+
+from kite_alerts.news.sources import FeedSource
+from kite_alerts.news.store import NewsStore
+from kite_alerts.news.worker import NewsWorker
+
+FEED = FeedSource("et", "Economic Times", "https://example.com/rss", "india", 2)
+NOW = pd.Timestamp("2026-11-30 10:00", tz="Asia/Kolkata")
+RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
+<title>Economic Times</title>
+<item><title>RBI keeps policy rates steady amid inflation concerns</title>
+<link>https://example.com/rbi</link><guid>https://example.com/rbi</guid>
+<pubDate>Mon, 30 Nov 2026 09:15:00 +0530</pubDate></item>
+</channel></rss>"""
+EMPTY_RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
+<title>Economic Times</title>
+<item><title>Unrelated international sports result</title>
+<link>https://example.com/sport</link><guid>https://example.com/sport</guid>
+<pubDate>Mon, 30 Nov 2026 09:15:00 +0530</pubDate></item>
+</channel></rss>"""
+
+
+def _store(path: Path) -> NewsStore:
+    store = NewsStore(path)
+    store.add_keyword("RBI")
+    return store
+
+
+class TestRefreshIfEmpty:
+    def test_fetches_when_store_has_no_items(self, tmp_path: Path) -> None:
+        store = _store(tmp_path / "news.db")
+        calls: list[str] = []
+
+        async def fetch(url: str) -> str:
+            calls.append(url)
+            return RSS
+
+        worker = NewsWorker(store=store, feeds=(FEED,), fetch=fetch, clock=lambda: NOW)
+        stored = asyncio.run(worker.refresh_if_empty())
+        assert stored == 1
+        assert calls == [FEED.url]
+        assert len(store.recent()) == 1
+
+    def test_skips_fetch_when_items_already_exist(self, tmp_path: Path) -> None:
+        store = _store(tmp_path / "news.db")
+        store.add(
+            {
+                "guid": "https://example.com/existing",
+                "source": "Economic Times",
+                "region": "india",
+                "title": "RBI policy note",
+                "link": "https://example.com/existing",
+                "published_at": "2026-11-30T09:15:00+05:30",
+                "matched_keywords": ["RBI"],
+                "matched_tickers": [],
+                "sentiment": "NEUTRAL",
+                "badge": "MEDIUM",
+                "tier": 2,
+                "score": 60,
+            }
+        )
+        calls: list[str] = []
+
+        async def fetch(url: str) -> str:
+            calls.append(url)
+            return RSS
+
+        worker = NewsWorker(store=store, feeds=(FEED,), fetch=fetch, clock=lambda: NOW)
+        assert asyncio.run(worker.refresh_if_empty()) == 0
+        assert calls == []
+
+    def test_cooldown_throttles_repeated_fetches(self, tmp_path: Path) -> None:
+        store = _store(tmp_path / "news.db")  # nothing matches RSS below
+        calls: list[str] = []
+
+        async def fetch(url: str) -> str:
+            calls.append(url)
+            return EMPTY_RSS
+
+        now = [NOW]
+        worker = NewsWorker(
+            store=store,
+            feeds=(FEED,),
+            fetch=fetch,
+            clock=lambda: now[0],
+            refresh_cooldown_seconds=60,
+        )
+        asyncio.run(worker.refresh_if_empty())
+        asyncio.run(worker.refresh_if_empty())
+        assert len(calls) == 1
+        now[0] = NOW + pd.Timedelta(seconds=61)
+        asyncio.run(worker.refresh_if_empty())
+        assert len(calls) == 2
