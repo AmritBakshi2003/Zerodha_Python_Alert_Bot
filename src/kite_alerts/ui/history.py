@@ -25,7 +25,10 @@ log = logging.getLogger(__name__)
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
-EMPTY_MESSAGE = "No alerts yet. Try the demo player."
+EMPTY_MESSAGE = (
+    "No alerts yet. Start `kite-alerts run` for live alerts, or opt in a labelled "
+    "chart source in Settings. The Practice replay is not saved here."
+)
 MISSING_TABLE_MESSAGE = (
     "This database does not have an alerts table yet. It fills up once the bot fires "
     "its first alert."

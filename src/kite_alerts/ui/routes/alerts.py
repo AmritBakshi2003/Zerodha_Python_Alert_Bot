@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ...core.clock import to_ist
+from ...prediction.profiles import enabled_prediction_profiles
 from ..hosted import write_guard
-from ..multi_source_alerts import SOURCE_PROFILES
+from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
 from ..security import require_csrf_token, require_same_origin
 from .shared import _ndjson
 
@@ -22,6 +23,35 @@ def alerts_router(context: UiContext) -> APIRouter:
     """Build the router for alert reads, the demo replay and the test alert."""
     router = APIRouter()
     guard = write_guard(bool(context.hosted))
+
+    @router.get("/api/alerts/diagnostics")
+    def diagnostics() -> dict[str, Any]:
+        """Read-only answer to "why is nothing showing?" for the UI and owner."""
+        status = context.status.snapshot()
+        sources = enabled_sources(settings=context.settings)
+        notify = notify_sources(settings=context.settings)
+        profiles = enabled_prediction_profiles()
+        reasons: list[str] = []
+        if not status.running:
+            reasons.append("The bot process is not running (`kite-alerts run`).")
+        if not sources:
+            reasons.append("No chart alert source is opted in (ALERT_SOURCES).")
+        if not context.ui_alert_store:
+            reasons.append("The labelled alert store is unavailable.")
+        if profiles and not any(source.endswith("_model") for source in sources):
+            reasons.append("Prediction profiles are enabled but are not wired to a source yet.")
+        return {
+            "ok": True,
+            "bot_running": bool(status.running),
+            "bot_detail": status.detail,
+            "sources_active": list(sources),
+            "notify_sources": list(notify),
+            "prediction_profiles": list(profiles),
+            "source_worker_active": context.source_alert_worker is not None,
+            "bot_store_available": context.history.path.exists(),
+            "ui_store_available": context.ui_alert_store is not None,
+            "reasons": reasons,
+        }
 
     @router.get("/api/alerts/recent")
     def recent(
