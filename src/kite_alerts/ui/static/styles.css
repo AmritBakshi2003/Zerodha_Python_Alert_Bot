@@ -950,3 +950,24 @@ code {
   .clock-panel { grid-column: auto; }
   .chart-head { flex-direction: column; }
 }
+
+
+/* ------------------------------------------------------------- market news */
+.news-tabs { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; }
+.news-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.news-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem;
+  padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: var(--radius);
+}
+.news-headline { font-weight: 650; text-decoration: none; }
+.news-headline:hover { text-decoration: underline; }
+.news-time, .news-source { color: var(--muted); font-size: 0.8rem; }
+.news-tag { padding: 0.1rem 0.4rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); font-size: 0.75rem; }
+.news-sentiment, .news-trust { padding: 0.1rem 0.4rem; border-radius: 999px; font-size: 0.75rem; }
+.news-sentiment.bullish, .news-trust.verified { color: var(--buy); }
+.news-sentiment.bearish, .news-trust.low { color: var(--sell); }
+.news-trust.medium { color: var(--warning); }
+.news-keyword-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.6rem; align-items: end; }
+.news-keyword-list { list-style: none; margin: 0.8rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.news-keyword-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+@media (max-width: 760px) { .news-keyword-form { grid-template-columns: 1fr; } }

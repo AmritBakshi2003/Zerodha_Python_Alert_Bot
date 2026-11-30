@@ -210,6 +210,54 @@ Failing-first: 5 tests failed on base (module absent), now green. Full suite
 **1041 passed**, coverage **92.29%**; ruff/black/mypy/alerts-only clean.
 P17 (NSE model) and P18 (crypto model) remain separate approved phases.
 
+
+N1 (this branch): **news engine core** — fixed free RSS allowlist (URLs verified
+live: ET/Mint RSS work; NSE/Moneycontrol/Reuters use Google News RSS queries and
+are labelled tier-3 aggregators), deterministic sentiment lexicon, tier+badge
+trust scoring with corroboration, and a SQLite store for labelled news items
+plus live-editable keywords (dedup, region filter, 7-day prune).
+Failing-first: 8 tests failed on base (module absent), now green. Full suite
+**1049 passed**, coverage **92.34%**; ruff/black/mypy clean.
+`aiohttp`/`feedparser` optional dependency extra lands with the async worker in N2.
+
+
+N2–N4 (same PR #54, completing the news engine):
+
+- **N2:** optional `news` extra (`aiohttp`, `feedparser`); non-blocking
+  `news/parser.py` (`asyncio.to_thread`) and `news/worker.py` (fixed feeds,
+  keyword funnel, GUID dedup, per-ticker cooldown, trust/sentiment labelling).
+  Runs as an `asyncio` task in the dashboard lifespan, cancelled on shutdown;
+  `KITE_ALERTS_NEWS=0` disables it. Tests inject fake fetch data; no sleeps.
+- **N3:** `ui/routes/news.py` (`/api/news`, `/api/news/status`,
+  `/api/news/keywords` CRUD with CSRF/same-origin/write-guard), Dashboard
+  "Market & Industry News" section with India/World tabs and labelled cards,
+  Settings "Market News keywords" live editor.
+- **N4:** `docs/market-news.md`, README section.
+Failing-first: 15 new tests failed on base, now green. Full suite **1056 passed**,
+coverage **92.03%**; ruff/black/mypy/alerts-only/npm clean.
+
+
+N1–N4 follow-up (news window): only the current **calendar month** is visible.
+On 30 Nov 2026 the window is 1–30 Nov. `news/window.py` supplies the IST month
+floor; the worker refuses to store older headlines, `/api/news` filters them,
+and `prune()` deletes them. Failing-first: 4 new tests failed on base, now green.
+Full suite **1060 passed**, coverage **92.04%**.
+
+
+PR #54 CI fix: CI installs `.[dev]` only, but `aiohttp`/`feedparser` were listed
+solely in the new `news` extra while `ui/app.py` imports `news.worker` at module
+load — every test module therefore failed collection on GitHub Actions. Added
+both packages to the `ui` and `dev` extras and a reverse-coverage guard test
+(`tests/unit/test_news_ci_deps.py`) that failed on base. Verified in a clean
+venv with `pip install -e ".[dev]"`: 1074 tests collected, full suite
+**1061 passed**, mypy clean. Local gate: ruff/black clean.
+
+
+PR #54 CI follow-up: Python 3.10 workers lack `tomllib`, so the new dependency
+guard now falls back to `tomli` (already a dev dependency). Also normalised
+`IMPLEMENTATION.md` to LF in the pushed commit — the CI hygiene gate rejects
+CRLF blobs. Both issues were reproduced on CI before the fix.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |
