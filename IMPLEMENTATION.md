@@ -17,7 +17,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
-Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.4%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
+Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
 Vercel config.
@@ -577,6 +577,12 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | JSON mutation 422 crash | **DONE** (JSON, same PR as N5/N6) | `ui/static/dom.js`, `ui/app.py` |
 | News search + browser cache | **DONE** (Search/cache, same PR) | `ui/static/news_cache.js`, `app.js`, `settings.js`, `index.html`, `styles.css` |
 | U1 data-honesty UI fixes | **DONE** (U1, this branch) | `ui/static/{index.html,app.js,settings.js,chart.js,badge.js}`, `tests/unit/test_ui_honesty_u1.py` |
+| M1 crypto on Binance public klines | **DONE** (M1, this branch) | `ui/chart/sources.py`, `docs/data-sources.md` |
+| M2 optional Upstox `nse_live` + delayed fallback | **DONE** (M2, this branch; live token UNVERIFIED) | `ui/chart/upstox_source.py`, `ui/app.py`, `ui/alert_worker.py` |
+| M3 no-key forex INR source + dynamic badge | **DONE** (M3, this branch; long-run UNVERIFIED) | `ui/chart/forex_source.py`, `ui/multi_source_alerts.py` |
+| M4 two distinct dashboard alert areas | **DONE** (M4, this branch) | `ui/routes/alerts.py`, `ui/static/{index.html,app.js,styles.css,dom.js}` |
+| M5 runtime source diagnostics + `/api/alerts/sources` | **DONE** (M5, this branch) | `ui/routes/alerts.py`, `ui/alert_worker.py` |
+| M6 inert `news_sentiment` scaffold | **DONE** (M6, this branch) | `strategy/rules/news_sentiment.py`, `config/{defaults,settings}.py`, `.env.example` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
