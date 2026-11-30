@@ -15,7 +15,10 @@ def test_keywords_render_as_inline_selectable_chips() -> None:
     assert "selectedKeywordIds" in js
     assert "bulkKeyword" in js
     assert 'make("button", "button button-quiet button-small", "Delete")' not in js
-    assert ".news-keyword-list { list-style: none; margin: 0.8rem 0 0; padding: 0; display: flex;" in css
+    assert (
+        ".news-keyword-list { list-style: none; margin: 0.8rem 0 0; padding: 0; display: flex;"
+        in css
+    )
 
 
 def test_settings_exposes_bulk_actions() -> None:
@@ -25,7 +28,7 @@ def test_settings_exposes_bulk_actions() -> None:
 
 
 def test_default_keyword_set_is_richer_and_versioned() -> None:
-    from kite_alerts.news.defaults import DEFAULTS_VERSION, DEFAULT_KEYWORDS
+    from kite_alerts.news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 
     words = {keyword.lower() for keyword, _ in DEFAULT_KEYWORDS}
     assert {"nifty", "sensex", "rbi", "ipo", "fii", "dii", "gdp", "gold", "crude", "rupee"} <= words

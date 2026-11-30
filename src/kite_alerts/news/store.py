@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS news_keywords (
     ticker   TEXT NOT NULL DEFAULT '',
     enabled  INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS news_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -128,6 +132,22 @@ class NewsStore:
         with self._lock:
             rows = self._conn.execute("SELECT * FROM news_keywords ORDER BY id").fetchall()
         return [self._row(row) for row in rows]
+
+    def get_meta(self, key: str) -> str | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT value FROM news_meta WHERE key = ?", (str(key),)
+            ).fetchone()
+        return str(row["value"]) if row is not None else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO news_meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (str(key), str(value)),
+            )
+            self._conn.commit()
 
     def add_keyword(self, keyword: str, ticker: str = "") -> dict[str, Any]:
         with self._lock:

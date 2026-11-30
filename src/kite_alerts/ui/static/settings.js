@@ -586,31 +586,47 @@ function renderNewsKeywords(items) {
     return;
   }
   items.forEach(function (item) {
-    const row = make("li", "news-keyword-row");
-    row.appendChild(make("span", null, item.keyword));
+    const chip = make("li", "news-keyword-row" + (item.enabled ? "" : " is-disabled"));
+    const pick = make("input", "news-keyword-pick");
+    pick.type = "checkbox";
+    pick.value = String(item.id);
+    pick.setAttribute("aria-label", "Select keyword " + item.keyword);
+    chip.appendChild(pick);
+    chip.appendChild(make("span", "news-keyword-label", item.keyword));
     if (item.ticker) {
-      row.appendChild(make("span", "news-tag", item.ticker));
+      chip.appendChild(make("span", "news-tag", item.ticker));
     }
-    const toggle = make("button", "button button-quiet button-small",
-      item.enabled ? "Disable" : "Enable");
-    toggle.type = "button";
-    toggle.addEventListener("click", async function () {
-      await api("/api/news/keywords/" + item.id, {
-        method: "PUT",
-        body: JSON.stringify({ enabled: !item.enabled }),
-      });
-      loadNewsKeywords();
-    });
-    const remove = make("button", "button button-quiet button-small", "Delete");
-    remove.type = "button";
-    remove.addEventListener("click", async function () {
-      await api("/api/news/keywords/" + item.id, { method: "DELETE" });
-      loadNewsKeywords();
-    });
-    row.appendChild(toggle);
-    row.appendChild(remove);
-    list.appendChild(row);
+    list.appendChild(chip);
   });
+}
+
+function selectedKeywordIds() {
+  return Array.from(document.querySelectorAll(".news-keyword-pick:checked"))
+    .map(function (box) { return Number(box.value); })
+    .filter(function (id) { return Number.isInteger(id); });
+}
+
+async function bulkKeyword(action) {
+  const ids = selectedKeywordIds();
+  if (!ids.length) {
+    setStatus(byId("settings-status"), "Select at least one keyword first.", "error");
+    return;
+  }
+  try {
+    for (const id of ids) {
+      if (action === "delete") {
+        await api("/api/news/keywords/" + id, { method: "DELETE" });
+      } else {
+        await api("/api/news/keywords/" + id, {
+          method: "PUT",
+          body: JSON.stringify({ enabled: action === "enable" }),
+        });
+      }
+    }
+    loadNewsKeywords();
+  } catch (error) {
+    setStatus(byId("settings-status"), error.message, "error");
+  }
 }
 
 async function addNewsKeyword(event) {
@@ -841,6 +857,9 @@ async function load() {
 
 export function initSettings() {
   byId("news-keyword-form").addEventListener("submit", addNewsKeyword);
+  byId("news-keywords-disable").addEventListener("click", function () { bulkKeyword("disable"); });
+  byId("news-keywords-enable").addEventListener("click", function () { bulkKeyword("enable"); });
+  byId("news-keywords-delete").addEventListener("click", function () { bulkKeyword("delete"); });
   loadNewsKeywords();
   const actions = ["settings-save", "settings-check", "telegram-find", "test-alert-button"];
   actions.forEach(function (id) {
