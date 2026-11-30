@@ -252,6 +252,12 @@ both packages to the `ui` and `dev` extras and a reverse-coverage guard test
 venv with `pip install -e ".[dev]"`: 1074 tests collected, full suite
 **1061 passed**, mypy clean. Local gate: ruff/black clean.
 
+
+PR #54 CI follow-up: Python 3.10 workers lack `tomllib`, so the new dependency
+guard now falls back to `tomli` (already a dev dependency). Also normalised
+`IMPLEMENTATION.md` to LF in the pushed commit — the CI hygiene gate rejects
+CRLF blobs. Both issues were reproduced on CI before the fix.
+
 | Item | Status | Where |
 |---|---|---|
 | F1 feed never started | **DONE** (P0, PR #19) | `ui/feed_controller.py` |
