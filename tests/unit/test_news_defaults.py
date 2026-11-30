@@ -47,7 +47,9 @@ class TestDefaultKeywords:
         assert len(keywords) >= 5
         assert any("rbi" in row["keyword"].lower() for row in keywords)
 
-    def test_defaults_can_be_opted_out(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_defaults_can_be_opted_out(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setenv("KITE_ALERTS_NEWS_DEFAULT_KEYWORDS", "0")
         context = _context(tmp_path)
         assert context.news_store is not None
@@ -103,16 +105,14 @@ class TestBadgePersistence:
     def test_existing_database_gains_badge_on_open(self, tmp_path: Path) -> None:
         path = tmp_path / "old.db"
         conn = sqlite3.connect(path)
-        conn.execute(
-            """
+        conn.execute("""
             CREATE TABLE news_items (
                 guid TEXT PRIMARY KEY, source TEXT NOT NULL, region TEXT NOT NULL,
                 title TEXT NOT NULL, link TEXT NOT NULL, published_at TEXT NOT NULL,
                 matched_keywords TEXT NOT NULL, matched_tickers TEXT NOT NULL,
                 sentiment TEXT NOT NULL, tier INTEGER NOT NULL, score INTEGER NOT NULL
             )
-            """
-        )
+            """)
         conn.execute(
             "INSERT INTO news_items VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (
