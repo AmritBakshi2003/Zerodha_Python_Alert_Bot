@@ -81,6 +81,24 @@ now green. The deployment itself must still be redeployed and re-probed by the
 owner; no live Vercel action was taken from this machine.
 
 
+N5 (this branch, complete): a fresh dashboard showed "No matching headlines
+yet" even though `/api/news/status` reported a healthy 5-feed worker: both the
+deployed and local stores had **0 keywords / 0 items**, and `news/worker.py`
+returns early when no enabled keyword exists. Fix: `news/defaults.py` supplies
+a small curated, user-editable keyword set, seeded by `UiContext` only when the
+store is empty (`KITE_ALERTS_NEWS_DEFAULT_KEYWORDS=0` opts out). A second defect
+meant `news/store.py` had no `badge` column, so the worker's tier badge was
+dropped and every card fell back to `LOW 35`; the column now persists with an
+in-place migration and score backfill for existing databases. The dashboard
+note points at Settings → Market News keywords.
+
+Failing-first: 5 new tests failed on base (`assert 0 >= 5`, empty feed, missing
+"Settings" hint, `KeyError: 'badge'` twice), now all 6 pass. One existing keyword
+CRUD test was adjusted to identify its rule by value now that defaults exist.
+Full suite **1068 passed, 13 deselected**, coverage **92.05%**; ruff/black/mypy/
+alerts-only clean. Serverless persistence remains a separate N6 phase.
+
+
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
 page. Decisions approved by the owner: rule 3 amended to "only if the user
@@ -309,6 +327,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | N5 phase assignments for leftover findings | **RECORDED** | §2.N |
 | H1 hosted Vercel 500 + missing read-only mode | **DONE** (H1, this branch) | `ui/hosted.py`, `ui/app.py`, routers, frontend, Vercel config |
 | H6 Vercel cold-start 500 (news deps absent from main deps) | **DONE** (H6, this branch) | `pyproject.toml` `[project.dependencies]` |
+| N5 empty news feed + dropped trust badge | **DONE** (N5, this branch) | `news/defaults.py`, `ui/app.py`, `news/store.py`, `ui/static/index.html` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
