@@ -61,7 +61,7 @@ SOURCE_PROFILES: dict[str, AlertSourceProfile] = {
         source_id="crypto_showcase",
         label="Crypto showcase",
         badge="SHOWCASE",
-        market="Crypto (Kraken, 24x7)",
+        market="Crypto (Binance, 24x7)",
         rule_ids=("ema_cross", "rsi_zone", "macd"),
         min_agree=2,
     ),

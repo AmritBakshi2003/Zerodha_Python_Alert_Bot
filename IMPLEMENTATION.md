@@ -209,6 +209,22 @@ prototype semantics are unchanged). Each phase had its own failing-first tests
 and a full gate; final **1108 passed / 13 deselected / 92.50%**, ruff/black/mypy/
 alerts-only/npm (42 tests) clean.
 
+M1 (this branch, multi-phase upgrade — Phase 1): the `crypto_showcase` source now
+fetches **Binance public klines** (`https://api.binance.com/api/v3/klines`)
+instead of Kraken. No key, account or Kite dependency; the 13-pair allowlist is
+unchanged and still derived from `CRYPTO_SYMBOLS`. Internal labels stay `BTC`
+etc.; `to_binance_symbol()` removes the `/` only at the fetch call
+(`BTC/USDT -> BTCUSDT`). `openTime` milliseconds are divided by 1000, `limit`
+requests 100 candles, the 1.5 s `ProviderCache` TTL is kept, and the circuit
+breaker is relaxed to 6 failures / 30 s to match Binance's much larger weight
+budget. 429 and 418 are both surfaced as a plain "rate limited" message. The
+source id and `SHOWCASE` badge are unchanged, so no frontend code changed; the
+profile's market label now reads "Crypto (Binance, 24x7)". Failing-first tests
+pin the URL/params, the ms→seconds conversion, the symbol conversion and the
+error payload; the smoke script and provider docs were updated. Also fixed a
+test-isolation gap where `make_context()` read the repo's live `data/ui_alerts.db`
+(now every default store lives under the test's `tmp_path`).
+
 **Still open (recorded, not implemented here):** `mark_delivered()` remains
 unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
 durable `last_candle_ts` can still silence a symbol for a session; the

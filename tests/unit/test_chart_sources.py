@@ -40,27 +40,21 @@ class FakeResponse:
         return self._payload
 
 
-def kraken_payload(pair: str = "XXBTZUSD", rows: int = 10):
+def binance_payload(rows: int = 10):
+    """Binance klines shape: [[openTimeMs, o, h, l, c, v, closeTimeMs], ...]."""
     base = 1_699_999_920
-    return {
-        "error": [],
-        "result": {
-            pair: [
-                [
-                    base + index * 60,
-                    100 + index,
-                    101 + index,
-                    99 + index,
-                    100.5 + index,
-                    0,
-                    10 + index,
-                    5,
-                ]
-                for index in range(rows)
-            ],
-            "last": base + rows * 60,
-        },
-    }
+    return [
+        [
+            (base + index * 60) * 1000,
+            str(100 + index),
+            str(101 + index),
+            str(99 + index),
+            str(100.5 + index),
+            str(10 + index),
+            (base + index * 60 + 59) * 1000,
+        ]
+        for index in range(rows)
+    ]
 
 
 class TestDelayedNSE:
@@ -113,12 +107,12 @@ class TestDelayedNSE:
 
 
 class TestCryptoShowcase:
-    def test_parses_kraken_rows_and_resamples(self) -> None:
+    def test_parses_binance_rows_and_resamples(self) -> None:
         calls = []
 
         def http_get(url, **kwargs):
             calls.append((url, kwargs))
-            return FakeResponse(kraken_payload(rows=12))
+            return FakeResponse(binance_payload(rows=12))
 
         source = CryptoShowcaseSource(
             http_get=http_get,
@@ -127,29 +121,48 @@ class TestCryptoShowcase:
         )
         result = source.fetch("BTC", 3, None)
         assert len(result.candles) == 4
-        assert calls[0][0] == "https://api.kraken.com/0/public/OHLC"
-        assert calls[0][1]["params"] == {"pair": "XBTUSD", "interval": 1}
+        assert calls[0][0] == "https://api.binance.com/api/v3/klines"
+        assert calls[0][1]["params"] == {
+            "symbol": "BTCUSDT",
+            "interval": "1m",
+            "limit": 100,
+        }
         assert result.delay_seconds is not None
 
-    def test_accepts_the_provider_specific_pair_key(self) -> None:
-        payload = {"error": [], "result": {"XXBTZUSD": kraken_payload()["result"]["XXBTZUSD"]}}
+    def test_converts_millisecond_timestamps_to_epoch_seconds(self) -> None:
         source = CryptoShowcaseSource(
-            http_get=lambda *_, **__: FakeResponse(payload),
+            http_get=lambda *_, **__: FakeResponse(binance_payload(rows=2)),
             cache=ProviderCache(ttl=1000, clock=lambda: 0.0),
         )
-        assert len(source.fetch("BTC", 5, None).candles) == 10
+        result = source.fetch("BTC", 1, None)
+        assert [c.time for c in result.candles] == [1_699_999_920, 1_699_999_980]
 
-    def test_rate_limit_and_unknown_payload_are_plain(self) -> None:
+    def test_internal_pair_label_converts_to_binance_symbol(self) -> None:
+        from kite_alerts.ui.chart.sources import to_binance_symbol
+
+        assert to_binance_symbol("BTC/USDT") == "BTCUSDT"
+        assert to_binance_symbol("eth/usdt") == "ETHUSDT"
+
+    def test_rejects_an_error_object_payload(self) -> None:
         source = CryptoShowcaseSource(
-            http_get=lambda *_, **__: FakeResponse({}, status_code=429),
+            http_get=lambda *_, **__: FakeResponse({"code": -1121, "msg": "Invalid symbol."}),
             cache=ProviderCache(ttl=0),
         )
-        with pytest.raises(SourceError) as caught:
-            source.fetch("BTC", 1, None)
-        assert "rate limited" in caught.value.message.lower()
+        with pytest.raises(SourceError):
+            source.fetch("BTC", 5, None)
+
+    def test_rate_limit_and_unknown_payload_are_plain(self) -> None:
+        for status in (429, 418):
+            source = CryptoShowcaseSource(
+                http_get=lambda *_, _status=status, **__: FakeResponse({}, status_code=_status),
+                cache=ProviderCache(ttl=0),
+            )
+            with pytest.raises(SourceError) as caught:
+                source.fetch("BTC", 1, None)
+            assert "rate limited" in caught.value.message.lower()
 
         source = CryptoShowcaseSource(
-            http_get=lambda *_, **__: FakeResponse({"error": ["bad"], "result": {}}),
+            http_get=lambda *_, **__: FakeResponse({"code": -1100, "msg": "bad"}),
             cache=ProviderCache(ttl=0),
         )
         with pytest.raises(SourceError):

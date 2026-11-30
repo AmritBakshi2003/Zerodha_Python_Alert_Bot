@@ -237,8 +237,8 @@ when the account has a market-data plan.
 `ChartSource`: `id`, `label`, `badge`, `supports_oi`, `enabled`, `session_based`,
 `symbols()` and `fetch()`. `DelayedNSESource` maps NSE equities to `<TICKER>.NS`
 and the two indices to `^NSEI`/`^NSEBANK` through `yfinance` (Apache-2.0, lazily
-imported); NFO is refused with a reason. `CryptoShowcaseSource` calls Kraken's
-fixed public OHLC host with allowlisted pairs; `DemoSource` reuses
+imported); NFO is refused with a reason. `CryptoShowcaseSource` calls Binance's
+fixed public klines host with allowlisted pairs; `DemoSource` reuses
 `synthetic_day()`; `KiteLiveSource` is enabled by the guided Connect flow and
 streams ticks through `LiveFeedService`. See [data-sources.md](data-sources.md).
 
@@ -249,7 +249,7 @@ Heikin-Ashi is a tested pure function; all indicators come from
 `kite_alerts.indicators` with the saved `StrategyParams`, using
 `indicator_frame()` so the chart values are the same series the rules see.
 
-**Resilience.** Every adapter uses `ProviderCache`: 5–10 s TTL (Kraken ~1–1.5 s),
+**Resilience.** Every adapter uses `ProviderCache`: 5–10 s TTL (Binance ~1.5 s),
 one in-flight fetch per key with a lock, exponential backoff with jitter, and a
 circuit breaker after three failures. On failure the last candles remain on the
 page with a visible "stale since" mark and a retry message; no provider URL or

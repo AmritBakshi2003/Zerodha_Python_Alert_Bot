@@ -21,7 +21,11 @@ from ...config.settings import Settings
 from ...core.clock import IST, to_ist_ts
 from ...demo import synthetic_day
 from ..hosted import is_hosted
-from .resilience import ProviderCache
+from .resilience import (
+    BINANCE_BREAKER_RESET,
+    BINANCE_BREAKER_THRESHOLD,
+    ProviderCache,
+)
 from .symbols import (
     DEMO_SYMBOL,
     crypto_symbols,
@@ -33,11 +37,24 @@ from .types import Candle, RawSeries, SourceError, SourceSeries, SymbolInfo
 
 log = logging.getLogger(__name__)
 
-KRAKEN_OHLC_URL = "https://api.kraken.com/0/public/OHLC"
+# Binance public klines need no API key, account or auth. The adapter maps our
+# internal ``BTC`` symbol to the ``BTCUSDT`` pair at the fetch call only.
+BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
+#: Request this many candles; Binance caps ``limit`` at 1000, we keep it small.
+BINANCE_CANDLE_LIMIT = 100
 # Derived from the advertised symbol universe so the watchlist and the fetch
 # allowlist can never drift apart again (they used to list 13 vs 2 pairs).
-KRAKEN_PAIRS: dict[str, str] = {info.symbol: info.provider_symbol for info in crypto_symbols()}
+BINANCE_PAIRS: dict[str, str] = {info.symbol: info.provider_symbol for info in crypto_symbols()}
 INTERVALS: tuple[int, ...] = (1, 3, 5, 15)
+
+
+def to_binance_symbol(pair: str) -> str:
+    """Convert an internal pair label (``BTC/USDT``) to a Binance symbol.
+
+    Binance klines take a single concatenated symbol (``BTCUSDT``), so the
+    ``/`` separator used on the UI side is removed here, never earlier.
+    """
+    return str(pair).strip().upper().replace("/", "").replace("-", "").replace(" ", "")
 
 
 class ChartSource(Protocol):
@@ -192,32 +209,43 @@ class CryptoShowcaseSource:
     enabled: bool = True
     session_based: bool = False
     http_get: Callable[..., Any] = requests.get
-    cache: ProviderCache = field(default_factory=lambda: ProviderCache(ttl=1.5))
+    cache: ProviderCache = field(
+        default_factory=lambda: ProviderCache(
+            ttl=1.5,
+            breaker_threshold=BINANCE_BREAKER_THRESHOLD,
+            breaker_reset=BINANCE_BREAKER_RESET,
+        )
+    )
     now: Callable[[], float] = lambda: time.time()
     timeout: float = 8.0
+    limit: int = BINANCE_CANDLE_LIMIT
 
     def symbols(self, settings: Settings | None) -> tuple[SymbolInfo, ...]:
         return crypto_symbols()
 
     def _pair(self, symbol: str) -> str:
         normalized = str(symbol).strip().upper()
-        if normalized not in KRAKEN_PAIRS:
+        if normalized not in BINANCE_PAIRS:
             raise SourceError(
                 "That symbol is not part of the crypto showcase pair list.",
                 code="unsupported_symbol",
             )
-        return KRAKEN_PAIRS[normalized]
+        return to_binance_symbol(BINANCE_PAIRS[normalized])
 
     def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
         pair = self._pair(symbol)
         provider_interval = 1 if interval in (1, 3) else interval
-        key = f"kraken:{pair}:{provider_interval}"
+        key = f"binance:{pair}:{provider_interval}"
 
         def load() -> RawSeries:
             try:
                 response = self.http_get(
-                    KRAKEN_OHLC_URL,
-                    params={"pair": pair, "interval": provider_interval},
+                    BINANCE_KLINES_URL,
+                    params={
+                        "symbol": pair,
+                        "interval": f"{provider_interval}m",
+                        "limit": self.limit,
+                    },
                     timeout=self.timeout,
                     headers={"User-Agent": "kite-alerts/1.0 (local dashboard)"},
                 )
@@ -227,7 +255,8 @@ class CryptoShowcaseSource:
                     "The crypto showcase is temporarily unavailable. Delayed NSE still works."
                 ) from None
             status = int(getattr(response, "status_code", 200) or 200)
-            if status == 429:
+            if status in (418, 429):
+                # 418 is Binance's temporary IP ban; both mean "back off".
                 raise SourceError(
                     "The crypto showcase is rate limited right now. Retrying shortly.",
                     retry_after=30.0,
@@ -243,24 +272,14 @@ class CryptoShowcaseSource:
                 raise SourceError(
                     "The crypto showcase sent an unreadable response. Retrying shortly."
                 ) from None
-            if not isinstance(payload, dict) or payload.get("error"):
+            if isinstance(payload, dict):
+                # Binance reports errors as {"code": ..., "msg": ...}.
                 raise SourceError(
                     "The crypto showcase is temporarily unavailable. Retrying shortly."
                 )
-            result = payload.get("result")
-            if not isinstance(result, dict):
+            if not isinstance(payload, list):
                 raise SourceError("The crypto showcase sent no candles.")
-            rows = result.get(pair)
-            if not isinstance(rows, list):
-                rows = next(
-                    (
-                        value
-                        for key, value in result.items()
-                        if key != "last" and isinstance(value, list)
-                    ),
-                    None,
-                )
-            candles = self._parse_rows(rows if isinstance(rows, list) else [])
+            candles = self._parse_rows(payload)
             if not candles:
                 raise SourceError("The crypto showcase returned no usable candles.")
             return RawSeries(
@@ -270,7 +289,7 @@ class CryptoShowcaseSource:
                 delay_seconds=_delay_seconds(candles, provider_interval, self.now()),
             )
 
-        result = self.cache.get(key, load, ttl=1.0 if provider_interval == 1 else 2.0)
+        result = self.cache.get(key, load)
         raw: RawSeries = result.value
         candles = resample_candles(raw.candles, interval) if interval == 3 else raw.candles
         return SourceSeries(
@@ -286,19 +305,25 @@ class CryptoShowcaseSource:
 
     @staticmethod
     def _parse_rows(rows: list[Any]) -> tuple[Candle, ...]:
+        """Parse Binance klines rows.
+
+        Each row is ``[openTimeMs, open, high, low, close, volume, closeTimeMs,
+        ...]``. Binance timestamps are milliseconds, so they are divided by
+        1000 to obtain the UTC epoch seconds every other adapter uses.
+        """
         candles: list[Candle] = []
         for row in rows:
-            if not isinstance(row, (list, tuple)) or len(row) < 8:
+            if not isinstance(row, (list, tuple)) or len(row) < 5:
                 continue
             try:
                 candles.append(
                     Candle(
-                        time=int(row[0]),
+                        time=int(int(row[0]) // 1000),
                         open=float(row[1]),
                         high=float(row[2]),
                         low=float(row[3]),
                         close=float(row[4]),
-                        volume=float(row[6]),
+                        volume=float(row[5]) if len(row) > 5 else 0.0,
                     )
                 )
             except (TypeError, ValueError):
@@ -551,14 +576,15 @@ def default_sources() -> dict[str, ChartSource]:
 
 
 __all__ = [
+    "BINANCE_KLINES_URL",
+    "BINANCE_PAIRS",
     "INTERVALS",
-    "KRAKEN_OHLC_URL",
-    "KRAKEN_PAIRS",
     "ChartSource",
     "CryptoShowcaseSource",
     "DelayedNSESource",
     "DemoSource",
     "KiteLiveSource",
     "default_sources",
+    "to_binance_symbol",
     "yfinance_history",
 ]

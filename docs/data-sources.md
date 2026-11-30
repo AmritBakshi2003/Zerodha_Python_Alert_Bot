@@ -69,31 +69,34 @@ messages are generic and never include a provider URL or response body.
 
 ## Crypto showcase
 
-**Provider.** [Kraken's public OHLC endpoint](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data):
-`https://api.kraken.com/0/public/OHLC` (documented public market data; no API key,
-no account, no secret). The adapter sends only fixed allowlisted parameters
-(`pair` and `interval`) to that fixed host; a user-supplied URL is impossible.
-Kraken documents a public-call rate of roughly one request per second and returns
-up to 720 candles, including the forming candle. The dashboard's short cache
-(about 1.5 s) and its 2-second live poll stay well below that.
+**Provider.** [Binance's public klines endpoint](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints):
+`https://api.binance.com/api/v3/klines` (public market data; no API key, no
+account, no secret). The adapter sends only fixed allowlisted parameters
+(`symbol`, `interval`, `limit`) to that fixed host; a user-supplied URL is
+impossible. The dashboard's short cache (1.5 s) and its 2-second live poll stay
+well below Binance's ~6000 request-weight/minute budget (a klines call weighs 2).
 
-**Pairs** (all verified against Kraken's public OHLC endpoint):
-`BTC -> XBTUSD`, `ETH -> ETHUSD`, `SOL -> SOLUSD`, `XRP -> XRPUSD`,
-`ADA -> ADAUSD`, `DOGE -> DOGEUSD`, `LINK -> LINKUSD`, `AVAX -> AVAXUSD`,
-`DOT -> DOTUSD`, `BCH -> BCHUSD`, `LTC -> LTCUSD`, `UNI -> UNIUSD`,
-`ATOM -> ATOMUSD`. The response's provider-specific key (for example
-`XXBTZUSD`) is accepted as well as the requested key.
+**Pairs** (all mapped from the advertised universe):
+`BTC -> BTCUSDT`, `ETH -> ETHUSDT`, `SOL -> SOLUSDT`, `XRP -> XRPUSDT`,
+`ADA -> ADAUSDT`, `DOGE -> DOGEUSDT`, `LINK -> LINKUSDT`, `AVAX -> AVAXUSDT`,
+`DOT -> DOTUSDT`, `BCH -> BCHUSDT`, `LTC -> LTCUSDT`, `UNI -> UNIUSDT`,
+`ATOM -> ATOMUSDT`. The internal pair label (`BTC/USDT`) is converted to the
+concatenated Binance symbol (`BTCUSDT`) only at the fetch call.
 
 **Timeframes.** 1, 5 and 15 minute are native; 3 minute is resampled from 1 minute.
-The forming candle is polled by the backend and pushed to the page every 2
-seconds (the page calls `/api/chart/live`; no provider URL reaches the browser).
+Binance klines return up to 100 requested candles with an `openTime` in
+milliseconds, which the adapter divides by 1000 to get the UTC epoch seconds
+every other source uses. The forming candle is polled by the backend and pushed
+to the page every 2 seconds (the page calls `/api/chart/live`; no provider URL
+reaches the browser).
 
 **Honesty.** The badge is blue `SHOWCASE`, never the NSE badge, and the copy says
 "Crypto showcase is not NSE data." ORB is marked unavailable because it is an NSE
 session rule; OI says "No OI data from this source".
 
-**Failure.** If Kraken is unreachable or rate-limits, the same cache/backoff/stale
-path applies. A failure here must never block Delayed NSE or the Demo.
+**Failure.** If Binance is unreachable, rate-limits (HTTP 429) or temporarily
+bans the IP (HTTP 418), the same cache/backoff/stale path applies. A failure here
+must never block Delayed NSE or the Demo.
 
 ## Demo replay
 
@@ -121,7 +124,7 @@ badges and the local-only design are not a licence.
 | Provider | Used for | Terms / documentation | Published limits |
 |---|---|---|---|
 | Yahoo Finance (via `yfinance`) | Delayed NSE | [Yahoo Terms of Service](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html); [`yfinance`](https://pypi.org/project/yfinance/) is an independent Apache-2.0 library, not a Yahoo product | No documented API, SLA or rate limit for this endpoint. The adapter self-limits: one fetch at a time per symbol/interval, 8 s cache, exponential backoff, 60 s circuit breaker |
-| Kraken | Crypto showcase | [Kraken public OHLC docs](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data); [Kraken legal](https://www.kraken.com/legal) | Public market data, no key. Documented public-call budget is roughly one request per second; the dashboard caches for 1.5 s and polls every 2 s |
+| Binance | Crypto showcase | [Binance public klines docs](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints); [Binance terms](https://www.binance.com/en/terms) | Public market data, no key. Published budget is ~6000 request weight/minute per IP; a klines call weighs 2. The dashboard caches for 1.5 s and polls every 2 s |
 
 **Honesty note for Yahoo.** The delayed-NSE path uses the public chart endpoint
 behind Yahoo Finance pages. Yahoo does not document or support it as an API for
@@ -137,7 +140,7 @@ shape changed:
 
 ```bash
 py -3 scripts/smoke_sources.py
-py -3 scripts/smoke_sources.py --provider kraken --interval 5
+py -3 scripts/smoke_sources.py --provider binance --interval 5
 ```
 
 It prints candle count, last-candle UTC time and the measured lag, and exits

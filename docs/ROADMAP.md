@@ -68,7 +68,7 @@ The project is built on strict design principles that must be maintained across 
   - UI conveniences: crosshair stats, zoom/pan, log scale, fullscreen, and branded PNG export.
 - **Multi-Source Data Adapters**:
   - `DelayedNSESource`: 15-minute delayed equity quotes via `yfinance` with query coalescing and in-memory TTL caching.
-  - `CryptoShowcaseSource`: Live demonstration feed using public Kraken OHLC data (BTC, ETH).
+  - `CryptoShowcaseSource`: Live demonstration feed using public Binance klines (13 crypto pairs).
   - `DemoSource`: Synthetic trading day replay.
   - Watchlist persistence in local git-ignored JSON (`data/chart_watchlist.json`).
   - IST-aware session clock with market state announcements (pre-open, open, closing countdown, weekend, holiday).

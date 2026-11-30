@@ -38,19 +38,19 @@ DEFAULT_NSE_SYMBOLS: tuple[str, ...] = (
 )
 
 CRYPTO_SYMBOLS: tuple[SymbolInfo, ...] = (
-    SymbolInfo("BTC", "BTC / USD", "XBTUSD"),
-    SymbolInfo("ETH", "ETH / USD", "ETHUSD"),
-    SymbolInfo("SOL", "SOL / USD", "SOLUSD"),
-    SymbolInfo("XRP", "XRP / USD", "XRPUSD"),
-    SymbolInfo("ADA", "ADA / USD", "ADAUSD"),
-    SymbolInfo("DOGE", "DOGE / USD", "DOGEUSD"),
-    SymbolInfo("LINK", "LINK / USD", "LINKUSD"),
-    SymbolInfo("AVAX", "AVAX / USD", "AVAXUSD"),
-    SymbolInfo("DOT", "DOT / USD", "DOTUSD"),
-    SymbolInfo("BCH", "BCH / USD", "BCHUSD"),
-    SymbolInfo("LTC", "LTC / USD", "LTCUSD"),
-    SymbolInfo("UNI", "UNI / USD", "UNIUSD"),
-    SymbolInfo("ATOM", "ATOM / USD", "ATOMUSD"),
+    SymbolInfo("BTC", "BTC / USD", "BTCUSDT"),
+    SymbolInfo("ETH", "ETH / USD", "ETHUSDT"),
+    SymbolInfo("SOL", "SOL / USD", "SOLUSDT"),
+    SymbolInfo("XRP", "XRP / USD", "XRPUSDT"),
+    SymbolInfo("ADA", "ADA / USD", "ADAUSDT"),
+    SymbolInfo("DOGE", "DOGE / USD", "DOGEUSDT"),
+    SymbolInfo("LINK", "LINK / USD", "LINKUSDT"),
+    SymbolInfo("AVAX", "AVAX / USD", "AVAXUSDT"),
+    SymbolInfo("DOT", "DOT / USD", "DOTUSDT"),
+    SymbolInfo("BCH", "BCH / USD", "BCHUSDT"),
+    SymbolInfo("LTC", "LTC / USD", "LTCUSDT"),
+    SymbolInfo("UNI", "UNI / USD", "UNIUSDT"),
+    SymbolInfo("ATOM", "ATOM / USD", "ATOMUSDT"),
 )
 
 DEMO_SYMBOL = SymbolInfo("DEMO:FUT", "DEMO:FUT", "DEMO:FUT")
