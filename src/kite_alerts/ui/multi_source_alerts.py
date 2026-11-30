@@ -21,6 +21,7 @@ from ..config.settings import RuleSettings, StrategyParams
 from ..core.calendar import SessionWindow
 from ..core.clock import to_ist_ts
 from ..core.models import Alert, Side
+from ..prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from .evaluator_bridge import evaluate  # injected for tests; see module
 
 SOURCE_ENV = "KITE_ALERTS_ALERT_SOURCES"
@@ -64,7 +65,29 @@ SOURCE_PROFILES: dict[str, AlertSourceProfile] = {
         rule_ids=("ema_cross", "rsi_zone", "macd"),
         min_agree=2,
     ),
+    # A3: opt-in prediction lanes. They reuse the same audited voting engine on
+    # already-cached candles; they are display-only heuristic signals, never a
+    # trained model or an external notification unless explicitly opted in.
+    "nse_model": AlertSourceProfile(
+        source_id="nse_model",
+        label="NSE model signals",
+        badge="DELAYED-MODEL",
+        market="NSE (delayed, model heuristic)",
+        rule_ids=("ema_cross", "rsi_zone", "macd"),
+        min_agree=2,
+    ),
+    "crypto_model": AlertSourceProfile(
+        source_id="crypto_model",
+        label="Crypto model signals",
+        badge="SHOWCASE-MODEL",
+        market="Crypto (public OHLC, model heuristic)",
+        rule_ids=("ema_cross", "rsi_zone", "macd"),
+        min_agree=2,
+    ),
 }
+
+#: Prediction source id -> chart source whose cached candles it evaluates.
+MODEL_FEED = {"nse_model": "nse_delayed", "crypto_model": "crypto_showcase"}
 
 
 def _csv_env(name: str, environ: Mapping[str, str] | None) -> tuple[str, ...]:
@@ -91,8 +114,25 @@ def enabled_sources(
     locally; the environment remains the source of truth on a hosted deploy.
     """
     if settings is not None and str(getattr(settings, "alert_sources", "") or "").strip():
-        return _csv_setting(settings.alert_sources, SOURCE_PROFILES)
-    return _csv_env(SOURCE_ENV, environ)
+        sources = _csv_setting(settings.alert_sources, SOURCE_PROFILES)
+    else:
+        sources = _csv_env(SOURCE_ENV, environ)
+    # A prediction profile flag alone activates its labelled signal lane; no
+    # second worker, store or poll loop is introduced. A saved Settings value
+    # takes precedence over the process environment, as with the other flags.
+    configured = getattr(settings, "prediction_profiles", "") if settings is not None else ""
+    if str(configured or "").strip():
+        enabled_profiles = tuple(
+            item
+            for raw in str(configured).split(",")
+            if (item := raw.strip()) in PREDICTION_PROFILES
+        )
+    else:
+        enabled_profiles = enabled_prediction_profiles(environ=environ)
+    for profile in enabled_profiles:
+        if profile in SOURCE_PROFILES and profile not in sources:
+            sources += (profile,)
+    return sources
 
 
 def notify_sources(

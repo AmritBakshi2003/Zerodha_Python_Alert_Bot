@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ...core.clock import to_ist
-from ...prediction.profiles import enabled_prediction_profiles
+from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
 from ..security import require_csrf_token, require_same_origin
@@ -30,7 +30,18 @@ def alerts_router(context: UiContext) -> APIRouter:
         status = context.status.snapshot()
         sources = enabled_sources(settings=context.settings)
         notify = notify_sources(settings=context.settings)
-        profiles = enabled_prediction_profiles()
+        configured = (
+            getattr(context.settings, "prediction_profiles", "") if context.settings else ""
+        )
+        profiles = (
+            tuple(
+                item
+                for raw in str(configured).split(",")
+                if (item := raw.strip()) in PREDICTION_PROFILES
+            )
+            if str(configured or "").strip()
+            else enabled_prediction_profiles()
+        )
         reasons: list[str] = []
         if not status.running:
             reasons.append("The bot process is not running (`kite-alerts run`).")

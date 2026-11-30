@@ -69,7 +69,7 @@ from .hosted import (
     is_hosted,
 )
 from .kite_connect import KiteConnectService, default_kite_factory
-from .multi_source_alerts import enabled_sources, notify_sources
+from .multi_source_alerts import MODEL_FEED, enabled_sources, notify_sources
 from .multi_source_store import MultiSourceAlertStore
 from .notifications import TelegramSetupService
 from .routes import (
@@ -179,6 +179,9 @@ class UiContext:
     def _source_candles(self, source: str) -> dict[str, list[dict[str, Any]]]:
         if self.chart is None:
             return {}
+        # Model lanes reuse the candles of their underlying market; the label
+        # applied to the resulting alert still comes from the model profile.
+        source = MODEL_FEED.get(source, source)
         result: dict[str, list[dict[str, Any]]] = {}
         for symbol in self._source_symbols(source):
             try:
