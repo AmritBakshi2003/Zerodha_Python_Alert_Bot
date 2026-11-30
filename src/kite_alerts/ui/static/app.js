@@ -295,7 +295,7 @@ function renderNews(items) {
   const feed = byId("news-feed");
   clear(feed);
   const shown = filterNews(items, newsQuery, newsRegion);
-  const status = byId("news-cache-status");
+  const status = byId("news-cache-dashboard-status");
   if (status) {
     status.textContent =
       shown.length + " of " + items.length + " cached headlines" +

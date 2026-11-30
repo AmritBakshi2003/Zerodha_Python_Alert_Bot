@@ -30,7 +30,7 @@ def test_dashboard_and_settings_have_distinct_cache_status_ids() -> None:
 
 def test_live_badge_is_recomputed_on_a_periodic_timer() -> None:
     js = (STATIC / "chart.js").read_text(encoding="utf-8")
-    timers = js[js.index("function startTimers()"):]
+    timers = js[js.index("function startTimers()") :]
     assert "badgeTimer" in timers
     assert "updateLiveBadge" in timers
     assert "10000" in timers or "FRESH_TICK_SECONDS" in timers
@@ -38,7 +38,9 @@ def test_live_badge_is_recomputed_on_a_periodic_timer() -> None:
 
 def test_png_export_uses_the_visible_badge_and_clips_safely() -> None:
     js = (STATIC / "chart.js").read_text(encoding="utf-8")
-    export = js[js.index("function exportPng()"):js.index("/* ---------------------------------------------------------------- init */")]
+    export = js[
+        js.index("function exportPng()") : js.index("function applyPreferencesToControls()")
+    ]
     assert 'byId("chart-badge").dataset.badge' in export or "badgeState(" in export
     assert "state.payload.badge" not in export
     assert "Math.max(14, canvas.width - 420)" in export

@@ -14,7 +14,7 @@ def test_settings_has_a_news_cache_panel() -> None:
         "news-cache-retention",
         "news-cache-custom-days",
         "news-cache-clear",
-        "news-cache-status",
+        "news-cache-settings-status",
     ):
         assert f'id="{control}"' in html
 

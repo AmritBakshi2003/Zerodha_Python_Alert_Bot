@@ -71,6 +71,7 @@ const state = {
   clockTimer: null,
   statusTimer: null,
   alertTimer: null,
+  badgeTimer: null,
   statusVisible: true,
   market: null,
   clockSeconds: 0,
@@ -1269,7 +1270,9 @@ function exportPng() {
   const canvas = state.chart.takeScreenshot();
   const context = canvas.getContext("2d");
   const colors = palette();
-  const badge = state.payload.badge || "DELAYED";
+  // Use the badge the user can actually see, not the original payload: the
+  // live badge can have aged to STALE/EXPIRED since the candles were loaded.
+  const badge = (byId("chart-badge") && byId("chart-badge").dataset.badge) || "DELAYED";
   context.fillStyle = colors.panel;
   context.fillRect(0, 0, canvas.width, 54);
   context.fillStyle = colors.text;
@@ -1285,7 +1288,7 @@ function exportPng() {
   context.fillText(
     "Latest candle " + state.payload.freshness.latest_time + " IST · exported " +
     new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }),
-    canvas.width - 420, 43,
+    Math.max(14, canvas.width - 420), 43,
   );
   const link = document.createElement("a");
   link.download = "kite-chart-" + state.source + "-" + state.symbol.replace(/[^A-Za-z0-9]+/g, "-") + ".png";
@@ -1444,6 +1447,15 @@ function startTimers() {
         refreshClock();
       }
     }, 30000);
+  }
+  if (state.badgeTimer === null) {
+    // Re-evaluate tick age even when the feed goes completely quiet: a LIVE
+    // badge must never survive past the freshness window without a tick.
+    state.badgeTimer = window.setInterval(function () {
+      if (isVisible()) {
+        updateLiveBadge();
+      }
+    }, 10000);
   }
 }
 

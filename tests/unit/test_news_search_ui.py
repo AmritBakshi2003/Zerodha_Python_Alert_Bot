@@ -9,7 +9,7 @@ STATIC = Path(__file__).resolve().parents[2] / "src" / "kite_alerts" / "ui" / "s
 
 def test_dashboard_has_search_and_preset_controls() -> None:
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for control in ("news-search", "news-search-presets", "news-cache-status"):
+    for control in ("news-search", "news-search-presets", "news-cache-dashboard-status"):
         assert f'id="{control}"' in html
 
 
