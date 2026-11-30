@@ -581,6 +581,9 @@ async function loadNewsKeywords() {
 function renderNewsKeywords(items) {
   const list = byId("news-keyword-list");
   clear(list);
+  const enabled = items.filter(function (item) { return item.enabled; }).length;
+  byId("news-keyword-count").textContent =
+    items.length + " total · " + enabled + " enabled · " + (items.length - enabled) + " disabled";
   if (!items.length) {
     list.appendChild(make("li", "muted", "No keywords yet."));
     return;
@@ -590,6 +593,10 @@ function renderNewsKeywords(items) {
     const pick = make("input", "news-keyword-pick");
     pick.type = "checkbox";
     pick.value = String(item.id);
+    // The checked set mirrors the active rules that actually filter the RSS
+    // feed, so an enabled keyword is selected on first render. Users can untick
+    // to narrow a Disable / Delete selection without changing its enabled bit.
+    pick.checked = Boolean(item.enabled);
     pick.setAttribute("aria-label", "Select keyword " + item.keyword);
     chip.appendChild(pick);
     chip.appendChild(make("span", "news-keyword-label", item.keyword));
@@ -606,10 +613,22 @@ function selectedKeywordIds() {
     .filter(function (id) { return Number.isInteger(id); });
 }
 
+function allKeywordIds() {
+  return Array.from(document.querySelectorAll(".news-keyword-pick"))
+    .map(function (box) { return Number(box.value); })
+    .filter(function (id) { return Number.isInteger(id); });
+}
+
 async function bulkKeyword(action) {
-  const ids = selectedKeywordIds();
+  // Enable means "make every rule active", regardless of the checkbox
+  // selection. Disable and Delete still act only on the ticked chips.
+  const ids = action === "enable" ? allKeywordIds() : selectedKeywordIds();
   if (!ids.length) {
-    setStatus(byId("settings-status"), "Select at least one keyword first.", "error");
+    setStatus(
+      byId("settings-status"),
+      action === "enable" ? "No keywords to enable." : "Select at least one keyword first.",
+      "error"
+    );
     return;
   }
   try {
@@ -858,7 +877,7 @@ async function load() {
 export function initSettings() {
   byId("news-keyword-form").addEventListener("submit", addNewsKeyword);
   byId("news-keywords-disable").addEventListener("click", function () { bulkKeyword("disable"); });
-  byId("news-keywords-enable").addEventListener("click", function () { bulkKeyword("enable"); });
+  byId("news-keywords-enable-all").addEventListener("click", function () { bulkKeyword("enable"); });
   byId("news-keywords-delete").addEventListener("click", function () { bulkKeyword("delete"); });
   loadNewsKeywords();
   const actions = ["settings-save", "settings-check", "telegram-find", "test-alert-button"];
