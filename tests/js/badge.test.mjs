@@ -58,6 +58,7 @@ test("a live feed with no tick yet is stale, never LIVE", () => {
 test("every feed state maps to its documented badge", () => {
   const expected = {
     connecting: ["Connecting...", "CONNECTING", "is-waiting"],
+    simulated: ["SIMULATED", "SIMULATED", ""],
     stale: ["Stale", "STALE", "is-stale"],
     market_closed: ["Market closed", "CLOSED", "is-waiting"],
     token_expired: ["Token expired", "EXPIRED", ""],
