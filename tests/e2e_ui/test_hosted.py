@@ -180,7 +180,13 @@ class TestHostedDashboard:
             page.on("request", lambda request: opened.append(request.url))
 
             page.goto(hosted_server.base_url, wait_until="load")
-            page.locator("#chart-source").wait_for(state="visible")
+            # The source options are populated asynchronously after /api/about
+            # resolves. Waiting for visibility alone races on slower CI runners
+            # and reads "" before the demo option is selected (PR #58 CI).
+            page.wait_for_function(
+                "() => document.getElementById('chart-source').value === 'demo'",
+                timeout=10000,
+            )
             assert page.locator("#chart-source").input_value() == "demo"
 
             options = page.locator("#chart-source option").evaluate_all(
