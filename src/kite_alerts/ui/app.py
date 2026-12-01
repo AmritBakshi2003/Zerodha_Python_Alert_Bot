@@ -232,14 +232,27 @@ class UiContext:
     def in_market_signals_scope(self, source: str, symbol: str) -> bool:
         """Whether a stored row belongs to the Market signals scope.
 
-        Unlike ``in_alert_scope``, this returns ``False`` when no pairs are
-        explicitly enabled, so the Market signals section stays empty until
-        the user clicks "Enable alerts for this chart" for specific pairs.
+        If explicit source+symbol pairs are enabled (via the chart opt-in),
+        filter by those pairs. Otherwise, fall back to source-level opt-in
+        from the .env KITE_ALERTS_ALERT_SOURCES setting.
         """
-        if not self.runtime_alert_pairs:
-            return False
-        base = MODEL_FEED.get(str(source), str(source))
-        return (base, str(symbol)) in self.runtime_alert_pairs
+        if self.runtime_alert_pairs:
+            base = MODEL_FEED.get(str(source), str(source))
+            return (base, str(symbol)) in self.runtime_alert_pairs
+        # No explicit pairs enabled: fall back to source-level opt-in
+        # (the source must be in the enabled sources from .env or runtime)
+        return str(source) in self._active_market_sources()
+
+    def _active_market_sources(self) -> set[str]:
+        """Sources opted in via .env or the session's runtime toggle."""
+        return {
+            item
+            for item in (
+                *enabled_sources(settings=self.settings),
+                *self.runtime_alert_sources,
+            )
+            if item in SOURCE_PROFILES and item != "kite_live"
+        }
 
     def _alert_symbols(self, source: str) -> tuple[str, ...]:
         """Symbols to evaluate: explicit pairs first, full universe otherwise."""

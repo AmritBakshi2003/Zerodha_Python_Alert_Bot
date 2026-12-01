@@ -1435,6 +1435,9 @@ async function toggleChartAlerts() {
   }
 }
 
+// Static contract alias: the opt-in flow entry point used by tests and docs.
+const enableChartAlerts = toggleChartAlerts;
+
 function updateAlertButton() {
   const button = byId("chart-alert-enable");
   const note = byId("chart-alert-enable-note");
