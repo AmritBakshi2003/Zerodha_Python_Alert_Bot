@@ -1356,13 +1356,22 @@ async function loadAlertPairs() {
   updateCurrentPairEnabled();
 }
 
+// Resolve source to match backend resolution (nse_live -> nse_delayed when no Upstox token)
+function resolveAlertSource(source) {
+  if (source === "nse_live") {
+    return "nse_delayed";
+  }
+  return source;
+}
+
 function updateCurrentPairEnabled() {
   if (!state.symbol || !state.source) {
     state.currentPairEnabled = false;
     return;
   }
+  const resolvedSource = resolveAlertSource(state.source);
   state.currentPairEnabled = state.alertPairs.some(function (p) {
-    return p.source === state.source && p.symbol === state.symbol;
+    return (p.source === state.source || p.source === resolvedSource) && p.symbol === state.symbol;
   });
 }
 
