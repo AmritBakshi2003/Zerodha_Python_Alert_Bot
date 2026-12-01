@@ -227,14 +227,16 @@ async function refreshStatus() {
   try {
     const data = await api("/api/status");
     setBotStatus(data.status || {});
-    // Bot strip uses the bot's own journal counts (kite_live), not the chart's selected source.
+    // Bot strip uses the bot's own journal counts (kite_live).
     const today = data.today || {};
     byId("chart-count-buys").textContent = String(today.buys || 0);
     byId("chart-count-sells").textContent = String(today.sells || 0);
+    byId("chart-alert-count").textContent = "Alerts: " + String(today.total || 0);
   } catch (error) {
     setBotStatus({ running: false, label: "dashboard not responding" });
     byId("chart-count-buys").textContent = "0";
     byId("chart-count-sells").textContent = "0";
+    byId("chart-alert-count").textContent = "Alerts: 0";
   }
   await refreshAlerts();
 }
@@ -305,7 +307,6 @@ async function refreshAlerts() {
   const latestEl = byId("chart-alert-latest");
   latestEl.dataset.side = latest ? String(latest.side || "").toUpperCase() : "";
   latestEl.textContent = formatLatestAlertIndicator(latest);
-  byId("chart-alert-count").textContent = "Alerts: " + rows.length;
 }
 
 /* ------------------------------------------------------------- data sources */
