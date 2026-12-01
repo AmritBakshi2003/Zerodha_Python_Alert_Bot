@@ -19,7 +19,7 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 M7+M8 (this branch): alert retention trimmed to the current + previous IST day (M7)
 and dashboard feeds paginated at 10 items per page (M8). Full gate green on this
-branch: full suite passing, coverage **92.58%** (floor 85%), `ruff check`,
+branch: full suite passing, coverage **92.54%** (floor 85%), `ruff check`,
 `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm
 (42 tests) clean.
 
