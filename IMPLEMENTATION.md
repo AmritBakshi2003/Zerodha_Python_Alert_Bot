@@ -23,10 +23,17 @@ branch: full suite passing, coverage **92.54%** (floor 85%), `ruff check`,
 `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm
 (42 tests) clean.
 
-M10 (PLANNED — pending owner `approve <phase>`): watchlist-scoped, source+symbol
-alert lanes and a fix for the "active chart shows no alert" investigation. The new
-findings behind it are recorded in §2.O; the proposed scope is in §5 (M10). No code
-for M10 has been written on this branch — documentation only.
+M10 (this branch, `fix/m10-watchlist-alert-scope`): source+symbol alert lanes and
+the active-chart visibility fix. Labelled alerts are now opt-in per pair: the
+Chart page and the watchlist add one `source:symbol` pair at a time, the worker
+evaluates only those pairs, and both dashboard feeds inherit the same scope.
+`/api/chart/alerts` resolves fallback lanes (`nse_live` → `nse_delayed`), the
+marker timestamp has a pinned ISO→epoch helper, `latest` is no longer
+page-relative, and the news pager fetches real server pages. Full gate green:
+coverage **92.63%** (floor 85%), ruff/format, black, mypy, alerts-only and npm
+(45 tests). Live HTTP check: opting into `crypto_showcase:BTC` narrowed today's
+feed from 168 rows across 12 pairs to 3 rows, BTC only; news served two distinct
+10-row pages from a total of 21. Findings O1–O7 in §2.O; scope in §5 (M10).
 
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
@@ -393,18 +400,17 @@ symbols, asserting the correct badge/market/min_agree/oi policy on every row.
 Failing-first: the manual-refresh endpoint and cross-profile labelling are covered
 by new tests in `test_news_refresh.py` and `test_multi_source_alerts.py`.
 
-M10 (PLANNED, owner suggestion): the owner asked why alerts for unneeded charts
-sources/symbols are computed and shown at all, and suggested that the Chart page
-watchlist (source+symbol pairs the user actually added) should become the alert
-scope: only those combinations should produce alerts and appear in the Market
-Signals feed and the Alerts page. The existing **Enable alerts** control should be
-reused differently (per source+symbol instead of per source). A separate report:
-on the Chart page the alert of the *active* chart is not visible — only source,
-symbol and open/close-level price context appear. Investigation found three
-plausible causes (resolved-lane mismatch, marker time parsing, exact symbol
-matching), recorded as O6 in §2.O; none has been reproduced live per source/symbol
-yet. Owner decision needed: (a) watchlist-driven scope vs manual per-symbol enable,
-and (b) which source/symbol showed the missing alert, to confirm the root cause.
+M10 (this branch, owner suggestion): alerts are now opt-in per `source+symbol`,
+not per whole source. The Chart page's source/symbol selection and the watchlist
+add/remove controls add one `source:symbol` pair to `runtime_alert_pairs`;
+`UiContext._alert_symbols()` narrows the worker to those pairs and both
+`/api/ui-alerts/today` and `/api/alerts/history` inherit the same scope. A source
+with no pairs keeps the previous whole-universe behaviour, so `.env` opt-ins and
+the dashboard's source-level "Enable alerts" button are unchanged. The active
+chart now finds alerts stored under a fallback lane (`/api/chart/alerts` resolves
+the source and returns it as `resolved`), markers use a pinned ISO→epoch helper,
+and symbol identity is exact between chart selection and alert rows. Failing-first
+evidence and the unresolved owner-side reproduction are recorded in §2.O / §5.
 
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
@@ -656,13 +662,14 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M7 alert retention -> current + previous IST day | **DONE** (M7, this branch) | `ui/multi_source_store.py`, `ui/alert_worker.py`, `ui/routes/alerts.py`, `ui/static/{index.html,app.js}`, `tests/unit/{test_alert_retention,test_multi_source_alerts,test_multi_source_static,test_source_alert_worker,test_ui_api}.py` |
 | M8 dashboard feed paging (10 per page + next) | **DONE** (M8, this branch) | `ui/routes/{alerts,news}.py`, `news/store.py`, `ui/static/{index.html,app.js}` |
 | M9 manual news refresh + all-source alert verification | **DONE** (M9, this branch) | `ui/routes/news.py`, `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_news_refresh,test_multi_source_alerts}.py` |
-| O1 page-relative `latest` on `/api/ui-alerts/today` | **RECORDED** — not fixed on this branch | §2.O, `ui/routes/alerts.py` |
-| O2 news next-page driven by browser cache only | **RECORDED** — not fixed on this branch | §2.O, `ui/static/app.js` |
-| O3 news pager data-source inconsistency | **RECORDED** — not fixed on this branch | §2.O, `ui/static/app.js` |
-| O4 cosmetic `.feed-pager` CSS + pager indentation | **RECORDED** — not fixed on this branch | §2.O, `ui/static/{app.js,styles.css}` |
-| O5 recurring date fragility in news fixtures | **RECORDED** — not fixed on this branch | §2.O, `tests/unit/test_news_*.py` |
-| O6 active-chart alert not visible (three hypotheses) | **RECORDED** — reproduction pending per source/symbol | §2.O, `ui/static/{chart.js,chart_alerts.js,dom.js,format.js}` |
-| O7 alert lanes are per-source, not per source+symbol; watchlist not wired to alerts | **RECORDED** — M10 design pending owner approval | §2.O, §5 (M10) |
+| O1 page-relative `latest` on `/api/ui-alerts/today` | **DONE** (M10) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
+| O2 news next-page driven by browser cache only | **DONE** (M10) | `ui/static/{app.js,news_cache.js}`, `tests/js/news_cache.test.mjs` |
+| O3 news pager data-source inconsistency | **DONE** (M10) | `ui/static/app.js` (one cache), `tests/unit/test_multi_source_static.py` |
+| O4 cosmetic `.feed-pager` CSS + pager indentation | **DONE** (M10) | `ui/static/{index.html,styles.css}` |
+| O5 recurring date fragility in news fixtures | **DONE** (M10) | `tests/unit/test_news_*.py` (injected `now`) |
+| O6 active-chart alert not visible (resolved lane + marker epoch) | **DONE** (M10; original owner-side report still UNVERIFIED) | `ui/routes/chart.py`, `ui/static/{chart.js,chart_alerts.js}`, `tests/{js/chart_alerts.test.mjs,unit/test_m10_alert_scope.py}` |
+| O7 alert lanes per source+symbol, watchlist wired to alerts | **DONE** (M10; live browser check UNVERIFIED) | `ui/{app.py,routes/{alerts,chart}.py,static/chart.js}`, `tests/unit/{test_m10_alert_scope,test_multi_source_static}.py` |
+| M10 source+symbol alert scope + active-chart visibility | **DONE** (M10, this branch) | §5 (M10) |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -1709,10 +1716,12 @@ this so the phased plan matches what will actually be built next.
 
 ## 2.O Findings from the M7–M9 review and the M10 investigation (2026-12-01)
 
-These are new, recorded findings — **none of them was silently fixed on this
-branch**. O1–O5 came from reviewing M7/M8; O6–O7 from the chart-alert display
-investigation and the owner's watchlist suggestion. Severity is a working
-assessment, not a merged fix.
+O1–O5 came from reviewing M7/M8; O6–O7 from the chart-alert display
+investigation and the owner's watchlist suggestion. They were first recorded
+with failing-first tests on `fix/m10-watchlist-alert-scope` (commit `5ae4641`)
+and then fixed on that branch; the table in §0 marks which are done. O6's exact
+owner-side report (which source/symbol lost its alert) is still UNVERIFIED —
+the three identified causes were fixed, not reproduced from the original case.
 
 ### O1 — MED — `latest` on `/api/ui-alerts/today` is page-relative
 
@@ -2326,51 +2335,62 @@ dashboard must actually serve the H1 build.
 
 Rollback: revert to the pre-H1 deployment.
 
-### M10 — watchlist-scoped alert lanes + active-chart visibility (PLANNED)
+### M10 — source+symbol alert lanes + active-chart visibility (this branch)
 
-**Status: planned, NOT started.** Owner request (2026-12-01): alerts should only
-be computed and shown for the source+symbol combinations the user actually needs;
-use the Chart page watchlist for that, reuse the **Enable alerts** control, and
-fix the missing active-chart alert. Findings O1–O7 in §2.O are the input. Per
-AGENTS.md rule 7, this gets its own `fix/<phase-name>` branch from `main`, one
-PR, and a stop for owner review — no implementation before `approve M10`.
+**Status: implemented on `fix/m10-watchlist-alert-scope`** from `main` at
+`0f4102c` (after PR #61 merged). Owner request (2026-12-01): alerts should only
+be computed and shown for the source+symbol combinations the user actually
+needs; use the Chart page watchlist for that, reuse the **Enable alerts**
+control, and fix the missing active-chart alert. Findings O1–O7 in §2.O.
 
-Owner decisions needed before starting:
-1. **Scope model** — (a) the watchlist itself becomes the alert scope
-   (adding/removing a source+symbol adds/removes its lane), or (b) keep manual
-   opt-in but make **Enable alerts** per source+symbol from the active chart.
-   Recommend (a): it matches the owner's wording and avoids a second list to
-   maintain. Both models must keep "bot alerts only, no order/trade code" and
-   all label/no-notify guarantees intact.
-2. **Reproduce O6** — which source/symbol lost its alert, and did the same row
-   appear in the dashboard Market Signals feed? This decides between the
-   resolved-lane fix, the marker-time fix and the symbol-identity fix.
+Decision taken: **watchlist-driven scope plus per-pair enable** — the watchlist
+add/remove calls add/remove an alert pair, and selecting a source+symbol on the
+Chart page opts into that exact pair (`POST /api/alerts/sources` with `symbol`).
+A source with no pairs keeps its previous whole-universe behaviour, so `.env`
+opt-ins and the dashboard's source-level button still work. Bot/Area 1 is
+untouched.
 
-Planned scope (subject to the decisions above):
-1. **Failing-first tests** for O1 (`latest` with offset), O6 (resolved lane,
-   marker time/symbol match) and O7 (watchlist-scoped worker sources). Paste
-   the failing output into the PR before any fix.
-2. **Active-chart visibility (O6)** — resolve the alert lane consistently in
-   `/api/chart/alerts` (or normalise at write time) so a fallback source and its
-   chart agree; pin `alert.ts` → marker epoch conversion with a Node test; make
-   symbol identity explicit and document it in the chart symbols contract.
-3. **Watchlist-scoped lanes (O7)** — replace per-source expansion with the
-   watchlist's source+symbol pairs; **Enable alerts** on the chart enables the
-   current source+symbol; the dashboard feed and Alerts page inherit the same
-   scope (existing source/symbol filters stay). No new Kite key, no external
-   notification channel, delayed/crypto/simulated rows stay labelled.
-4. **Smaller findings** — O2 server-driven news paging, O3 one news cache,
-   O4 `.feed-pager` CSS + indentation, O5 injectable fixture clocks.
+Implementation:
+1. **Failing-first tests** — `tests/unit/test_m10_alert_scope.py` (5 failures:
+   `assert 'ETH' == 'SOL'`, `KeyError: 'resolved'`, `KeyError: 'pairs'` twice,
+   `['ETH','BTC'] == ['BTC']`) and two JS test files missing `markerEpoch` /
+   news paging exports (commit `5ae4641` before the fix).
+2. **Active-chart visibility (O6)** — `/api/chart/alerts` resolves the requested
+   source via `UiContext.resolve_alert_source()` and returns `resolved`;
+   `alertsForSelection(rows, source, symbol, resolvedSource)` accepts the
+   serving lane (and its model lane). `markerEpoch()` in `chart_alerts.js`
+   converts an ISO/epoch `ts` to a true UTC epoch second, with `null` for
+   unparseable stamps; `chart.js` uses it instead of `new Date(...)`.
+3. **Per-pair scope (O7)** — `UiContext.runtime_alert_pairs`,
+   `enable_alert_pair` / `disable_alert_pair` / `in_alert_scope` /
+   `_alert_symbols`; `_source_candles` and `_configure_source_worker` honour
+   pairs; `/api/alerts/sources` reports `pairs`; `/api/ui-alerts/today` and
+   `/api/alerts/history` filter labelled rows to the pairs (bot rows excluded).
+   Chart source/symbol selection and watchlist add/remove opt in/out one pair;
+   the new **Enable alerts for this chart** button in the chart's Latest alerts
+   panel makes the same per-pair opt-in explicit and confirms it on screen.
+4. **Smaller findings** — O1 `latest = filtered[0]`; O2/O3 `loadNewsPage()`
+   fetches the requested 10-row window from the server `total`/`offset`, with
+   one `newsCache` (pure helpers `newsTotalPages`/`newsPageWindow`/
+   `clampNewsPage` in `news_cache.js`); O4 `.feed-pager` CSS + markup
+   indentation; O5 news fixtures pass an injected `now`.
 
-Out of scope: CONFLICT_POLICY / MIN_AGREE defaults, badge system, the 30 s
-worker poll, the "last candle advances" guard, OI/ORB profiles, bot/Area 1
-logic and the bot store's 365-day CLI retention.
+Out of scope (unchanged): CONFLICT_POLICY / MIN_AGREE defaults, badge system,
+the 30 s worker poll, the "last candle advances" guard, OI/ORB profiles,
+bot/Area 1 logic and the bot store's 365-day CLI retention.
 
-Acceptance gate: full `py -3 -m pytest --cov=kite_alerts -q` (floor 85%),
-`ruff check` + `ruff format --check`, `black --check`, `mypy src/kite_alerts`,
-`pytest tests/test_alerts_only.py -q`, `npm test`, `node --check app.js`; live
-check that enabling only one watchlisted source+symbol produces only that
-alert lane; UNVERIFIED list in the PR for anything not executed on this machine.
+Acceptance gate (actual results): full `py -3 -m pytest --cov=kite_alerts -q`
+green, coverage **92.63%** (floor 85%); `ruff check` + `ruff format --check`,
+`black --check`, `mypy src/kite_alerts`, `pytest tests/test_alerts_only.py -q`
+(40) and `npm test` (45) green; `node --check` on `app.js`, `chart.js`,
+`chart_alerts.js` and `news_cache.js` green. Live HTTP check on
+`127.0.0.1:8766`: `/api/alerts/sources` went from `pairs: []` to
+`['crypto_showcase:BTC']` and `/api/ui-alerts/today` from 168 rows across 12
+symbols to 3 rows, BTC only; `/api/news` served 10 distinct rows on each of
+offset 0 and 10 from `total: 21`; `/api/chart/alerts?source=nse_live` returned
+`resolved: nse_delayed`; the served JS exposes `markerEpoch` and
+`newsPageWindow`. The owner's original O6 report and the browser-UI interaction
+(watchlist clicks) remain UNVERIFIED (§8.1).
 
 ---
 
@@ -2504,13 +2524,16 @@ route through it.
       (now partly superseded by the hosted/demo surfaces, which are offline).
 - [ ] Whether the hosted `yfinance` timezone cache relocation to `/tmp` is enough
       for the real delayed-NSE fetch on the serverless filesystem.
-- [ ] O6: the active-chart missing-alert report has NOT been reproduced against a
-      specific source/symbol on this machine; the three causes in §2.O are
-      hypotheses. Owner input (source, symbol, whether the row appeared in
-      Market Signals) is required before fixing (M10).
-- [ ] O7: watchlist-scoped alert lanes are a plan only (§5 M10); no decision has
-      been made between watchlist-driven scope and manual per-symbol enable, and
-      no live browser check of the resulting scope has been performed.
+- [ ] O6: the owner's original "active chart shows no alert" report was never
+      tied to a specific source/symbol on this machine. M10 fixed the three
+      identified causes (resolved lane, marker epoch, exact symbol identity)
+      with offline tests, but the original case has not been re-checked live.
+      Owner input (source, symbol, and whether the row appeared in Market
+      Signals) is still welcome to confirm the fix.
+- [ ] O7: a live HTTP check confirmed the API scope (one pair → only that
+      pair's rows), but the browser interaction itself (chart source/symbol
+      selection and watchlist Add/Remove clicks updating the pager) has not
+      been driven in a real browser on this machine.
 
 ### 8.2 Risks of this plan
 

@@ -51,7 +51,7 @@ def test_disabling_and_adding_rules_changes_the_next_poll(tmp_path: Path) -> Non
     store = NewsStore(tmp_path / "news.db")
     rally = store.add_keyword("rally")
     asyncio.run(_worker(store, [RALLY]).step())
-    assert [row["title"] for row in store.recent()] == [
+    assert [row["title"] for row in store.recent(now=NOW)] == [
         "Index rally lifts markets to a record high"
     ]
 
@@ -59,7 +59,7 @@ def test_disabling_and_adding_rules_changes_the_next_poll(tmp_path: Path) -> Non
     store.add_keyword("IPO")
     asyncio.run(_worker(store, [IPO]).step())
 
-    titles = [row["title"] for row in store.recent()]
+    titles = [row["title"] for row in store.recent(now=NOW)]
     assert "A new IPO opens for subscription today" in titles
     message = "a disabled keyword must stop matching fresh headlines"
     assert "Another rally extends the winning streak" not in titles, message
@@ -79,4 +79,4 @@ def test_settings_api_mutation_reaches_the_worker_store(tmp_path: Path) -> None:
 
     assert not next(row for row in store.keywords() if row["keyword"] == "IPO")["enabled"]
     asyncio.run(_worker(store, [IPO]).step())
-    assert store.recent() == [], "the disabled rule must not store its headline"
+    assert store.recent(now=NOW) == [], "the disabled rule must not store its headline"

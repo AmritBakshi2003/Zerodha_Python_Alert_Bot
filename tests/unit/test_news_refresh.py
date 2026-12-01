@@ -61,7 +61,7 @@ class TestRefreshIfEmpty:
         stored = asyncio.run(worker.refresh_if_empty())
         assert stored == 1
         assert calls == [FEED.url]
-        assert len(store.recent()) == 1
+        assert len(store.recent(now=NOW)) == 1
 
     def test_skips_fetch_when_items_already_exist(self, tmp_path: Path) -> None:
         store = _store(tmp_path / "news.db")

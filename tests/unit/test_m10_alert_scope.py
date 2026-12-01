@@ -1,8 +1,9 @@
 """M10: active-chart alert visibility and source+symbol alert scope.
 
-Failing-first coverage for O1 (page-relative ``latest``), O6 (the chart queries
-the raw source while the worker stores under the resolved lane) and O7 (alerts
-are currently opt-in per source, never per source+symbol).
+Failing-first coverage for O1 (page-relative ``latest``), O6 (the chart queried
+the raw source while the worker stored under the resolved lane) and O7 (alerts
+were opt-in per source, never per source+symbol). All five failed on the base
+commit and pass after the M10 fix.
 
 Everything here is offline: a temporary SQLite store, an injected clock and no
 background worker thread.
@@ -53,9 +54,7 @@ def quiet_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestO1LatestAcrossPages:
-    def test_latest_is_the_newest_row_not_the_first_row_of_the_page(
-        self, tmp_path: Path
-    ) -> None:
+    def test_latest_is_the_newest_row_not_the_first_row_of_the_page(self, tmp_path: Path) -> None:
         context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
         now = _now()
         _record(context, "crypto_showcase", "BTC", now)
@@ -78,7 +77,9 @@ class TestO6ActiveChartVisibility:
         context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
         # nse_live is served by nse_delayed when the Upstox token is absent.
         monkeypatch.setattr(
-            context, "resolve_alert_source", lambda source: "nse_delayed" if source == "nse_live" else source
+            context,
+            "resolve_alert_source",
+            lambda source: "nse_delayed" if source == "nse_live" else source,
         )
         _record(context, "nse_delayed", "NSE:TEST", _now())
 
@@ -127,15 +128,20 @@ class TestO7SourceSymbolScope:
         _record(context, "crypto_showcase", "ETH", now + pd.Timedelta(minutes=1))
 
         with DashboardClient(create_app(context), base_url=BASE_URL) as client:
-            assert client.post(
-                "/api/alerts/sources",
-                json={"source": "crypto_showcase", "symbol": "BTC", "enabled": True},
-            ).status_code == 200
+            assert (
+                client.post(
+                    "/api/alerts/sources",
+                    json={"source": "crypto_showcase", "symbol": "BTC", "enabled": True},
+                ).status_code
+                == 200
+            )
             today = client.get("/api/ui-alerts/today").json()
             history = client.get("/api/alerts/history", params={"source": "crypto_showcase"}).json()
+            labelled = client.get("/api/ui-alerts").json()
 
         assert [row["symbol"] for row in today["items"]] == ["BTC"]
         assert [row["symbol"] for row in history["items"]] == ["BTC"]
+        assert [row["symbol"] for row in labelled["items"]] == ["BTC"]
 
     def test_watchlist_add_and_remove_sync_the_alert_scope(
         self, tmp_path: Path, quiet_worker: None, monkeypatch: pytest.MonkeyPatch
@@ -150,7 +156,9 @@ class TestO7SourceSymbolScope:
             assert added.status_code == 200, added.text
             pairs = client.get("/api/alerts/sources").json()["pairs"]
             removed = client.request(
-                "DELETE", "/api/chart/watchlist", json={"source": "nse_delayed", "symbol": "NSE:INFY"}
+                "DELETE",
+                "/api/chart/watchlist",
+                json={"source": "nse_delayed", "symbol": "NSE:INFY"},
             )
             assert removed.status_code == 200, removed.text
             after = client.get("/api/alerts/sources").json()["pairs"]
