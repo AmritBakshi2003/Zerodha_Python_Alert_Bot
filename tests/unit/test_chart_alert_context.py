@@ -22,6 +22,23 @@ def test_two_alert_areas_exist() -> None:
     assert 'id="chart-alert-latest"' in summary
 
 
+def test_latest_alert_indicator_uses_theme_aware_presentation() -> None:
+    html = HTML.read_text(encoding="utf-8")
+    css = Path("src/kite_alerts/ui/static/styles.css").read_text(encoding="utf-8")
+    js = CHART.read_text(encoding="utf-8")
+    refresh = js.split("async function refreshAlerts()", 1)[1].split("/* ---", 1)[0]
+
+    assert 'class="chart-alert-latest"' in html
+    assert 'id="chart-alert-latest" data-side=""' in html
+    assert 'class="muted small chart-alert-line" id="chart-alert-detail"' in html
+    assert 'style="margin-left:auto;"' not in html
+    assert ".chart-alert-panel summary .chart-alert-latest" in css
+    assert '.chart-alert-latest[data-side="BUY"] { color: var(--buy); }' in css
+    assert '.chart-alert-latest[data-side="SELL"] { color: var(--sell); }' in css
+    assert "latestEl.dataset.side" in refresh
+    assert "latestEl.style.color" not in refresh
+
+
 def test_chart_alerts_use_the_labelled_endpoint_and_clock() -> None:
     js = CHART.read_text(encoding="utf-8")
     function = js.split("async function refreshAlerts()", 1)[1].split("/* ---", 1)[0]
