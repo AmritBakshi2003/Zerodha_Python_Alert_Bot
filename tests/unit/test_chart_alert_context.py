@@ -12,7 +12,9 @@ ROUTES_ALERTS = Path("src/kite_alerts/ui/routes/alerts.py")
 def test_two_alert_areas_exist() -> None:
     html = HTML.read_text(encoding="utf-8")
     assert 'id="alert-feed"' in html  # Dashboard/bot alerts area
-    assert 'id="chart-alert-feed"' in html  # chart source/symbol area
+    assert (
+        'id="chart-alert-feed"' not in html
+    )  # chart feed removed; only summary/detail/indicator remain
     assert 'id="chart-alert-summary"' in html  # short collapsed line
     assert 'id="chart-alert-detail"' in html  # full line when expanded
     assert 'id="chart-alert-latest"' in html  # small latest Buy/Sell indicator

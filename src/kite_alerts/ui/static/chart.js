@@ -5,7 +5,7 @@
  * alert: this module has no notifier or alert-store call at all.
  */
 
-import { alertRow, api, byId, clear, make, show } from "./dom.js";
+import { api, byId, clear, make, show } from "./dom.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
 import {
   countToday,
@@ -241,12 +241,10 @@ async function refreshStatus() {
 
 async function refreshAlerts() {
   const requested = { source: state.source, symbol: state.symbol };
-  const feed = byId("chart-alert-feed");
   const summary = byId("chart-alert-summary");
   const detail = byId("chart-alert-detail");
   const label = (sourceById(requested.source) || {}).label || requested.source;
   if (!requested.symbol) {
-    clear(feed);
     byId("chart-alert-count").textContent = "Alerts: 0";
     summary.textContent = "Choose a symbol";
     detail.textContent = "Choose a symbol to see " + label + " alerts.";
@@ -307,10 +305,6 @@ async function refreshAlerts() {
   const latestEl = byId("chart-alert-latest");
   latestEl.dataset.side = latest ? String(latest.side || "").toUpperCase() : "";
   latestEl.textContent = formatLatestAlertIndicator(latest);
-  clear(feed);
-  rows.forEach(function (item) {
-    feed.appendChild(alertRow(item));
-  });
   byId("chart-alert-count").textContent = "Alerts: " + rows.length;
 }
 
