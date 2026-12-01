@@ -2,7 +2,7 @@
 
 export function marketStateFor(sourceId, clock) {
   if (sourceId === "crypto_showcase") {
-    return "Open (24×7)"; // crypto trades on weekends; no NSE calendar applies
+    return "Market open 24/7"; // crypto trades on weekends; no NSE calendar applies
   }
   const info = clock || {};
   const state = String(info.label || info.notice || info.state || "").trim();
@@ -25,27 +25,21 @@ export function countToday(items, day) {
   return { buys: buys, sells: sells, total: buys + sells };
 }
 
-export function formatShortSummary(options) {
-  const value = options || {};
-  return (
-    (value.alerts || 0) + " ALERTS · " +
-    (value.sourceLabel || "Chart") + " / " + (value.symbol || "") +
-    " · " + (value.marketState || "Market state unknown")
-  );
+/** Format price with ₹ symbol and commas (e.g., ₹61,209.18). */
+export function formatPriceINR(value) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return "—";
+  }
+  // Use Indian numbering system (lakhs/crores) with 2 decimal places
+  return "₹" + number.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
-
-export function formatAlertSummary(options) {
-  const value = options || {};
-  return (
-    "Today: " + (value.buys || 0) + " BUY / " + (value.sells || 0) + " SELL" +
-    " · " + (value.sourceLabel || "Chart") +
-    " · " + (value.symbol || "") +
-    " · " + (value.marketState || "Market state unknown") +
-    " · Alerts: " + (value.alerts || 0)
-  );
-}
-
-/* --- M12: consolidated latest-alert line + collapsed indicator --- */
 
 /** IST HH:MM for an epoch seconds/milliseconds value or ISO string. */
 export function alertTimeIST(value) {
@@ -71,7 +65,7 @@ export function alertTimeIST(value) {
   }).format(date);
 }
 
-/** Alert price as a plain decimal with exactly two fraction digits. */
+/** Alert price as a plain decimal with exactly two fraction digits (legacy). */
 export function alertPrice(value) {
   if (value === null || value === undefined || value === "") {
     return "—";
@@ -84,7 +78,23 @@ export function alertPrice(value) {
 }
 
 /**
- * One-line collapsed indicator: "Buy @ 60560.72  12:25" / "Sell @ ...".
+ * Collapsed summary line (shown next to "Latest alerts" heading):
+ * "54 alerts today · Crypto (BTC) · Market open 24/7"
+ */
+export function formatShortSummary(options) {
+  const v = options || {};
+  const alerts = v.alerts || 0;
+  const source = v.sourceLabel || "Chart";
+  const symbol = v.symbol || "";
+  const market = v.marketState || "Market state unknown";
+  // Show symbol in parentheses next to source for clarity
+  const sourceWithSymbol = symbol ? source + " (" + symbol + ")" : source;
+  return alerts + " alerts today · " + sourceWithSymbol + " · " + market;
+}
+
+/**
+ * One-line collapsed indicator (inside <summary>, right-aligned):
+ * "Latest: SELL @ ₹61,209.18 · 18:30 IST"
  * The caller colours it through the latest alert's data-side attribute.
  */
 export function formatLatestAlertIndicator(latestAlert) {
@@ -95,14 +105,16 @@ export function formatLatestAlertIndicator(latestAlert) {
   if (side !== "BUY" && side !== "SELL") {
     return "";
   }
-  const head = (side === "BUY" ? "Buy" : "Sell") + " @ " + alertPrice(latestAlert.price);
+  const action = side === "BUY" ? "BUY" : "SELL";
+  const price = formatPriceINR(latestAlert.price);
   const time = alertTimeIST(latestAlert.ts);
-  return time ? head + "  " + time : head;
+  const timePart = time ? " · " + time + " IST" : "";
+  return "Latest: " + action + " @ " + price + timePart;
 }
 
 /**
- * Expanded single line for the "Latest alerts" panel (M12):
- * "Today: BTC 12:10 @ 60269.71  0 BUY / 0 SELL · Crypto showcase · BTC · Open (24×7)"
+ * Expanded single line for the "Latest alerts" panel:
+ * "Today: 19 buys / 8 sells · Latest SELL @ ₹61,209.18 (18:30 IST) · Crypto (BTC) · Market open 24/7"
  */
 export function formatLatestAlertLine(options) {
   const v = options || {};
@@ -111,14 +123,17 @@ export function formatLatestAlertLine(options) {
     return "No alerts yet for this chart.";
   }
   const time = alertTimeIST(latest.ts);
-  const price = alertPrice(latest.price);
+  const price = formatPriceINR(latest.price);
   const symbol = v.symbol || latest.symbol || "";
-  const head = time ? symbol + " " + time + " @ " + price : symbol;
+  const source = v.sourceLabel || "Chart";
+  const market = v.marketState || "Market state unknown";
+  const sourceWithSymbol = symbol ? source + " (" + symbol + ")" : source;
+  const side = String(latest.side || "").toUpperCase();
+  const action = side === "BUY" ? "BUY" : side === "SELL" ? "SELL" : "ALERT";
+  const timePart = time ? " (" + time + " IST)" : "";
   return (
-    "Today: " + head + "  " +
-    (v.buys || 0) + " BUY / " + (v.sells || 0) + " SELL" +
-    " · " + (v.sourceLabel || "Chart") +
-    " · " + symbol +
-    " · " + (v.marketState || "Market state unknown")
+    "Today: " + (v.buys || 0) + " buys / " + (v.sells || 0) + " sells · " +
+    "Latest " + action + " @ " + price + timePart + " · " +
+    sourceWithSymbol + " · " + market
   );
 }
