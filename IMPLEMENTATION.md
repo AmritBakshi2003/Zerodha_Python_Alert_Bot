@@ -35,6 +35,14 @@ coverage **92.63%** (floor 85%), ruff/format, black, mypy, alerts-only and npm
 feed from 168 rows across 12 pairs to 3 rows, BTC only; news served two distinct
 10-row pages from a total of 21. Findings O1–O7 in §2.O; scope in §5 (M10).
 
+M13 (this branch, `fix/m13-alert-surface-consistency`): explicit source/symbol
+filters now run in SQL before the labelled-feed limits, and the chart counter uses
+the selected chart's alerts rather than the bot journal. The M10/M13 merge had
+dropped today's `in_alert_scope` predicate; all six CI test jobs reproduced this
+as `['ETH', 'BTC'] == ['BTC']` after opting into BTC only. The pair predicate is
+restored. Full suite green, coverage **92.64%**; ruff/format, black, mypy,
+alerts-only, npm (45 tests), and the chart-alert Playwright test are green.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
@@ -670,6 +678,8 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | O6 active-chart alert not visible (resolved lane + marker epoch) | **DONE** (M10; original owner-side report still UNVERIFIED) | `ui/routes/chart.py`, `ui/static/{chart.js,chart_alerts.js}`, `tests/{js/chart_alerts.test.mjs,unit/test_m10_alert_scope.py}` |
 | O7 alert lanes per source+symbol, watchlist wired to alerts | **DONE** (M10; live browser check UNVERIFIED) | `ui/{app.py,routes/{alerts,chart}.py,static/chart.js}`, `tests/unit/{test_m10_alert_scope,test_multi_source_static}.py` |
 | M10 source+symbol alert scope + active-chart visibility | **DONE** (M10, this branch) | §5 (M10) |
+| M13 filters before limits + selected-source chart counters | **DONE** (M13, this branch) | `ui/routes/alerts.py`, `ui/static/{chart.js,chart_alert_summary.js}` |
+| O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2391,6 +2401,29 @@ offset 0 and 10 from `total: 21`; `/api/chart/alerts?source=nse_live` returned
 `resolved: nse_delayed`; the served JS exposes `markerEpoch` and
 `newsPageWindow`. The owner's original O6 report and the browser-UI interaction
 (watchlist clicks) remain UNVERIFIED (§8.1).
+
+### M13 — alert surface consistency (this branch)
+
+**Status: implemented on `fix/m13-alert-surface-consistency`.** Explicit
+source/symbol filters are passed to `MultiSourceAlertStore.recent()` so SQL
+applies them before `LIMIT`; the chart strip reads `state.alertCounts` from the
+selected source+symbol instead of `/api/status.today` (the bot lane).
+
+The merge with M10 exposed a regression in `/api/ui-alerts/today`: its side
+filter no longer included `context.in_alert_scope(...)`, so opting into only
+`crypto_showcase:BTC` still returned ETH. PR #64 CI reproduced the same single
+failure on Python 3.10–3.14 and Windows (`1 failed, 1222 passed`; coverage
+92.49–92.62%). Restoring that predicate makes the existing failing-first M10
+test pass (`tests/unit/test_m10_alert_scope.py`, 5/5).
+
+The chart-alert browser test now stubs candle fetches (enabling a pair cannot
+add real network alerts) and closes the news store before temp-dir cleanup.
+Local gates: full suite coverage **92.64%**, ruff/format, black, mypy,
+alerts-only (40), npm (45), and the chart-alert Playwright test green. The full
+local Playwright run had 11 passes and two unrelated Windows `news.db` cleanup
+locks in the settings-hover and symbol-resilience tests; their assertions had
+already passed. CI browser results after this regression commit are UNVERIFIED
+until the branch is pushed.
 
 ---
 
