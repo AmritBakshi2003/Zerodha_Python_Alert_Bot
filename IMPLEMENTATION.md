@@ -23,6 +23,26 @@ branch: full suite passing, coverage **92.54%** (floor 85%), `ruff check`,
 `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm
 (42 tests) clean.
 
+M12 (this branch, Phase 12): the Chart page's expanded "Latest alerts" panel renders
+**one consolidated professional line** for the selected source+symbol instead of a list
+of separate alerts, e.g. `Today: BTC 12:10 @ 60269.71  0 BUY / 0 SELL · Crypto showcase · BTC · Open (24×7)`.
+Only the latest alert is shown (full history stays in the Alerts page); the line is
+re-rendered by the existing refresh cycle so a new alert automatically replaces it.
+Failing-first then green: `tests/js/chart_alert_summary.test.mjs` (new `alertTimeIST`,
+`alertPrice`, `formatLatestAlertLine` exports) and `tests/unit/test_chart_alert_context.py`
+("formatLatestAlertLine" in `refreshAlerts`). Full gate green on this branch (full suite,
+coverage **92.54%**, ruff/format, black, mypy, alerts-only, npm 44 tests).
+
+Follow-up in this PR: the BUY/SELL counts now use the real IST day key
+(`countToday(rows, istDay())`) instead of slicing the time-only `market.now_ist` clock
+string (which made the chart counts always 0 while the dashboard was correct).
+
+Owner-requested addition: a small latest Buy/Sell indicator rendered inside the panel's
+`<summary>`, so it stays visible when the panel is **collapsed**, right-aligned on the same
+line as the collapsed summary, e.g.
+`Latest alerts 39 ALERTS · Crypto showcase / BTC · Open (24×7)   Buy @ 60657.25  12:25`
+(green for BUY, red for SELL, via `#chart-alert-latest` + `data-side`).
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
@@ -389,6 +409,28 @@ Failing-first: the manual-refresh endpoint and cross-profile labelling are cover
 by new tests in `test_news_refresh.py` and `test_multi_source_alerts.py`.
 
 
+M12 (this branch, Phase 12): the Chart page's expanded "Latest alerts" panel shows
+one consolidated professional line for the selected source+symbol instead of multiple
+separate alerts, e.g. `Today: BTC 12:10 @ 60269.71  0 BUY / 0 SELL · Crypto showcase · BTC · Open (24×7)`.
+Only the latest alert is shown (`rows[0]`); the Alerts page remains the full-history
+surface. The line text comes from the new pure helpers `alertTimeIST` (IST `HH:MM` from
+epoch seconds or ISO, `""` if unparseable), `alertPrice` (plain decimal, ≤2 fraction
+digits, `—` if not numeric) and `formatLatestAlertLine` (one line, source/symbol/market
+agnostic). The panel re-renders inside the existing `refreshAlerts()` cycle, so new
+alerts automatically replace the line; the empty state is `No alerts yet for this chart.`
+
+Failing-first: `tests/js/chart_alert_summary.test.mjs` failed with a module-syntax error
+(missing `alertPrice` export); `tests/unit/test_chart_alert_context.py` failed on
+`assert "formatLatestAlertLine" in function`. Both went green after the fix.
+
+Owner-requested addition: a small latest Buy/Sell indicator inside the panel's `<summary>`
+(`formatLatestAlertIndicator`, rendered into `#chart-alert-latest`), so it is visible even
+when the "Latest alerts" panel is collapsed — right-aligned next to the collapsed summary,
+e.g. `Latest alerts 39 ALERTS · Crypto showcase / BTC · Open (24×7)   Buy @ 60560.72  12:25`
+(green for BUY, red for SELL).
+New failing-first tests in `tests/js/chart_alert_summary.test.mjs` and
+`tests/unit/test_chart_alert_context.py` (the latter pins the indicator inside `<summary>`).
+
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
 page. Decisions approved by the owner: rule 3 amended to "only if the user
@@ -638,6 +680,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M7 alert retention -> current + previous IST day | **DONE** (M7, this branch) | `ui/multi_source_store.py`, `ui/alert_worker.py`, `ui/routes/alerts.py`, `ui/static/{index.html,app.js}`, `tests/unit/{test_alert_retention,test_multi_source_alerts,test_multi_source_static,test_source_alert_worker,test_ui_api}.py` |
 | M8 dashboard feed paging (10 per page + next) | **DONE** (M8, this branch) | `ui/routes/{alerts,news}.py`, `news/store.py`, `ui/static/{index.html,app.js}` |
 | M9 manual news refresh + all-source alert verification | **DONE** (M9, this branch) | `ui/routes/news.py`, `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_news_refresh,test_multi_source_alerts}.py` |
+| M12 chart latest-alert single line | **DONE** (M12, this branch) | `ui/static/{chart_alert_summary.js,chart.js,index.html,styles.css}`, `tests/{js/chart_alert_summary.test.mjs,unit/test_chart_alert_context.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

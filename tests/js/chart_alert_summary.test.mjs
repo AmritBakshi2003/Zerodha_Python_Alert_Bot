@@ -5,6 +5,7 @@ import {
   alertPrice,
   alertTimeIST,
   countToday,
+  formatLatestAlertIndicator,
   formatLatestAlertLine,
   formatShortSummary,
   marketStateFor,
@@ -60,6 +61,28 @@ test("expanded panel shows one latest-alert line, not a list of rows", () => {
     line,
     "Today: BTC 11:35 @ 60435.94  0 BUY / 1 SELL · Crypto showcase · BTC · Open (24×7)",
   );
+});
+
+test("latest alert indicator shows only the latest buy or sell with price and time", () => {
+  assert.equal(
+    formatLatestAlertIndicator({
+      symbol: "BTC",
+      sourceLabel: "Crypto showcase",
+      marketState: "Open (24×7)",
+      buys: 0,
+      sells: 1,
+      latest: { symbol: "BTC", side: "SELL", ts: "2026-11-29T06:05:00Z", price: 60435.9412 },
+    }),
+    "Sell @ 60435.94  11:35",
+  );
+  assert.equal(
+    formatLatestAlertIndicator({
+      latest: { symbol: "BTC", side: "BUY", ts: "2026-11-29T06:05:00Z", price: 60560.72 },
+    }),
+    "Buy @ 60560.72  11:35",
+  );
+  assert.equal(formatLatestAlertIndicator({ latest: {} }), "");
+  assert.equal(formatLatestAlertIndicator({}), "");
 });
 
 test("latest alert line works for every source and symbol combination", () => {

@@ -7,7 +7,13 @@
 
 import { api, byId, clear, make, show } from "./dom.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
-import { countToday, formatLatestAlertLine, formatShortSummary, marketStateFor } from "./chart_alert_summary.js";
+import {
+  countToday,
+  formatLatestAlertIndicator,
+  formatLatestAlertLine,
+  formatShortSummary,
+  marketStateFor,
+} from "./chart_alert_summary.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -235,12 +241,17 @@ async function refreshAlerts() {
   const feed = byId("chart-alert-feed");
   const summary = byId("chart-alert-summary");
   const detail = byId("chart-alert-detail");
+  const latest = byId("chart-alert-latest");
   const label = (sourceById(requested.source) || {}).label || requested.source;
   if (!requested.symbol) {
     clear(feed);
     byId("chart-alert-count").textContent = "Alerts: 0";
     summary.textContent = "Choose a symbol";
     detail.textContent = "Choose a symbol to see " + label + " alerts.";
+    if (latest) {
+      latest.dataset.side = "";
+      latest.textContent = "";
+    }
     return;
   }
   const params = new URLSearchParams();
@@ -274,7 +285,7 @@ async function refreshAlerts() {
     }
   }
   rows = alertsForSelection(rows, requested.source, requested.symbol);
-  const counts = countToday(rows, String(clock.now_ist || "").slice(0, 10) || istDay());
+  const counts = countToday(rows, istDay());
   const context = {
     sourceLabel: label,
     symbol: requested.symbol,
@@ -286,6 +297,11 @@ async function refreshAlerts() {
   };
   summary.textContent = formatShortSummary(context);
   detail.textContent = rows.length > 0 ? formatLatestAlertLine(context) : "No alerts yet for this chart.";
+  const latestSide = context.latest && context.latest.side ? String(context.latest.side).toUpperCase() : "";
+  if (latest) {
+    latest.dataset.side = latestSide;
+    latest.textContent = rows.length > 0 ? formatLatestAlertIndicator(context) : "";
+  }
   clear(feed);
   byId("chart-alert-count").textContent = "Alerts: " + rows.length;
 }

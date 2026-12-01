@@ -85,3 +85,17 @@ export function formatLatestAlertLine(value) {
     " · " + (options.marketState || "Market state unknown")
   );
 }
+
+/** Small latest-action text for the right side of the panel: "Buy @ 60560.72  12:25". */
+export function formatLatestAlertIndicator(value) {
+  const options = value || {};
+  const latest = options.latest || {};
+  const side = String(latest.side || "").toUpperCase();
+  if (side !== "BUY" && side !== "SELL") {
+    return "";
+  }
+  const verb = side === "BUY" ? "Buy" : "Sell";
+  const head = verb + " @ " + alertPrice(latest.price);
+  const time = alertTimeIST(latest.ts);
+  return time ? head + "  " + time : head;
+}
