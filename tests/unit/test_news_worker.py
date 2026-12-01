@@ -18,10 +18,10 @@ RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
 <title>Test Feed</title>
 <item><title>NSE:NIFTY 50 markets rally on strong bank earnings</title>
 <link>https://example.com/a</link><guid>https://example.com/a</guid>
-<pubDate>Mon, 30 Nov 2026 09:15:00 +0530</pubDate></item>
+<pubDate>Mon, 30 Dec 2026 09:15:00 +0530</pubDate></item>
 <item><title>NSE:NIFTY 50 shares plunge on profit warning</title>
 <link>https://example.com/b</link><guid>https://example.com/b</guid>
-<pubDate>Mon, 30 Nov 2026 09:20:00 +0530</pubDate></item>
+<pubDate>Mon, 30 Dec 2026 09:20:00 +0530</pubDate></item>
 </channel></rss>"""
 
 
@@ -49,7 +49,7 @@ class TestWorker:
             feeds=(FEED,),
             fetch=fake_fetch,
             cooldown_seconds=3600,
-            clock=lambda: pd.Timestamp("2026-11-30 10:00", tz="Asia/Kolkata"),
+            clock=lambda: pd.Timestamp("2026-12-30 10:00", tz="Asia/Kolkata"),
         )
         asyncio.run(worker.step())
         rows = store.recent()

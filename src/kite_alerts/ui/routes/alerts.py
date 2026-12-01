@@ -13,6 +13,7 @@ from ...core.clock import IST
 from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
+from ..multi_source_store import SOURCE_ALERT_RETENTION_DAYS
 from ..security import require_csrf_token, require_same_origin
 from .shared import _ndjson
 
@@ -152,8 +153,9 @@ def alerts_router(context: UiContext) -> APIRouter:
         """Unified, labelled history: bot alerts + opt-in source alerts.
 
         Every row carries ``source``, ``badge`` and ``market`` so a delayed or
-        crypto alert can never be mistaken for a Kite live alert. Only seven
-        days of history are exposed.
+        crypto alert can never be mistaken for a Kite live alert. Only the
+        current and previous IST day of history are exposed; older rows are
+        deleted by the source-alert worker.
         """
         if side and str(side).upper() not in {"BUY", "SELL"}:
             raise HTTPException(status_code=422, detail="side must be BUY or SELL")
@@ -179,9 +181,11 @@ def alerts_router(context: UiContext) -> APIRouter:
         store = context.ui_alert_store
         if store is not None and source != "kite_live":
             items.extend(store.recent(limit=200, source=source))
-        # Enforce the documented seven-day window on BOTH lanes, not just the
-        # UI store (the bot store retains 365 days for the CLI).
-        cutoff = str((pd.Timestamp.now(tz=IST) - pd.Timedelta(days=7)).date())
+        # Enforce the retention window (current + previous IST day) on BOTH lanes,
+        # not just the UI store (the bot store retains 365 days for the CLI).
+        cutoff = str(
+            (pd.Timestamp.now(tz=IST) - pd.Timedelta(days=SOURCE_ALERT_RETENTION_DAYS)).date()
+        )
         filtered_items = [
             row
             for row in items
@@ -200,7 +204,9 @@ def alerts_router(context: UiContext) -> APIRouter:
             "page": page,
             "page_size": page_size,
             "pages": max(1, (total + page_size - 1) // page_size),
-            "message": None if items else (page_result.message or "No alerts in the last 7 days."),
+            "message": (
+                None if items else (page_result.message or "No alerts in the last two days.")
+            ),
             "symbols": all_symbols,
             "available": page_result.available,
         }
@@ -228,7 +234,8 @@ def alerts_router(context: UiContext) -> APIRouter:
         source: Annotated[str | None, Query(max_length=32)] = None,
         symbol: Annotated[str | None, Query(max_length=40)] = None,
         side: Annotated[str | None, Query(max_length=8)] = None,
-        limit: Annotated[int, Query(ge=1, le=20)] = 8,
+        limit: Annotated[int, Query(ge=1, le=100)] = 10,
+        offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
         """Today's labelled market signals only, newest first.
 
@@ -253,7 +260,7 @@ def alerts_router(context: UiContext) -> APIRouter:
             and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
             and (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
         ]
-        items = filtered[:limit]
+        items = filtered[offset : offset + limit]
         active = {
             item
             for item in (
@@ -281,6 +288,9 @@ def alerts_router(context: UiContext) -> APIRouter:
             "active_sources": sorted(active),
             "worker_active": context.source_alert_worker is not None,
             "message": None if items else "No market signals yet today.",
+            "total": len(filtered),
+            "limit": limit,
+            "offset": offset,
         }
 
     @router.get("/api/demo/timeline")

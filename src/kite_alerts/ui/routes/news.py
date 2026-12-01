@@ -22,7 +22,8 @@ def news_router(context: UiContext) -> APIRouter:
     @router.get("/api/news")
     async def news(
         region: Annotated[str | None, Query(max_length=16)] = None,
-        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        limit: Annotated[int, Query(ge=1, le=100)] = 10,
+        offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
         store = context.news_store
         worker = context.news_worker
@@ -32,12 +33,37 @@ def news_router(context: UiContext) -> APIRouter:
         # that already has rows never re-polls here.
         if store is not None and worker is not None:
             await worker.refresh_if_empty()
-        items = store.recent(region=region, limit=limit) if store is not None else []
+        items = store.recent(region=region, limit=limit, offset=offset) if store is not None else []
+        total = store.count(region=region) if store is not None else 0
         return {
             "ok": True,
             "items": items,
             "available": store is not None,
             "worker": context.news_worker is not None,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    @router.get("/api/news/refresh")
+    async def refresh_news() -> dict[str, Any]:
+        """Fetch the configured RSS feeds once, on demand.
+
+        The background worker already polls every 30 s; this lets the owner
+        force a refresh without waiting. It is deliberately read-only from the
+        operator's point of view: it fetches public feeds, dedups by GUID and
+        returns how many new headlines landed.
+        """
+        store = context.news_store
+        worker = context.news_worker
+        if store is None or worker is None:
+            return {"ok": False, "stored": 0, "total": 0, "available": False}
+        stored = await worker.step()
+        return {
+            "ok": True,
+            "stored": stored,
+            "total": store.count(),
+            "available": True,
         }
 
     @router.get("/api/news/status")

@@ -32,7 +32,7 @@ const TITLES = {
 };
 
 const historyState = { page: 1, pages: 1, symbol: "", side: "", source: "" };
-const HISTORY_PAGE_SIZE = 25;
+const HISTORY_PAGE_SIZE = 10;
 
 let dashboardTimer = null;
 let practiceStarted = false;
@@ -43,6 +43,11 @@ let hostedMode = false;
 let notifySources = [];
 let seenAlertKeys = new Set();
 let botRunning = false;
+let botAlertsPage = 1;
+let botAlertsPages = 1;
+let marketSignalPage = 1;
+let marketSignalPages = 1;
+let newsPage = 1;
 const marketSignalState = { source: "", symbol: "", side: "" };
 let marketSignalSources = [];
 
@@ -215,7 +220,7 @@ function renderStatus(data) {
   const feed = byId("alert-feed");
   if (feedEmpty && feed && !feed.children.length && !feedEmpty.hidden) {
     feedEmpty.textContent = running
-      ? "The bot is running, but no alerts have fired in the last seven days."
+      ? "The bot is running, but no alerts have fired in the last two days."
       : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   const today = data.today || {};
@@ -261,19 +266,31 @@ function renderBotAlerts(data) {
   show(empty, items.length === 0);
   if (!items.length) {
     empty.textContent = botRunning
-      ? (data.message || "The bot is running, but no alerts have fired in the last seven days.")
+      ? (data.message || "The bot is running, but no alerts have fired in the last two days.")
       : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   items.forEach(function (item) {
     feed.appendChild(alertRow(item));
   });
+  botAlertsPages = Math.max(1, Number(data.pages || 1));
+  botAlertsPage = Math.max(1, Number(data.page || botAlertsPage));
+  const pageLabel = byId("bot-alerts-page");
+  if (pageLabel) {
+    pageLabel.textContent = "Page " + botAlertsPage + " of " + botAlertsPages;
+  }
+  const prev = byId("bot-alerts-prev");
+  const next = byId("bot-alerts-next");
+  if (prev) { prev.disabled = botAlertsPage <= 1; }
+  if (next) { next.disabled = botAlertsPage >= botAlertsPages; }
 }
 
-async function refreshBotAlerts() {
+async function loadBotAlerts(page) {
+  page = Math.max(1, Number(page || 1));
+  botAlertsPage = page;
   const params = new URLSearchParams();
   params.set("source", "kite_live");
-  params.set("page", "1");
-  params.set("page_size", "20");
+  params.set("page", String(page));
+  params.set("page_size", "10");
   try {
     renderBotAlerts(await api("/api/alerts/history?" + params.toString()));
   } catch (error) {
@@ -283,12 +300,16 @@ async function refreshBotAlerts() {
     empty.textContent = error.message;
   }
 }
+async function refreshBotAlerts() {
+  await loadBotAlerts(botAlertsPage || 1);
+}
 
 /* Area 2: labelled market signals. Never merged with the bot lane. ----------- */
 
 function marketSignalQuery() {
   const params = new URLSearchParams();
-  params.set("limit", "20");
+  params.set("limit", "10");
+  params.set("offset", String((marketSignalPage - 1) * 10));
   if (marketSignalState.source) {
     params.set("source", marketSignalState.source);
   }
@@ -411,6 +432,17 @@ function renderMarketSignals(data) {
   populateMarketSignalSources(marketSignalSources);
   populateMarketSignalSymbols(data.symbols || []);
   renderMarketSignalEnable(marketSignalSources);
+  const total = Number(data.total || items.length);
+  marketSignalPages = Math.max(1, Math.ceil(total / 10));
+  marketSignalPage = Math.max(1, Number(data.offset != null ? Math.floor(data.offset / 10) + 1 : marketSignalPage));
+  const pageLabel = byId("market-signals-page");
+  if (pageLabel) {
+    pageLabel.textContent = "Page " + marketSignalPage + " of " + marketSignalPages;
+  }
+  const prev = byId("market-signals-prev");
+  const next = byId("market-signals-next");
+  if (prev) { prev.disabled = marketSignalPage <= 1; }
+  if (next) { next.disabled = marketSignalPage >= marketSignalPages; }
 }
 
 async function refreshMarketSignals() {
@@ -470,6 +502,7 @@ function bindMarketSignalControls() {
   if (source) {
     source.addEventListener("change", function (event) {
       marketSignalState.source = event.target.value;
+      marketSignalPage = 1;
       refreshMarketSignals();
     });
   }
@@ -477,6 +510,7 @@ function bindMarketSignalControls() {
   if (symbol) {
     symbol.addEventListener("change", function (event) {
       marketSignalState.symbol = event.target.value;
+      marketSignalPage = 1;
       refreshMarketSignals();
     });
   }
@@ -484,6 +518,7 @@ function bindMarketSignalControls() {
   if (side) {
     side.addEventListener("change", function (event) {
       marketSignalState.side = event.target.value;
+      marketSignalPage = 1;
       refreshMarketSignals();
     });
   }
@@ -542,8 +577,12 @@ function renderNews(items) {
         : "No matching headlines yet for " + newsRegion + "."
     ));
   }
-  items = shown;
-  items.forEach(function (item) {
+  const newsPageSize = 10;
+  const newsTotalPages = Math.max(1, Math.ceil(shown.length / newsPageSize));
+  if (newsPage > newsTotalPages) { newsPage = newsTotalPages; }
+  if (newsPage < 1) { newsPage = 1; }
+  const pageItems = shown.slice((newsPage - 1) * newsPageSize, newsPage * newsPageSize);
+  pageItems.forEach(function (item) {
     const row = make("li", "news-item");
     const headline = make("a", "news-headline", item.title);
     headline.href = item.link || "#";
@@ -571,6 +610,16 @@ function renderNews(items) {
     row.appendChild(meta);
     feed.appendChild(row);
   });
+  const newsShown = filterNews(newsCache, newsQuery, newsRegion);
+  // newsTotalPages already declared above
+  if (newsPage > newsTotalPages) { newsPage = newsTotalPages; }
+  if (newsPage < 1) { newsPage = 1; }
+  const newsPageLabel = byId("news-page");
+  if (newsPageLabel) { newsPageLabel.textContent = "Page " + newsPage + " of " + newsTotalPages; }
+  const newsPrev = byId("news-prev");
+  const newsNext = byId("news-next");
+  if (newsPrev) { newsPrev.disabled = newsPage <= 1; }
+  if (newsNext) { newsNext.disabled = newsPage >= newsTotalPages; }
 }
 
 async function refreshNews() {
@@ -580,7 +629,7 @@ async function refreshNews() {
   try {
     const results = await Promise.all(
       ["india", "world"].map(function (region) {
-        return api("/api/news?region=" + encodeURIComponent(region) + "&limit=25");
+        return api("/api/news?region=" + encodeURIComponent(region) + "&limit=10");
       })
     );
     newsCache = mergeCache(
@@ -599,6 +648,30 @@ async function refreshNews() {
   }
 }
 
+async function refreshNewsNow() {
+  const button = byId("news-refresh");
+  if (!button) { return; }
+  button.disabled = true;
+  button.textContent = "Refreshing\u2026";
+  try {
+    const result = await api("/api/news/refresh");
+    await refreshNews();
+    const status = byId("news-cache-dashboard-status");
+    if (status) {
+      const added = result.stored
+        ? "Added " + result.stored + " new headline(s). "
+        : "No new headlines. ";
+      status.textContent = added + status.textContent;
+    }
+  } catch (error) {
+    const status = byId("news-cache-dashboard-status");
+    if (status) { status.textContent = "News refresh failed: " + error.message; }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Refresh news";
+  }
+}
+
 function bindNewsTabs() {
   ["india", "world"].forEach(function (region) {
     const button = byId("news-" + region);
@@ -610,6 +683,7 @@ function bindNewsTabs() {
       ["india", "world"].forEach(function (other) {
         byId("news-" + other).setAttribute("aria-selected", other === region ? "true" : "false");
       });
+      newsPage = 1;
       renderNews(cachedNews(newsRegion));
       refreshNews();
     });
@@ -619,6 +693,7 @@ function bindNewsTabs() {
   if (search) {
     search.addEventListener("input", function () {
       newsQuery = search.value;
+      newsPage = 1;
       renderNews(cachedNews(newsRegion));
     });
   }
@@ -818,6 +893,20 @@ function init() {
   bindHistoryControls();
   bindNewsTabs();
   bindMarketSignalControls();
+  const botPrev = byId("bot-alerts-prev");
+  const botNext = byId("bot-alerts-next");
+  if (botPrev) { botPrev.addEventListener("click", function () { if (botAlertsPage > 1) { loadBotAlerts(botAlertsPage - 1); } }); }
+  if (botNext) { botNext.addEventListener("click", function () { if (botAlertsPage < botAlertsPages) { loadBotAlerts(botAlertsPage + 1); } }); }
+  const newsNowBtn = byId("news-refresh");
+  if (newsNowBtn) { newsNowBtn.addEventListener("click", refreshNewsNow); }
+  const newsPrevBtn = byId("news-prev");
+  const newsNextBtn = byId("news-next");
+  if (newsPrevBtn) { newsPrevBtn.addEventListener("click", function () { if (newsPage > 1) { newsPage -= 1; renderNews(newsCache); } }); }
+  if (newsNextBtn) { newsNextBtn.addEventListener("click", function () { newsPage += 1; renderNews(newsCache); }); }
+  const msPrev = byId("market-signals-prev");
+  const msNext = byId("market-signals-next");
+  if (msPrev) { msPrev.addEventListener("click", function () { if (marketSignalPage > 1) { marketSignalPage -= 1; refreshMarketSignals(); } }); }
+  if (msNext) { msNext.addEventListener("click", function () { if (marketSignalPage < marketSignalPages) { marketSignalPage += 1; refreshMarketSignals(); } }); }
   byId("status-refresh").addEventListener("click", refreshStatus);
   window.addEventListener("hashchange", routeChange);
   loadAbout(false);

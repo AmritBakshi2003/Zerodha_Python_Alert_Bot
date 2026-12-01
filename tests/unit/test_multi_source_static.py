@@ -33,7 +33,7 @@ class TestMultiSourceStaticTruth:
         html = read("index.html")
         assert 'id="history-source"' in html
         assert "Source / market" in html
-        assert "last 7 days" in html.lower()
+        assert "last two days" in html.lower()
 
     def test_chart_overlay_uses_the_marker_endpoint(self) -> None:
         chart = read("chart.js")

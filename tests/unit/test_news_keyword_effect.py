@@ -20,21 +20,21 @@ from kite_alerts.ui.app import build_context, create_app
 from unit.ui_support import BASE_URL, DashboardClient
 
 FEED = FeedSource("et", "Economic Times", "https://example.com/rss", "india", 2)
-NOW = pd.Timestamp("2026-11-30 10:00", tz="Asia/Kolkata")
+NOW = pd.Timestamp("2026-12-30 10:00", tz="Asia/Kolkata")
 RALLY = """<?xml version="1.0"?><rss version="2.0"><channel>
 <title>ET</title>
 <item><title>Index rally lifts markets to a record high</title>
 <link>https://example.com/rally</link><guid>https://example.com/rally</guid>
-<pubDate>Mon, 30 Nov 2026 09:15:00 +0530</pubDate></item>
+<pubDate>Mon, 30 Dec 2026 09:15:00 +0530</pubDate></item>
 </channel></rss>"""
 IPO = """<?xml version="1.0"?><rss version="2.0"><channel>
 <title>ET</title>
 <item><title>A new IPO opens for subscription today</title>
 <link>https://example.com/ipo</link><guid>https://example.com/ipo</guid>
-<pubDate>Mon, 30 Nov 2026 09:20:00 +0530</pubDate></item>
+<pubDate>Mon, 30 Dec 2026 09:20:00 +0530</pubDate></item>
 <item><title>Another rally extends the winning streak</title>
 <link>https://example.com/rally2</link><guid>https://example.com/rally2</guid>
-<pubDate>Mon, 30 Nov 2026 09:25:00 +0530</pubDate></item>
+<pubDate>Mon, 30 Dec 2026 09:25:00 +0530</pubDate></item>
 </channel></rss>"""
 
 
