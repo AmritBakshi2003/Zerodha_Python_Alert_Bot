@@ -56,6 +56,10 @@ def quiet_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestO1LatestAcrossPages:
     def test_latest_is_the_newest_row_not_the_first_row_of_the_page(self, tmp_path: Path) -> None:
         context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
+        # Enable the pair so Market signals scope includes these alerts
+        context.enable_alert_pair("crypto_showcase", "BTC")
+        context.enable_alert_pair("crypto_showcase", "ETH")
+        context.enable_alert_pair("crypto_showcase", "SOL")
         now = _now()
         _record(context, "crypto_showcase", "BTC", now)
         _record(context, "crypto_showcase", "ETH", now + pd.Timedelta(minutes=1))
