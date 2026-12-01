@@ -501,6 +501,29 @@ async function enableMarketSignals() {
   }
 }
 
+async function clearMarketSignals() {
+  const button = byId("market-signals-clear");
+  if (!button) return;
+  button.disabled = true;
+  button.textContent = "Clearing…";
+  try {
+    await api("/api/ui-alerts/market-signals", {
+      method: "DELETE",
+    });
+    await refreshMarketSignals();
+  } catch (error) {
+    button.textContent = "Clear market signals";
+    const empty = byId("market-signals-empty");
+    if (empty) {
+      empty.textContent = error.message;
+      show(empty, true);
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Clear market signals";
+  }
+}
+
 function bindMarketSignalControls() {
   const source = byId("market-signal-source");
   if (source) {
@@ -529,6 +552,10 @@ function bindMarketSignalControls() {
   const enable = byId("market-signal-enable-button");
   if (enable) {
     enable.addEventListener("click", enableMarketSignals);
+  }
+  const clearBtn = byId("market-signals-clear");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", clearMarketSignals);
   }
 }
 

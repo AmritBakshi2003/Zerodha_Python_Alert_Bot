@@ -295,6 +295,9 @@ main:focus { outline: none; }
   margin-top: 0.8rem;
 }
 .market-signal-enable p { margin: 0; }
+.market-signals-actions {
+  margin-top: 0.4rem;
+}
 
 .badge {
   display: inline-block;

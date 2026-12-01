@@ -322,6 +322,20 @@ def alerts_router(context: UiContext) -> APIRouter:
             "offset": offset,
         }
 
+    @router.delete("/api/ui-alerts/market-signals", dependencies=[Depends(guard)])
+    def clear_market_signals(request: Request) -> JSONResponse:
+        """Clear all market signals (display-only alerts) from the UI store.
+
+        This does NOT affect the bot's actual alert history (kite_live).
+        Only the labelled display-only alerts (delayed/forex/crypto) are removed.
+        """
+        require_same_origin(request)
+        require_csrf_token(request)
+        store = context.ui_alert_store
+        if store is not None:
+            store.clear_all()
+        return JSONResponse({"ok": True, "cleared": True})
+
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:
         return context.demo().payload()

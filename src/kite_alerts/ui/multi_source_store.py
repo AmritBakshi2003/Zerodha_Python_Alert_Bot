@@ -144,6 +144,13 @@ class MultiSourceAlertStore:
             self._conn.commit()
             return int(cursor.rowcount)
 
+    def clear_all(self) -> int:
+        """Delete all alerts from the store. Returns the number of rows deleted."""
+        with self._lock:
+            cursor = self._conn.execute("DELETE FROM ui_alerts")
+            self._conn.commit()
+            return int(cursor.rowcount)
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()
