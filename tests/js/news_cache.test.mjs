@@ -5,8 +5,11 @@ import {
   DEFAULT_RETENTION_DAYS,
   SEARCH_PRESETS,
   cacheKey,
+  clampNewsPage,
   filterNews,
   mergeCache,
+  newsPageWindow,
+  newsTotalPages,
   normalizeRetention,
   pruneCache,
   retentionKey,
@@ -52,6 +55,19 @@ test("retention is user defined with a safe default", () => {
   assert.equal(normalizeRetention(90), 90);
   assert.equal(normalizeRetention(0), 30);
   assert.equal(normalizeRetention("bad"), 30);
+});
+
+test("news pager slices a fixed window and counts from the server total", () => {
+  const many = Array.from({ length: 23 }, (_, i) => ({ guid: "g" + i }));
+  assert.equal(newsTotalPages(23, 10), 3);
+  assert.equal(newsTotalPages(0, 10), 1);
+  assert.deepEqual(
+    newsPageWindow(many, 2, 10).map((row) => row.guid),
+    Array.from({ length: 10 }, (_, i) => "g" + (10 + i)),
+  );
+  assert.equal(clampNewsPage(9, 3), 3);
+  assert.equal(clampNewsPage(-1, 3), 1);
+  assert.equal(clampNewsPage(2, 3), 2);
 });
 
 test("cache is pruned by its own cached_at, not by the headline date", () => {
