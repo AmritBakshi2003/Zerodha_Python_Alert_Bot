@@ -69,3 +69,22 @@ export function mergeCache(existing, fresh) {
   });
   return Array.from(byGuid.values());
 }
+
+/** Page count from the server's total (or the filtered cache during a search). */
+export function newsTotalPages(total, size) {
+  const pageSize = Math.max(1, Number(size) || 10);
+  return Math.max(1, Math.ceil(Math.max(0, Number(total) || 0) / pageSize));
+}
+
+/** Keep the pager inside its bounds, including an empty feed. */
+export function clampNewsPage(page, pages) {
+  const count = Math.max(1, Number(pages) || 1);
+  return Math.min(count, Math.max(1, Number(page) || 1));
+}
+
+/** One fixed-size window of news rows, preserving the cache's newest-first order. */
+export function newsPageWindow(items, page, size) {
+  const pageSize = Math.max(1, Number(size) || 10);
+  const start = (Math.max(1, Number(page) || 1) - 1) * pageSize;
+  return (items || []).slice(start, start + pageSize);
+}

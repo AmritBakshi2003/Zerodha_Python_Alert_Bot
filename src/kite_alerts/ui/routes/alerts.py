@@ -103,6 +103,7 @@ def alerts_router(context: UiContext) -> APIRouter:
             "persisted": persisted,
             "runtime": runtime,
             "active": active,
+            "pairs": context.alert_pairs(),
             "worker_active": worker is not None,
             "last_poll_ts": snapshot["last_poll_ts"],
             "last_candle_ts": snapshot["last_candle_ts"],
@@ -111,28 +112,42 @@ def alerts_router(context: UiContext) -> APIRouter:
 
     @router.post("/api/alerts/sources", dependencies=[Depends(guard)])
     def set_alert_source(request: Request, payload: dict[str, Any]) -> JSONResponse:
-        """Activate a labelled alert lane from the Chart page, for this session.
+        """Opt into a labelled alert lane from the Chart page, for this session.
 
-        Selecting a source on the chart is an explicit user opt-in. Nothing is
+        With only ``source`` this keeps the original whole-source behaviour.
+        With ``source`` **and** ``symbol`` it opts into just that combination:
+        the worker then evaluates (and the feeds show) only those pairs. The
+        chart's "Enable alerts" control uses the per-pair form. Nothing is
         persisted to .env and no external notification channel is involved.
         """
         require_same_origin(request)
         require_csrf_token(request)
         source = str(payload.get("source", "")).strip()
+        symbol = str(payload.get("symbol", "")).strip().upper()
         enabled = bool(payload.get("enabled", True))
         if source not in SOURCE_PROFILES or source == "kite_live":
             raise HTTPException(status_code=422, detail="labelled source required")
-        if enabled:
-            context.runtime_alert_sources.add(source)
+        if symbol:
+            if symbol not in set(context._source_symbols(source)):
+                raise HTTPException(status_code=422, detail="unsupported symbol for this source")
+            if enabled:
+                context.enable_alert_pair(source, symbol)
+            else:
+                context.disable_alert_pair(source, symbol)
         else:
-            context.runtime_alert_sources.discard(source)
+            if enabled:
+                context.runtime_alert_sources.add(source)
+            else:
+                context.runtime_alert_sources.discard(source)
         context._configure_source_worker(start=True)
         return JSONResponse(
             {
                 "ok": True,
                 "source": source,
+                "symbol": symbol,
                 "enabled": enabled,
                 "active": sorted(context.runtime_alert_sources),
+                "pairs": context.alert_pairs(),
             }
         )
 
@@ -192,6 +207,10 @@ def alerts_router(context: UiContext) -> APIRouter:
             if str(row.get("ts", ""))[:10] >= cutoff
             and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
             and (not side or str(row.get("side", "")).upper() == side.upper())
+            and (
+                str(row.get("source", "")) == "kite_live"
+                or context.in_alert_scope(str(row.get("source", "")), str(row.get("symbol", "")))
+            )
         ]
         all_symbols = sorted({str(row.get("symbol", "")) for row in items if row.get("symbol")})
         items = filtered_items
@@ -219,6 +238,11 @@ def alerts_router(context: UiContext) -> APIRouter:
         """Labelled informational alerts (delayed/crypto), newest first."""
         store = context.ui_alert_store
         rows = store.recent(limit=limit, source=source) if store is not None else []
+        rows = [
+            row
+            for row in rows
+            if context.in_alert_scope(str(row.get("source", "")), str(row.get("symbol", "")))
+        ]
         return {
             "items": rows,
             "available": store is not None,
@@ -274,7 +298,7 @@ def alerts_router(context: UiContext) -> APIRouter:
         return {
             "day": day,
             "items": items,
-            "latest": items[0] if items else None,
+            "latest": filtered[0] if filtered else None,
             "symbols": symbols,
             "sources": [
                 {

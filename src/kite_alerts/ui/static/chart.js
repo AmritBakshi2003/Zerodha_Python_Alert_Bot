@@ -252,11 +252,13 @@ async function refreshAlerts() {
   params.set("limit", "100");
   let rows = [];
   let clock = {};
+  let resolvedSource = requested.source;
   try {
     const result = await Promise.all([
       api("/api/chart/alerts?" + params.toString()),
       api("/api/chart/clock"),
     ]);
+    resolvedSource = result[0].resolved || requested.source;
     rows = (result[0].alerts || []).map(asChartAlert);
     // /api/chart/clock wraps the market object; use the same data the
     // bottom-of-chart market clock renders so both surfaces agree.
@@ -1034,15 +1036,19 @@ async function loadAlertMarkers() {
       return;
     }
     const markers = (data.alerts || []).map(function (alert) {
+      const time = markerEpoch(alert.ts);
+      if (time === null) {
+        return null; // an unparseable stamp must not break the candle chart
+      }
       const buy = alert.side === "BUY";
       return {
-        time: Math.floor(new Date(alert.ts).getTime() / 1000),
+        time: time,
         position: buy ? "belowBar" : "aboveBar",
         color: buy ? "#22c55e" : "#ef4444",
         shape: buy ? "arrowUp" : "arrowDown",
         text: (alert.badge || "") + " " + alert.side,
       };
-    }).filter(function (marker) { return Number.isFinite(marker.time); });
+    }).filter(Boolean);
     state.priceSeries.setMarkers(markers);
   } catch (error) {
     /* Chart markers are informational; a failed fetch must not break candles. */
@@ -1329,22 +1335,57 @@ function applyPreferencesToControls() {
 }
 
 async function ensureSourceAlerts() {
-  // Selecting a labelled source on this page is the user's opt-in. Crypto is
-  // 24x7, so without this the chart stayed empty forever when NSE was closed.
-  if (state.source !== "crypto_showcase" && state.source !== "nse_delayed") {
+  // The chart's opt-in is one source+symbol pair, never a whole universe: a
+  // user who only follows BTC must not get alerts for the other 11 pairs.
+  if (!state.symbol || !["nse_live", "nse_delayed", "forex", "crypto_showcase"].includes(state.source)) {
     return;
   }
   try {
     await api("/api/alerts/sources", {
       method: "POST",
-      body: JSON.stringify({ source: state.source, enabled: true }),
+      body: JSON.stringify({
+        source: state.source,
+        symbol: state.symbol,
+        enabled: true,
+      }),
     });
   } catch (error) {
     /* the source note already reports an unavailable backend */
   }
 }
 
+async function enableChartAlerts() {
+  const button = byId("chart-alert-enable");
+  const note = byId("chart-alert-enable-note");
+  if (!button) {
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Enabling…";
+  try {
+    await ensureSourceAlerts();
+    if (note) {
+      const label = (sourceById(state.source) || {}).label || state.source;
+      note.textContent = state.symbol
+        ? "Display-only alerts enabled for " + label + " / " + state.symbol + " this session."
+        : "Choose a symbol first.";
+    }
+    await refreshAlerts();
+  } catch (error) {
+    if (note) {
+      note.textContent = "Could not enable alerts: " + error.message;
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Enable alerts for this chart";
+  }
+}
+
 function bindControls() {
+  const enableAlerts = byId("chart-alert-enable");
+  if (enableAlerts) {
+    enableAlerts.addEventListener("click", enableChartAlerts);
+  }
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;
     savePreferences();
@@ -1356,11 +1397,12 @@ function bindControls() {
     await refreshAlerts();
     startLivePolling();
   });
-  byId("chart-symbol").addEventListener("change", function (event) {
+  byId("chart-symbol").addEventListener("change", async function (event) {
     state.symbol = event.target.value;
     savePreferences();
     loadChart();
-    refreshAlerts();
+    await ensureSourceAlerts();
+    await refreshAlerts();
   });
   byId("chart-interval").addEventListener("change", function (event) {
     state.interval = Number(event.target.value);

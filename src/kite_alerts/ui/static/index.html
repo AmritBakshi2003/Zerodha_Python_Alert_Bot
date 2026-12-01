@@ -83,6 +83,10 @@
             <details class="chart-alert-panel">
               <summary>Latest alerts <span class="muted small" id="chart-alert-summary"></span><span class="muted small" id="chart-alert-latest" style="margin-left:auto;"></span></summary>
               <p class="muted small" id="chart-alert-detail"></p>
+              <div class="chart-alert-actions">
+                <button type="button" id="chart-alert-enable" class="button button-quiet button-small">Enable alerts for this chart</button>
+                <span class="muted small" id="chart-alert-enable-note"></span>
+              </div>
               <ul class="alert-feed" id="chart-alert-feed" aria-live="polite"></ul>
             </details>
 
@@ -324,11 +328,11 @@
             <div class="news-presets" id="news-search-presets" aria-label="Curated news searches"></div>
             <p class="muted small" id="news-cache-dashboard-status" role="status"></p>
             <ul class="news-feed" id="news-feed" aria-live="polite"></ul>
-        <div class="feed-pager" id="news-pager">
-          <button type="button" id="news-prev" class="button button-quiet button-small" disabled>Prev</button>
-          <span class="muted small" id="news-page">Page 1 of 1</span>
-          <button type="button" id="news-next" class="button button-quiet button-small" disabled>Next</button>
-        </div>
+            <div class="feed-pager" id="news-pager">
+              <button type="button" id="news-prev" class="button button-quiet button-small" disabled>Prev</button>
+              <span class="muted small" id="news-page">Page 1 of 1</span>
+              <button type="button" id="news-next" class="button button-quiet button-small" disabled>Next</button>
+            </div>
           </section>
 
           <!-- ----------------------------------------------------------- practice -->
