@@ -1386,6 +1386,11 @@ async function ensureSourceAlerts() {
         enabled: true,
       }),
     });
+    // Immediately update local state with the ORIGINAL source (not resolved),
+    // so currentPairEnabled reflects correctly without waiting for loadAlertPairs
+    // to refetch (which returns RESOLVED sources like nse_delayed for nse_live).
+    state.alertPairs.push({ source: state.source, symbol: state.symbol });
+    updateCurrentPairEnabled();
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
@@ -1412,6 +1417,11 @@ async function disableChartAlerts() {
         enabled: false,
       }),
     });
+    // Immediately remove from local state
+    state.alertPairs = state.alertPairs.filter(function (p) {
+      return !(p.source === state.source && p.symbol === state.symbol);
+    });
+    updateCurrentPairEnabled();
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
