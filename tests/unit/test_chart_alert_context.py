@@ -22,10 +22,11 @@ def test_chart_alerts_use_the_labelled_endpoint_and_clock() -> None:
     assert '"/api/chart/alerts?"' in function
     assert '"/api/chart/clock"' in function
     assert "state.market" in function
-    assert "formatAlertSummary" in function
+    assert "formatLatestAlertLine" in function
     assert "formatShortSummary" in function
     assert "chart-alert-detail" in function
     assert "countToday" in function
+    assert "No alerts yet for this chart." in function
     assert "none yet" not in function
 
 
