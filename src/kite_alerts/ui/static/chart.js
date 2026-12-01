@@ -14,6 +14,7 @@ import {
   formatShortSummary,
   marketStateFor,
 } from "./chart_alert_summary.js";
+import { pairEnabled, parseAlertPairs, resolveAlertSource } from "./chart_alert_pairs.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -1340,15 +1341,7 @@ async function loadAlertPairs() {
   try {
     const data = await api("/api/alerts/sources");
     if (data && data.pairs) {
-      // API may return pairs as array ["src:sym", ...] or object {src: "sym", ...}
-      const pairsObj = Array.isArray(data.pairs)
-        ? Object.fromEntries(data.pairs.map(function (p) { const parts = p.split(":"); return [parts[0], parts[1]]; }))
-        : data.pairs;
-      state.alertPairs = Object.entries(pairsObj).map(function (_ref) {
-        var source = _ref[0];
-        var symbol = _ref[1];
-        return { source: source, symbol: symbol };
-      });
+      state.alertPairs = parseAlertPairs(data.pairs);
     }
   } catch (error) {
     /* ignore; keep existing pairs */
@@ -1357,22 +1350,12 @@ async function loadAlertPairs() {
 }
 
 // Resolve source to match backend resolution (nse_live -> nse_delayed when no Upstox token)
-function resolveAlertSource(source) {
-  if (source === "nse_live") {
-    return "nse_delayed";
-  }
-  return source;
-}
-
 function updateCurrentPairEnabled() {
   if (!state.symbol || !state.source) {
     state.currentPairEnabled = false;
     return;
   }
-  const resolvedSource = resolveAlertSource(state.source);
-  state.currentPairEnabled = state.alertPairs.some(function (p) {
-    return (p.source === state.source || p.source === resolvedSource) && p.symbol === state.symbol;
-  });
+  state.currentPairEnabled = pairEnabled(state.alertPairs, state.source, state.symbol);
 }
 
 async function ensureSourceAlerts() {
@@ -1387,7 +1370,7 @@ async function ensureSourceAlerts() {
   }
   state.alertRequestInFlight = true;
   try {
-    const response = await api("/api/alerts/sources", {
+    await api("/api/alerts/sources", {
       method: "POST",
       body: JSON.stringify({
         source: state.source,
@@ -1395,20 +1378,18 @@ async function ensureSourceAlerts() {
         enabled: true,
       }),
     });
-    // The API returns pairs with RESOLVED source keys (e.g., nse_live -> nse_delayed).
-    // Extract the resolved source from the pairs to keep local state in sync.
-    let resolvedSource = state.source;
-    if (response && response.pairs && typeof response.pairs === "object") {
-      const pairKeys = Object.keys(response.pairs);
-      if (pairKeys.length > 0) {
-        // pair key format: "resolved_source:symbol"
-        resolvedSource = pairKeys[0].split(":")[0];
-      }
+    // Mirror the backend's lane resolution locally so the button flips on the
+    // first click instead of waiting for the next poll to agree on the source.
+    const resolvedSource = resolveAlertSource(state.source);
+    const wantedSymbol = String(state.symbol).toUpperCase();
+    const already = state.alertPairs.some(function (p) {
+      return p.source === resolvedSource && String(p.symbol).toUpperCase() === wantedSymbol;
+    });
+    if (!already) {
+      state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
     }
-    // Immediately update local state with the RESOLVED source so currentPairEnabled
-    // matches what loadAlertPairs will return.
-    state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
     updateCurrentPairEnabled();
+    updateAlertButton();
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
@@ -1427,7 +1408,7 @@ async function disableChartAlerts() {
   }
   state.alertRequestInFlight = true;
   try {
-    const response = await api("/api/alerts/sources", {
+    await api("/api/alerts/sources", {
       method: "POST",
       body: JSON.stringify({
         source: state.source,
@@ -1435,20 +1416,16 @@ async function disableChartAlerts() {
         enabled: false,
       }),
     });
-    // The API returns pairs with RESOLVED source keys.
-    // Extract the resolved source to correctly remove from local state.
-    let resolvedSource = state.source;
-    if (response && response.pairs && typeof response.pairs === "object") {
-      const pairKeys = Object.keys(response.pairs);
-      if (pairKeys.length > 0) {
-        resolvedSource = pairKeys[0].split(":")[0];
-      }
-    }
-    // Immediately remove from local state using RESOLVED source
+    // Remove using the backend's lane resolution, but accept either spelling so
+    // an entry optimistically added under the requested source is cleared too.
+    const resolvedSource = resolveAlertSource(state.source);
+    const wantedSymbol = String(state.symbol).toUpperCase();
     state.alertPairs = state.alertPairs.filter(function (p) {
-      return !(p.source === resolvedSource && p.symbol === state.symbol);
+      const sameSource = p.source === resolvedSource || p.source === state.source;
+      return !(sameSource && String(p.symbol).toUpperCase() === wantedSymbol);
     });
     updateCurrentPairEnabled();
+    updateAlertButton();
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
@@ -1458,31 +1435,20 @@ async function disableChartAlerts() {
 }
 
 async function toggleChartAlerts() {
-  console.log("🔔 [toggleChartAlerts] CLICK HANDLER FIRED - button clicked!");
   const button = byId("chart-alert-enable");
   const note = byId("chart-alert-enable-note");
-  console.log("🔔 [toggleChartAlerts] button element:", button);
-  console.log("🔔 [toggleChartAlerts] note element:", note);
   if (!button) {
-    console.error("❌ [toggleChartAlerts] button not found!");
     return;
   }
-  if (!note) {
-    console.warn("⚠️ [toggleChartAlerts] note element not found");
-  }
   const enabling = !state.currentPairEnabled;
-  console.log("🔔 [toggleChartAlerts] enabling:", enabling, "| currentPairEnabled:", state.currentPairEnabled, "| source:", state.source, "| symbol:", state.symbol);
   button.disabled = true;
   button.textContent = enabling ? "Enabling…" : "Disabling…";
   try {
     if (enabling) {
-      console.log("🔔 [toggleChartAlerts] calling ensureSourceAlerts()...");
       await ensureSourceAlerts();
     } else {
-      console.log("🔔 [toggleChartAlerts] calling disableChartAlerts()...");
       await disableChartAlerts();
     }
-    console.log("✅ [toggleChartAlerts] API call done, currentPairEnabled:", state.currentPairEnabled);
     if (note) {
       const label = (sourceById(state.source) || {}).label || state.source;
       if (state.symbol) {
@@ -1545,12 +1511,8 @@ function updateAlertStatusBadge() {
 
 function bindControls() {
   const enableAlerts = byId("chart-alert-enable");
-  console.log("🔔 [bindControls] binding click handler, button found:", !!enableAlerts);
   if (enableAlerts) {
     enableAlerts.addEventListener("click", toggleChartAlerts);
-    console.log("✅ [bindControls] click handler attached to button");
-  } else {
-    console.error("❌ [bindControls] button NOT found - cannot attach click handler!");
   }
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;
