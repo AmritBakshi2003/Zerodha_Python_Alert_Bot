@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  alertPrice,
+  alertTimeIST,
   countToday,
   formatAlertSummary,
+  formatLatestAlertIndicator,
+  formatLatestAlertLine,
   formatShortSummary,
   marketStateFor,
 } from "../../src/kite_alerts/ui/static/chart_alert_summary.js";
@@ -70,4 +74,67 @@ test("summary names source, symbol, market state and counts", () => {
     nse,
     "Today: 1 BUY / 2 SELL · Delayed NSE · TITAN · Closed — weekend · Alerts: 3",
   );
+});
+
+test("latest-alert formatting pins IST time and two-decimal prices", () => {
+  const epoch = Math.floor(Date.parse("2026-11-29T06:05:00Z") / 1000);
+  assert.equal(alertTimeIST("2026-11-29T06:05:00Z"), "11:35");
+  assert.equal(alertTimeIST(epoch), "11:35");
+  assert.equal(alertTimeIST(String(epoch)), "11:35");
+  assert.equal(alertTimeIST(""), "");
+  assert.equal(alertTimeIST("not-a-date"), "");
+  assert.equal(alertPrice(60435.9412), "60435.94");
+  assert.equal(alertPrice(100), "100.00");
+  assert.equal(alertPrice(null), "—");
+  assert.equal(alertPrice("not-a-price"), "—");
+});
+
+test("expanded latest-alert line keeps its context at professional precision", () => {
+  const line = formatLatestAlertLine({
+    symbol: "BTC",
+    sourceLabel: "Crypto showcase",
+    marketState: "Open (24×7)",
+    buys: 0,
+    sells: 1,
+    latestAlert: { symbol: "BTC", ts: "2026-11-29T06:05:00Z", price: 60435.9412 },
+  });
+  assert.equal(
+    line,
+    "Today: BTC 11:35 @ 60435.94  0 BUY / 1 SELL · Crypto showcase · BTC · Open (24×7)",
+  );
+  const nse = formatLatestAlertLine({
+    symbol: "NSE:TITAN",
+    sourceLabel: "Delayed NSE",
+    marketState: "Closed — weekend",
+    buys: 1,
+    sells: 2,
+    latestAlert: { symbol: "NSE:TITAN", ts: "2026-11-29T06:05:00Z", price: 100 },
+  });
+  assert.equal(
+    nse,
+    "Today: NSE:TITAN 11:35 @ 100.00  1 BUY / 2 SELL · Delayed NSE · NSE:TITAN · Closed — weekend",
+  );
+  assert.equal(formatLatestAlertLine({}), "No alerts yet for this chart.");
+});
+
+test("latest alert indicator shows only a buy or sell and tolerates a bad clock", () => {
+  assert.equal(
+    formatLatestAlertIndicator({
+      symbol: "BTC",
+      side: "SELL",
+      ts: "2026-11-29T06:05:00Z",
+      price: 60435.9412,
+    }),
+    "Sell @ 60435.94  11:35",
+  );
+  assert.equal(
+    formatLatestAlertIndicator({ side: "BUY", ts: "2026-11-29T06:05:00Z", price: 60560.72 }),
+    "Buy @ 60560.72  11:35",
+  );
+  assert.equal(
+    formatLatestAlertIndicator({ side: "BUY", ts: "not-a-date", price: 100 }),
+    "Buy @ 100.00",
+  );
+  assert.equal(formatLatestAlertIndicator({ side: "HOLD", ts: "2026-11-29T06:05:00Z", price: 100 }), "");
+  assert.equal(formatLatestAlertIndicator({}), "");
 });

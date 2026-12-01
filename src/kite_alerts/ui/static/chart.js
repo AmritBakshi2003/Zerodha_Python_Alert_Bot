@@ -7,7 +7,13 @@
 
 import { alertRow, api, byId, clear, make, show } from "./dom.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
-import { countToday, formatAlertSummary, formatShortSummary, marketStateFor, formatLatestAlertLine, formatLatestAlertIndicator, alertTimeIST, alertPrice } from "./chart_alert_summary.js";
+import {
+  countToday,
+  formatLatestAlertIndicator,
+  formatLatestAlertLine,
+  formatShortSummary,
+  marketStateFor,
+} from "./chart_alert_summary.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -244,6 +250,9 @@ async function refreshAlerts() {
     byId("chart-alert-count").textContent = "Alerts: 0";
     summary.textContent = "Choose a symbol";
     detail.textContent = "Choose a symbol to see " + label + " alerts.";
+    const latestEl = byId("chart-alert-latest");
+    latestEl.dataset.side = "";
+    latestEl.textContent = "";
     return;
   }
   const params = new URLSearchParams();
@@ -294,18 +303,10 @@ async function refreshAlerts() {
   // M12: one consolidated line + collapsed indicator
   summary.textContent = formatShortSummary(context);
   detail.textContent = formatLatestAlertLine(context);
-  // Update the small indicator inside <summary> (id="chart-alert-latest")
+  // Update the small indicator inside <summary>; CSS owns the side colours.
   const latestEl = byId("chart-alert-latest");
-  if (latestEl) {
-    latestEl.textContent = formatLatestAlertIndicator(latest);
-    if (latest && String(latest.side || "").toUpperCase() === "BUY") {
-      latestEl.style.color = "#16a34a";
-    } else if (latest && String(latest.side || "").toUpperCase() === "SELL") {
-      latestEl.style.color = "#dc2626";
-    } else {
-      latestEl.style.color = "";
-    }
-  }
+  latestEl.dataset.side = latest ? String(latest.side || "").toUpperCase() : "";
+  latestEl.textContent = formatLatestAlertIndicator(latest);
   clear(feed);
   rows.forEach(function (item) {
     feed.appendChild(alertRow(item));

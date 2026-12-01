@@ -43,6 +43,14 @@ as `['ETH', 'BTC'] == ['BTC']` after opting into BTC only. The pair predicate is
 restored. Full suite green, coverage **92.64%**; ruff/format, black, mypy,
 alerts-only, npm (45 tests), and the chart-alert Playwright test are green.
 
+M14 (this branch, `fix/m14-chart-alert-presentation`): preserves only PR #63's
+presentation refinements on top of merged M13. The collapsed indicator now uses
+flex layout, theme-aware `data-side` colours and tabular numerals; timestamps
+handle ISO and epoch input cleanly and prices use two decimals. M10/M13 alert
+scope and counter behaviour are unchanged. Full suite coverage **92.64%**;
+ruff/format, black, mypy, alerts-only, npm (48 tests), and the chart-alert
+Playwright test are green.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
@@ -680,6 +688,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M10 source+symbol alert scope + active-chart visibility | **DONE** (M10, this branch) | §5 (M10) |
 | M13 filters before limits + selected-source chart counters | **DONE** (M13, this branch) | `ui/routes/alerts.py`, `ui/static/{chart.js,chart_alert_summary.js}` |
 | O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
+| M14 chart-alert presentation refinements | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, chart-alert tests |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2424,6 +2433,27 @@ local Playwright run had 11 passes and two unrelated Windows `news.db` cleanup
 locks in the settings-hover and symbol-resilience tests; their assertions had
 already passed. CI browser results after this regression commit are UNVERIFIED
 until the branch is pushed.
+
+### M14 — chart-alert presentation refinements (this branch)
+
+**Status: implemented on `fix/m14-chart-alert-presentation` from merged PR #64.**
+This selectively preserves PR #63's presentation work without its conflicting
+M10/M13 changes: the **Enable alerts** control, selected-source counters, alert
+feed and pair-scope routes are unchanged.
+
+The collapsed indicator uses a flex `<summary>`, `data-side="BUY|SELL"` and the
+existing `var(--buy)` / `var(--sell)` theme colours instead of hard-coded inline
+colours. The expanded line uses tabular numerals. `alertTimeIST()` accepts ISO,
+epoch-second and epoch-millisecond input and omits an invalid clock instead of
+printing `--:--`; `alertPrice()` always renders two decimals and uses an em dash
+for an absent/invalid price. An empty selection clears the old indicator.
+
+Failing-first evidence on `origin/main`: the new JS tests failed with
+`'--:--' !== '11:35'`, `@ 100` instead of `@ 100.00`, and `Buy @ 100  --:--`;
+the Python presentation test could not find `class="chart-alert-latest"`. All
+now pass, alongside full-suite coverage **92.64%**, ruff/format, black, mypy,
+alerts-only (40), npm (48), and the chart-alert Playwright test. A fresh CI run
+is UNVERIFIED until this branch is pushed and a PR is opened.
 
 ---
 
