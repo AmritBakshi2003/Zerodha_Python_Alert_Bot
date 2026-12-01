@@ -1416,26 +1416,31 @@ async function disableChartAlerts() {
 }
 
 async function toggleChartAlerts() {
+  console.log("🔔 [toggleChartAlerts] CLICK HANDLER FIRED - button clicked!");
   const button = byId("chart-alert-enable");
   const note = byId("chart-alert-enable-note");
+  console.log("🔔 [toggleChartAlerts] button element:", button);
+  console.log("🔔 [toggleChartAlerts] note element:", note);
   if (!button) {
-    console.warn("[toggleChartAlerts] button not found");
+    console.error("❌ [toggleChartAlerts] button not found!");
     return;
   }
   if (!note) {
-    console.warn("[toggleChartAlerts] note element not found");
+    console.warn("⚠️ [toggleChartAlerts] note element not found");
   }
   const enabling = !state.currentPairEnabled;
-  console.debug("[toggleChartAlerts] clicked, enabling:", enabling, "currentPairEnabled:", state.currentPairEnabled);
+  console.log("🔔 [toggleChartAlerts] enabling:", enabling, "| currentPairEnabled:", state.currentPairEnabled, "| source:", state.source, "| symbol:", state.symbol);
   button.disabled = true;
   button.textContent = enabling ? "Enabling…" : "Disabling…";
   try {
     if (enabling) {
+      console.log("🔔 [toggleChartAlerts] calling ensureSourceAlerts()...");
       await ensureSourceAlerts();
     } else {
+      console.log("🔔 [toggleChartAlerts] calling disableChartAlerts()...");
       await disableChartAlerts();
     }
-    console.debug("[toggleChartAlerts] API call done, currentPairEnabled:", state.currentPairEnabled);
+    console.log("✅ [toggleChartAlerts] API call done, currentPairEnabled:", state.currentPairEnabled);
     if (note) {
       const label = (sourceById(state.source) || {}).label || state.source;
       if (state.symbol) {
@@ -1449,7 +1454,7 @@ async function toggleChartAlerts() {
     updateAlertButton();
     await refreshAlerts();
   } catch (error) {
-    console.error("[toggleChartAlerts] error:", error);
+    console.error("❌ [toggleChartAlerts] ERROR:", error);
     if (note) {
       note.textContent = "Could not " + (enabling ? "enable" : "disable") + " alerts: " + error.message;
     }
@@ -1498,8 +1503,12 @@ function updateAlertStatusBadge() {
 
 function bindControls() {
   const enableAlerts = byId("chart-alert-enable");
+  console.log("🔔 [bindControls] binding click handler, button found:", !!enableAlerts);
   if (enableAlerts) {
     enableAlerts.addEventListener("click", toggleChartAlerts);
+    console.log("✅ [bindControls] click handler attached to button");
+  } else {
+    console.error("❌ [bindControls] button NOT found - cannot attach click handler!");
   }
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;
