@@ -5,15 +5,15 @@ import {
   alertPrice,
   alertTimeIST,
   countToday,
-  formatAlertSummary,
   formatLatestAlertIndicator,
   formatLatestAlertLine,
+  formatPriceINR,
   formatShortSummary,
   marketStateFor,
 } from "../../src/kite_alerts/ui/static/chart_alert_summary.js";
 
 test("crypto is always open, NSE uses the platform clock label", () => {
-  assert.equal(marketStateFor("crypto_showcase", { label: "Closed — weekend" }), "Open (24×7)");
+  assert.equal(marketStateFor("crypto_showcase", { label: "Closed — weekend" }), "Market open 24/7");
   assert.equal(marketStateFor("nse_delayed", { label: "Closed — weekend" }), "Closed — weekend");
   assert.equal(marketStateFor("kite_live", { notice: "Holiday" }), "Holiday");
   assert.equal(marketStateFor("nse_delayed", {}), "Market state unknown");
@@ -30,53 +30,17 @@ test("counts only today's alerts", () => {
   assert.deepEqual(countToday([], "2026-11-29"), { buys: 0, sells: 0, total: 0 });
 });
 
-test("collapsed summary is short; expanded detail carries the full context", () => {
+test("collapsed summary is concise and readable", () => {
   const short = formatShortSummary({
     sourceLabel: "Crypto showcase",
-    symbol: "LTC/USD",
-    marketState: "Open (24×7)",
-    alerts: 0,
+    symbol: "BTC",
+    marketState: "Market open 24/7",
+    alerts: 54,
   });
-  assert.equal(short, "0 ALERTS · Crypto showcase / LTC/USD · Open (24×7)");
-  const full = formatAlertSummary({
-    sourceLabel: "Crypto showcase",
-    symbol: "LTC/USD",
-    marketState: "Open (24×7)",
-    buys: 0,
-    sells: 0,
-    alerts: 0,
-  });
-  assert.ok(full.length > short.length);
-  assert.ok(full.startsWith("Today: 0 BUY / 0 SELL"));
-});
-test("summary names source, symbol, market state and counts", () => {
-  const summary = formatAlertSummary({
-    sourceLabel: "Crypto showcase",
-    symbol: "LTC/USD",
-    marketState: "Open (24×7)",
-    buys: 0,
-    sells: 0,
-    alerts: 0,
-  });
-  assert.equal(
-    summary,
-    "Today: 0 BUY / 0 SELL · Crypto showcase · LTC/USD · Open (24×7) · Alerts: 0",
-  );
-  const nse = formatAlertSummary({
-    sourceLabel: "Delayed NSE",
-    symbol: "TITAN",
-    marketState: "Closed — weekend",
-    buys: 1,
-    sells: 2,
-    alerts: 3,
-  });
-  assert.equal(
-    nse,
-    "Today: 1 BUY / 2 SELL · Delayed NSE · TITAN · Closed — weekend · Alerts: 3",
-  );
+  assert.equal(short, "54 alerts today · Crypto showcase (BTC) · Market open 24/7");
 });
 
-test("latest-alert formatting pins IST time and two-decimal prices", () => {
+test("latest-alert formatting pins IST time and INR prices", () => {
   const epoch = Math.floor(Date.parse("2026-11-29T06:05:00Z") / 1000);
   assert.equal(alertTimeIST("2026-11-29T06:05:00Z"), "11:35");
   assert.equal(alertTimeIST(epoch), "11:35");
@@ -87,20 +51,24 @@ test("latest-alert formatting pins IST time and two-decimal prices", () => {
   assert.equal(alertPrice(100), "100.00");
   assert.equal(alertPrice(null), "—");
   assert.equal(alertPrice("not-a-price"), "—");
+  // New INR formatting
+  assert.equal(formatPriceINR(61209.18), "₹61,209.18");
+  assert.equal(formatPriceINR(100), "₹100.00");
+  assert.equal(formatPriceINR(null), "—");
 });
 
-test("expanded latest-alert line keeps its context at professional precision", () => {
+test("expanded latest-alert line is clear and professional", () => {
   const line = formatLatestAlertLine({
     symbol: "BTC",
     sourceLabel: "Crypto showcase",
-    marketState: "Open (24×7)",
-    buys: 0,
-    sells: 1,
-    latestAlert: { symbol: "BTC", ts: "2026-11-29T06:05:00Z", price: 60435.9412 },
+    marketState: "Market open 24/7",
+    buys: 19,
+    sells: 8,
+    latestAlert: { symbol: "BTC", ts: "2026-11-29T06:05:00Z", price: 61209.18, side: "SELL" },
   });
   assert.equal(
     line,
-    "Today: BTC 11:35 @ 60435.94  0 BUY / 1 SELL · Crypto showcase · BTC · Open (24×7)",
+    "Today: 19 buys / 8 sells · Latest SELL @ ₹61,209.18 (11:35 IST) · Crypto showcase (BTC) · Market open 24/7",
   );
   const nse = formatLatestAlertLine({
     symbol: "NSE:TITAN",
@@ -108,32 +76,32 @@ test("expanded latest-alert line keeps its context at professional precision", (
     marketState: "Closed — weekend",
     buys: 1,
     sells: 2,
-    latestAlert: { symbol: "NSE:TITAN", ts: "2026-11-29T06:05:00Z", price: 100 },
+    latestAlert: { symbol: "NSE:TITAN", ts: "2026-11-29T06:05:00Z", price: 100, side: "BUY" },
   });
   assert.equal(
     nse,
-    "Today: NSE:TITAN 11:35 @ 100.00  1 BUY / 2 SELL · Delayed NSE · NSE:TITAN · Closed — weekend",
+    "Today: 1 buys / 2 sells · Latest BUY @ ₹100.00 (11:35 IST) · Delayed NSE (NSE:TITAN) · Closed — weekend",
   );
   assert.equal(formatLatestAlertLine({}), "No alerts yet for this chart.");
 });
 
-test("latest alert indicator shows only a buy or sell and tolerates a bad clock", () => {
+test("latest alert indicator is concise with price and time", () => {
   assert.equal(
     formatLatestAlertIndicator({
       symbol: "BTC",
       side: "SELL",
       ts: "2026-11-29T06:05:00Z",
-      price: 60435.9412,
+      price: 61209.18,
     }),
-    "Sell @ 60435.94  11:35",
+    "Latest: SELL @ ₹61,209.18 · 11:35 IST",
   );
   assert.equal(
     formatLatestAlertIndicator({ side: "BUY", ts: "2026-11-29T06:05:00Z", price: 60560.72 }),
-    "Buy @ 60560.72  11:35",
+    "Latest: BUY @ ₹60,560.72 · 11:35 IST",
   );
   assert.equal(
     formatLatestAlertIndicator({ side: "BUY", ts: "not-a-date", price: 100 }),
-    "Buy @ 100.00",
+    "Latest: BUY @ ₹100.00",
   );
   assert.equal(formatLatestAlertIndicator({ side: "HOLD", ts: "2026-11-29T06:05:00Z", price: 100 }), "");
   assert.equal(formatLatestAlertIndicator({}), "");

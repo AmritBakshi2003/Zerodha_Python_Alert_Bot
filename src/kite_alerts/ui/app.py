@@ -221,11 +221,38 @@ class UiContext:
 
         A model lane shares the watchlist scope of the market whose candles it
         evaluates, so ``nse_model`` rows follow the ``nse_delayed`` pairs.
+        Falls back to ``True`` (show all) when no pairs are explicitly enabled,
+        preserving the "opt-in whole source" behaviour for history/generic UI.
         """
         if not self.runtime_alert_pairs:
             return True
         base = MODEL_FEED.get(str(source), str(source))
         return (base, str(symbol)) in self.runtime_alert_pairs
+
+    def in_market_signals_scope(self, source: str, symbol: str) -> bool:
+        """Whether a stored row belongs to the Market signals scope.
+
+        If explicit source+symbol pairs are enabled (via the chart opt-in),
+        filter by those pairs. Otherwise, fall back to source-level opt-in
+        from the .env KITE_ALERTS_ALERT_SOURCES setting.
+        """
+        if self.runtime_alert_pairs:
+            base = MODEL_FEED.get(str(source), str(source))
+            return (base, str(symbol)) in self.runtime_alert_pairs
+        # No explicit pairs enabled: fall back to source-level opt-in
+        # (the source must be in the enabled sources from .env or runtime)
+        return str(source) in self._active_market_sources()
+
+    def _active_market_sources(self) -> set[str]:
+        """Sources opted in via .env or the session's runtime toggle."""
+        return {
+            item
+            for item in (
+                *enabled_sources(settings=self.settings),
+                *self.runtime_alert_sources,
+            )
+            if item in SOURCE_PROFILES and item != "kite_live"
+        }
 
     def _alert_symbols(self, source: str) -> tuple[str, ...]:
         """Symbols to evaluate: explicit pairs first, full universe otherwise."""

@@ -285,7 +285,9 @@ def alerts_router(context: UiContext) -> APIRouter:
             row
             for row in rows
             if (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
-            and context.in_alert_scope(str(row.get("source", "")), str(row.get("symbol", "")))
+            and context.in_market_signals_scope(
+                str(row.get("source", "")), str(row.get("symbol", ""))
+            )
         ]
         items = filtered[offset : offset + limit]
         active = {
@@ -319,6 +321,29 @@ def alerts_router(context: UiContext) -> APIRouter:
             "limit": limit,
             "offset": offset,
         }
+
+    @router.delete("/api/ui-alerts/market-signals", dependencies=[Depends(guard)])
+    def clear_market_signals(
+        request: Request,
+        source: Annotated[str | None, Query(max_length=32)] = None,
+        symbol: Annotated[str | None, Query(max_length=40)] = None,
+        side: Annotated[str | None, Query(max_length=8)] = None,
+    ) -> JSONResponse:
+        """Clear market signals from the UI store, filtered by current view.
+
+        If source/symbol/side are provided, only matching alerts are cleared.
+        If all are omitted, all market signals are cleared.
+        This does NOT affect the bot's actual alert history (kite_live).
+        """
+        require_same_origin(request)
+        require_csrf_token(request)
+        if side and str(side).upper() not in {"BUY", "SELL"}:
+            raise HTTPException(status_code=422, detail="side must be BUY or SELL")
+        store = context.ui_alert_store
+        cleared = 0
+        if store is not None:
+            cleared = store.clear(source=source, symbol=symbol, side=side.upper() if side else None)
+        return JSONResponse({"ok": True, "cleared": True, "count": cleared})
 
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:

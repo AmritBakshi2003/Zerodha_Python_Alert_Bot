@@ -144,6 +144,38 @@ class MultiSourceAlertStore:
             self._conn.commit()
             return int(cursor.rowcount)
 
+    def clear_all(self) -> int:
+        """Delete all alerts from the store. Returns the number of rows deleted."""
+        with self._lock:
+            cursor = self._conn.execute("DELETE FROM ui_alerts")
+            self._conn.commit()
+            return int(cursor.rowcount)
+
+    def clear(
+        self,
+        *,
+        source: str | None = None,
+        symbol: str | None = None,
+        side: str | None = None,
+    ) -> int:
+        """Delete alerts matching the given filters. Returns the number of rows deleted."""
+        clauses: list[str] = []
+        values: list[Any] = []
+        if source:
+            clauses.append("source = ?")
+            values.append(source)
+        if symbol:
+            clauses.append("symbol = ?")
+            values.append(symbol)
+        if side and side.upper() in {"BUY", "SELL"}:
+            clauses.append("side = ?")
+            values.append(side.upper())
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._lock:
+            cursor = self._conn.execute(f"DELETE FROM ui_alerts {where}", values)
+            self._conn.commit()
+            return int(cursor.rowcount)
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()

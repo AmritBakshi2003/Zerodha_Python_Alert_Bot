@@ -12,7 +12,9 @@ ROUTES_ALERTS = Path("src/kite_alerts/ui/routes/alerts.py")
 def test_two_alert_areas_exist() -> None:
     html = HTML.read_text(encoding="utf-8")
     assert 'id="alert-feed"' in html  # Dashboard/bot alerts area
-    assert 'id="chart-alert-feed"' in html  # chart source/symbol area
+    assert (
+        'id="chart-alert-feed"' not in html
+    )  # chart feed removed; only summary/detail/indicator remain
     assert 'id="chart-alert-summary"' in html  # short collapsed line
     assert 'id="chart-alert-detail"' in html  # full line when expanded
     assert 'id="chart-alert-latest"' in html  # small latest Buy/Sell indicator
@@ -92,16 +94,15 @@ def test_ui_alerts_generic_limits_after_source_filter() -> None:
     assert "source=source" in ui_alerts_func
 
 
-def test_chart_strip_shows_selected_source_counts_not_bot() -> None:
+def test_chart_bot_strip_uses_bot_own_counts() -> None:
     """
-    Defect B: chart.js refreshStatus() reads BUY/SELL from /api/status.today
-    (the bot lane), but the chart panel shows the selected source's alerts.
-    The strip should use the same source+symbol counts as the panel.
+    The bot strip (chart-count-buys/sells) must show the bot's own journal counts
+    from /api/status.today (kite_live), not the chart's selected source+symbol counts.
     """
     js = CHART.read_text(encoding="utf-8")
     refresh_status = js.split("async function refreshStatus()", 1)[1].split("async function ", 1)[0]
-    # It should NOT use data.today.buys/sells for the strip.
-    assert "data.today.buys" not in refresh_status
-    assert "data.today.sells" not in refresh_status
-    # It should use the counts computed in refreshAlerts and stored in state.alertCounts.
-    assert "state.alertCounts" in refresh_status
+    # It SHOULD use today.buys/sells (the bot's journal) for the strip.
+    assert "today.buys" in refresh_status
+    assert "today.sells" in refresh_status
+    # It should NOT use the chart's selected source counts from state.alertCounts.
+    assert "state.alertCounts" not in refresh_status

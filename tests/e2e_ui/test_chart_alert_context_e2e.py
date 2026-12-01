@@ -107,19 +107,23 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
 
                 nse = summary("nse_delayed", "NSE:TITAN")
                 detail = page.locator("#chart-alert-detail").text_content() or ""
-                assert "0 ALERTS" in nse or "ALERTS" in nse
-                assert "Delayed NSE" in detail
-                assert "NSE:TITAN" in detail
+                assert "1 alerts today" in nse
+                assert "Delayed NSE (NSE:TITAN)" in nse
+                assert "Closed — weekend" in nse
+                assert "1 buys / 0 sells" in detail
+                assert "BUY @ ₹100.00" in detail
+                assert "Delayed NSE (NSE:TITAN)" in detail
                 assert "Closed — weekend" in detail
-                assert "1 BUY / 0 SELL" in detail
 
                 crypto = summary("crypto_showcase", "LTC")
                 detail = page.locator("#chart-alert-detail").text_content() or ""
-                assert "Crypto showcase" in crypto
-                assert "Crypto showcase" in detail
-                assert "LTC" in detail
-                assert "Open (24×7)" in detail
-                assert "1 BUY / 0 SELL" in detail
+                assert "1 alerts today" in crypto
+                assert "Crypto showcase (LTC)" in crypto
+                assert "Market open 24/7" in crypto
+                assert "1 buys / 0 sells" in detail
+                assert "BUY @ ₹100.00" in detail
+                assert "Crypto showcase (LTC)" in detail
+                assert "Market open 24/7" in detail
             finally:
                 browser.close()
                 playwright.stop()

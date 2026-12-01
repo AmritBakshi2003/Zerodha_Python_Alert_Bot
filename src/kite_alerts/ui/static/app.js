@@ -501,6 +501,37 @@ async function enableMarketSignals() {
   }
 }
 
+async function clearMarketSignals() {
+  const button = byId("market-signals-clear");
+  if (!button) {
+    console.warn("Clear button not found in DOM");
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Clearing…";
+  try {
+    const params = new URLSearchParams();
+    if (marketSignalState.source) params.set("source", marketSignalState.source);
+    if (marketSignalState.symbol) params.set("symbol", marketSignalState.symbol);
+    if (marketSignalState.side) params.set("side", marketSignalState.side);
+    const url = "/api/ui-alerts/market-signals?" + params.toString();
+    console.debug("Clearing market signals:", url);
+    await api(url, { method: "DELETE" });
+    await refreshMarketSignals();
+  } catch (error) {
+    console.error("Clear market signals failed:", error);
+    button.textContent = "Clear market signals";
+    const empty = byId("market-signals-empty");
+    if (empty) {
+      empty.textContent = error.message;
+      show(empty, true);
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Clear market signals";
+  }
+}
+
 function bindMarketSignalControls() {
   const source = byId("market-signal-source");
   if (source) {
@@ -529,6 +560,12 @@ function bindMarketSignalControls() {
   const enable = byId("market-signal-enable-button");
   if (enable) {
     enable.addEventListener("click", enableMarketSignals);
+  }
+  const clearBtn = byId("market-signals-clear");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", clearMarketSignals);
+  } else {
+    console.warn("market-signals-clear button not found during bind");
   }
 }
 

@@ -87,7 +87,7 @@
                 <button type="button" id="chart-alert-enable" class="button button-quiet button-small">Enable alerts for this chart</button>
                 <span class="muted small" id="chart-alert-enable-note"></span>
               </div>
-              <ul class="alert-feed" id="chart-alert-feed" aria-live="polite"></ul>
+              <div class="chart-alert-status" id="chart-alert-status" aria-live="polite"></div>
             </details>
 
             <article class="panel chart-panel" id="chart-panel">
@@ -280,6 +280,11 @@
                   Opt-in signals from delayed, forex and crypto sources. They are labelled,
                   display-only and never bot alerts or external messages.
                 </p>
+              </div>
+              <div class="market-signals-actions">
+                <button type="button" id="market-signals-clear" class="button button-quiet button-small" title="Clear all market signals (display-only alerts only)">
+                  Clear market signals
+                </button>
               </div>
               <div class="filters market-signal-filters" aria-label="Market signal filters">
                 <label for="market-signal-source">Source
