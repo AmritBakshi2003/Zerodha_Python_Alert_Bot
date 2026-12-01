@@ -503,7 +503,10 @@ async function enableMarketSignals() {
 
 async function clearMarketSignals() {
   const button = byId("market-signals-clear");
-  if (!button) return;
+  if (!button) {
+    console.warn("Clear button not found in DOM");
+    return;
+  }
   button.disabled = true;
   button.textContent = "Clearing…";
   try {
@@ -511,11 +514,12 @@ async function clearMarketSignals() {
     if (marketSignalState.source) params.set("source", marketSignalState.source);
     if (marketSignalState.symbol) params.set("symbol", marketSignalState.symbol);
     if (marketSignalState.side) params.set("side", marketSignalState.side);
-    await api("/api/ui-alerts/market-signals?" + params.toString(), {
-      method: "DELETE",
-    });
+    const url = "/api/ui-alerts/market-signals?" + params.toString();
+    console.debug("Clearing market signals:", url);
+    await api(url, { method: "DELETE" });
     await refreshMarketSignals();
   } catch (error) {
+    console.error("Clear market signals failed:", error);
     button.textContent = "Clear market signals";
     const empty = byId("market-signals-empty");
     if (empty) {
@@ -560,6 +564,8 @@ function bindMarketSignalControls() {
   const clearBtn = byId("market-signals-clear");
   if (clearBtn) {
     clearBtn.addEventListener("click", clearMarketSignals);
+  } else {
+    console.warn("market-signals-clear button not found during bind");
   }
 }
 
