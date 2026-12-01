@@ -89,6 +89,8 @@ const state = {
   alertPairs: [],
   /** Whether the current chart's pair has alerts enabled. */
   currentPairEnabled: false,
+  /** Guards against duplicate in-flight alert enable/disable requests. */
+  alertRequestInFlight: false,
 };
 
 /* --------------------------------------------------------------- persistence */
@@ -1365,6 +1367,11 @@ async function ensureSourceAlerts() {
   if (!state.symbol || !["nse_live", "nse_delayed", "forex", "crypto_showcase"].includes(state.source)) {
     return;
   }
+  // Deduplicate: prevent multiple in-flight enable requests
+  if (state.alertRequestInFlight) {
+    return;
+  }
+  state.alertRequestInFlight = true;
   try {
     await api("/api/alerts/sources", {
       method: "POST",
@@ -1377,6 +1384,8 @@ async function ensureSourceAlerts() {
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
+  } finally {
+    state.alertRequestInFlight = false;
   }
 }
 
@@ -1384,6 +1393,11 @@ async function disableChartAlerts() {
   if (!state.symbol || !state.source) {
     return;
   }
+  // Deduplicate: prevent multiple in-flight disable requests
+  if (state.alertRequestInFlight) {
+    return;
+  }
+  state.alertRequestInFlight = true;
   try {
     await api("/api/alerts/sources", {
       method: "POST",
@@ -1396,6 +1410,8 @@ async function disableChartAlerts() {
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
+  } finally {
+    state.alertRequestInFlight = false;
   }
 }
 
@@ -1485,7 +1501,7 @@ function bindControls() {
     await loadSymbols();
     await loadChart();
     await loadWatchlist();
-    await ensureSourceAlerts();
+    // Do NOT auto-enable alerts on source change - user must explicitly opt-in
     updateCurrentPairEnabled();
     updateAlertButton();
     await refreshAlerts();
@@ -1495,7 +1511,7 @@ function bindControls() {
     state.symbol = event.target.value;
     savePreferences();
     loadChart();
-    await ensureSourceAlerts();
+    // Do NOT auto-enable alerts on symbol change - user must explicitly opt-in
     updateCurrentPairEnabled();
     updateAlertButton();
     await refreshAlerts();
