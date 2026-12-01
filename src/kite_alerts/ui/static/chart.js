@@ -1718,6 +1718,7 @@ async function initChart() {
   startTimers();
   await loadSources();
   await loadAlertPairs();
+  updateAlertButton();
   await refreshStatus();
   await refreshClock();
   await loadSymbols();
