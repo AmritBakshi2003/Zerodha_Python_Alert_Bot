@@ -323,18 +323,27 @@ def alerts_router(context: UiContext) -> APIRouter:
         }
 
     @router.delete("/api/ui-alerts/market-signals", dependencies=[Depends(guard)])
-    def clear_market_signals(request: Request) -> JSONResponse:
-        """Clear all market signals (display-only alerts) from the UI store.
+    def clear_market_signals(
+        request: Request,
+        source: Annotated[str | None, Query(max_length=32)] = None,
+        symbol: Annotated[str | None, Query(max_length=40)] = None,
+        side: Annotated[str | None, Query(max_length=8)] = None,
+    ) -> JSONResponse:
+        """Clear market signals from the UI store, filtered by current view.
 
+        If source/symbol/side are provided, only matching alerts are cleared.
+        If all are omitted, all market signals are cleared.
         This does NOT affect the bot's actual alert history (kite_live).
-        Only the labelled display-only alerts (delayed/forex/crypto) are removed.
         """
         require_same_origin(request)
         require_csrf_token(request)
+        if side and str(side).upper() not in {"BUY", "SELL"}:
+            raise HTTPException(status_code=422, detail="side must be BUY or SELL")
         store = context.ui_alert_store
+        cleared = 0
         if store is not None:
-            store.clear_all()
-        return JSONResponse({"ok": True, "cleared": True})
+            cleared = store.clear(source=source, symbol=symbol, side=side.upper() if side else None)
+        return JSONResponse({"ok": True, "cleared": True, "count": cleared})
 
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:

@@ -507,7 +507,11 @@ async function clearMarketSignals() {
   button.disabled = true;
   button.textContent = "Clearing…";
   try {
-    await api("/api/ui-alerts/market-signals", {
+    const params = new URLSearchParams();
+    if (marketSignalState.source) params.set("source", marketSignalState.source);
+    if (marketSignalState.symbol) params.set("symbol", marketSignalState.symbol);
+    if (marketSignalState.side) params.set("side", marketSignalState.side);
+    await api("/api/ui-alerts/market-signals?" + params.toString(), {
       method: "DELETE",
     });
     await refreshMarketSignals();
