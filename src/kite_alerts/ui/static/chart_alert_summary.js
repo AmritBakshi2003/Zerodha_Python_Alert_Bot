@@ -34,13 +34,54 @@ export function formatShortSummary(options) {
   );
 }
 
-export function formatAlertSummary(options) {
-  const value = options || {};
+/** IST HH:MM for an alert timestamp (epoch seconds or ISO), "" when unparseable. */
+export function alertTimeIST(ts) {
+  const text = String(ts || "").trim();
+  if (!text) {
+    return "";
+  }
+  let date;
+  if (/^\d+$/.test(text)) {
+    const seconds = Number(text);
+    date = new Date(seconds > 100000000000 ? seconds : seconds * 1000);
+  } else {
+    date = new Date(text);
+  }
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+/** Alert price as a plain decimal string with at most two fraction digits. */
+export function alertPrice(value) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return "—";
+  }
+  return number.toFixed(2);
+}
+
+/** One professional line for the expanded "Latest alerts" panel: latest alert only. */
+export function formatLatestAlertLine(value) {
+  const options = value || {};
+  const latest = options.latest || {};
+  const symbol = options.symbol || latest.symbol || "";
+  const time = alertTimeIST(latest.ts);
+  const head = time ? symbol + " " + time + " @ " + alertPrice(latest.price) : symbol;
   return (
-    "Today: " + (value.buys || 0) + " BUY / " + (value.sells || 0) + " SELL" +
-    " · " + (value.sourceLabel || "Chart") +
-    " · " + (value.symbol || "") +
-    " · " + (value.marketState || "Market state unknown") +
-    " · Alerts: " + (value.alerts || 0)
+    "Today: " + head +
+    "  " + (options.buys || 0) + " BUY / " + (options.sells || 0) + " SELL" +
+    " · " + (options.sourceLabel || "Chart") +
+    " · " + symbol +
+    " · " + (options.marketState || "Market state unknown")
   );
 }

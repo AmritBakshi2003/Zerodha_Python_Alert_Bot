@@ -814,6 +814,7 @@ code {
 }
 .chart-alert-panel summary { cursor: pointer; font-weight: 650; font-size: 0.9rem; }
 .chart-alert-panel .alert-feed { margin-top: 0.6rem; }
+.chart-alert-line { font-variant-numeric: tabular-nums; }
 
 .chart-panel { padding-bottom: 0.9rem; }
 .chart-controls {

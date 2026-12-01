@@ -5,9 +5,9 @@
  * alert: this module has no notifier or alert-store call at all.
  */
 
-import { alertRow, api, byId, clear, make, show } from "./dom.js";
+import { api, byId, clear, make, show } from "./dom.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
-import { countToday, formatAlertSummary, formatShortSummary, marketStateFor } from "./chart_alert_summary.js";
+import { countToday, formatLatestAlertLine, formatShortSummary, marketStateFor } from "./chart_alert_summary.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -282,13 +282,11 @@ async function refreshAlerts() {
     buys: counts.buys,
     sells: counts.sells,
     alerts: rows.length,
+    latest: rows[0] || null,
   };
   summary.textContent = formatShortSummary(context);
-  detail.textContent = formatAlertSummary(context);
+  detail.textContent = rows.length > 0 ? formatLatestAlertLine(context) : "No alerts yet for this chart.";
   clear(feed);
-  rows.forEach(function (item) {
-    feed.appendChild(alertRow(item));
-  });
   byId("chart-alert-count").textContent = "Alerts: " + rows.length;
 }
 
