@@ -648,6 +648,30 @@ async function refreshNews() {
   }
 }
 
+async function refreshNewsNow() {
+  const button = byId("news-refresh");
+  if (!button) { return; }
+  button.disabled = true;
+  button.textContent = "Refreshing\u2026";
+  try {
+    const result = await api("/api/news/refresh");
+    await refreshNews();
+    const status = byId("news-cache-dashboard-status");
+    if (status) {
+      const added = result.stored
+        ? "Added " + result.stored + " new headline(s). "
+        : "No new headlines. ";
+      status.textContent = added + status.textContent;
+    }
+  } catch (error) {
+    const status = byId("news-cache-dashboard-status");
+    if (status) { status.textContent = "News refresh failed: " + error.message; }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Refresh news";
+  }
+}
+
 function bindNewsTabs() {
   ["india", "world"].forEach(function (region) {
     const button = byId("news-" + region);
@@ -873,6 +897,8 @@ function init() {
   const botNext = byId("bot-alerts-next");
   if (botPrev) { botPrev.addEventListener("click", function () { if (botAlertsPage > 1) { loadBotAlerts(botAlertsPage - 1); } }); }
   if (botNext) { botNext.addEventListener("click", function () { if (botAlertsPage < botAlertsPages) { loadBotAlerts(botAlertsPage + 1); } }); }
+  const newsNowBtn = byId("news-refresh");
+  if (newsNowBtn) { newsNowBtn.addEventListener("click", refreshNewsNow); }
   const newsPrevBtn = byId("news-prev");
   const newsNextBtn = byId("news-next");
   if (newsPrevBtn) { newsPrevBtn.addEventListener("click", function () { if (newsPage > 1) { newsPage -= 1; renderNews(newsCache); } }); }

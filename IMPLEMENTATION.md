@@ -373,6 +373,21 @@ avoid loading hundreds of labelled/crypto alerts on a single dashboard render.
 Failing-first: backend paging covered by the new offset/total fields; the focused
 M7 suite plus the existing dashboard alert-area tests stay green.
 
+M9 (this branch, Phase 9): news refresh and chart-alert verification. RSS ingestion
+was confirmed to pick up new headlines across successive polls (GUID dedup, keyword
+filter, current-month window) with a controlled two-feed test. A manual **Refresh
+news** button was added on the right side of the Market & Industry News heading; it
+calls the new `GET /api/news/refresh` endpoint, which forces one worker poll even
+when the store is already populated, then re-reads the feed and reports how many
+headlines were added. Alert generation was verified live across all opt-in lanes
+(crypto 12 symbol families, forex 3 pairs, delayed NSE equities/index, plus the
+nse_model/crypto_model heuristic lanes) and pinned by a new test that evaluates
+every `SOURCE_PROFILES` entry against equity, index, futures, crypto and forex
+symbols, asserting the correct badge/market/min_agree/oi policy on every row.
+
+Failing-first: the manual-refresh endpoint and cross-profile labelling are covered
+by new tests in `test_news_refresh.py` and `test_multi_source_alerts.py`.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -622,6 +637,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M6 inert `news_sentiment` scaffold | **DONE** (M6, this branch) | `strategy/rules/news_sentiment.py`, `config/{defaults,settings}.py`, `.env.example` |
 | M7 alert retention -> current + previous IST day | **DONE** (M7, this branch) | `ui/multi_source_store.py`, `ui/alert_worker.py`, `ui/routes/alerts.py`, `ui/static/{index.html,app.js}`, `tests/unit/{test_alert_retention,test_multi_source_alerts,test_multi_source_static,test_source_alert_worker,test_ui_api}.py` |
 | M8 dashboard feed paging (10 per page + next) | **DONE** (M8, this branch) | `ui/routes/{alerts,news}.py`, `news/store.py`, `ui/static/{index.html,app.js}` |
+| M9 manual news refresh + all-source alert verification | **DONE** (M9, this branch) | `ui/routes/news.py`, `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_news_refresh,test_multi_source_alerts}.py` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

@@ -34,6 +34,12 @@ EMPTY_RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
 <link>https://example.com/sport</link><guid>https://example.com/sport</guid>
 <pubDate>Mon, 30 Dec 2026 09:15:00 +0530</pubDate></item>
 </channel></rss>"""
+RSS_NEXT = """<?xml version="1.0"?><rss version="2.0"><channel>
+<title>Economic Times</title>
+<item><title>RBI raises repo rate unexpectedly</title>
+<link>https://example.com/rbi-next</link><guid>https://example.com/rbi-next</guid>
+<pubDate>Mon, 30 Dec 2026 09:30:00 +0530</pubDate></item>
+</channel></rss>"""
 
 
 def _store(path: Path) -> NewsStore:
@@ -130,3 +136,37 @@ class TestNewsRouteRefresh:
         assert first["items"], "the reading request must populate a cold instance"
         assert [row["title"] for row in first["items"]] == [row["title"] for row in second["items"]]
         assert calls == [FEED.url], "a populated store must not re-fetch"
+
+    def test_manual_refresh_forces_a_new_poll(self, tmp_path: Path) -> None:
+        store = _store(tmp_path / "news.db")
+        pages = iter([RSS, RSS_NEXT])
+
+        async def fetch(url: str) -> str:
+            return next(pages)
+
+        worker = NewsWorker(
+            store=store, feeds=(FEED,), fetch=fetch, enabled=False, clock=lambda: NOW
+        )
+        context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
+        context.news_store = store
+        context.news_worker = worker
+        with DashboardClient(create_app(context), base_url=BASE_URL) as client:
+            first = client.get("/api/news").json()  # cold instance: refresh_if_empty polls once
+            refreshed = client.get("/api/news/refresh").json()  # forced poll even though populated
+            after = client.get("/api/news").json()
+        assert first["total"] == 1
+        assert refreshed == {"ok": True, "stored": 1, "total": 2, "available": True}
+        assert [row["title"] for row in after["items"]] == [
+            "RBI raises repo rate unexpectedly",
+            "RBI keeps policy rates steady amid inflation concerns",
+        ]
+
+    def test_manual_refresh_button_is_wired(self) -> None:
+        from pathlib import Path as _Path
+
+        static = _Path(__file__).resolve().parents[2] / "src" / "kite_alerts" / "ui" / "static"
+        html = (static / "index.html").read_text(encoding="utf-8")
+        app = (static / "app.js").read_text(encoding="utf-8")
+        assert 'id="news-refresh"' in html
+        assert "/api/news/refresh" in app
+        assert "refreshNewsNow" in app

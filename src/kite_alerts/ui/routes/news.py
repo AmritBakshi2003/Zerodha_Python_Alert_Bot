@@ -45,6 +45,27 @@ def news_router(context: UiContext) -> APIRouter:
             "offset": offset,
         }
 
+    @router.get("/api/news/refresh")
+    async def refresh_news() -> dict[str, Any]:
+        """Fetch the configured RSS feeds once, on demand.
+
+        The background worker already polls every 30 s; this lets the owner
+        force a refresh without waiting. It is deliberately read-only from the
+        operator's point of view: it fetches public feeds, dedups by GUID and
+        returns how many new headlines landed.
+        """
+        store = context.news_store
+        worker = context.news_worker
+        if store is None or worker is None:
+            return {"ok": False, "stored": 0, "total": 0, "available": False}
+        stored = await worker.step()
+        return {
+            "ok": True,
+            "stored": stored,
+            "total": store.count(),
+            "available": True,
+        }
+
     @router.get("/api/news/status")
     def news_status() -> dict[str, Any]:
         return {
