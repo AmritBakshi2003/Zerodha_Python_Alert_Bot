@@ -106,3 +106,19 @@ def test_chart_bot_strip_uses_bot_own_counts() -> None:
     assert "today.sells" in refresh_status
     # It should NOT use the chart's selected source counts from state.alertCounts.
     assert "state.alertCounts" not in refresh_status
+
+
+def test_alert_pairs_are_parsed_without_splitting_symbol_colons() -> None:
+    """A symbol such as ``NSE:BANK NIFTY`` must survive the pair round-trip.
+
+    ``/api/alerts/sources`` returns ``["source:symbol", ...]``. Splitting those
+    labels on every colon produced the symbol ``NSE`` instead of
+    ``NSE:BANK NIFTY``, so the toggle never matched and needed several clicks.
+    The parsing now lives in a tested module and the chart imports it.
+    """
+    js = CHART.read_text(encoding="utf-8")
+    assert 'from "./chart_alert_pairs.js"' in js
+    assert "parseAlertPairs(data.pairs)" in js
+    # The old, broken shapes must not come back.
+    assert 'split(":")' not in js
+    assert "parts[1]" not in js

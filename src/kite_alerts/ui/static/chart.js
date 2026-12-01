@@ -14,6 +14,7 @@ import {
   formatShortSummary,
   marketStateFor,
 } from "./chart_alert_summary.js";
+import { pairEnabled, parseAlertPairs, resolveAlertSource } from "./chart_alert_pairs.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -89,6 +90,8 @@ const state = {
   alertPairs: [],
   /** Whether the current chart's pair has alerts enabled. */
   currentPairEnabled: false,
+  /** Guards against duplicate in-flight alert enable/disable requests. */
+  alertRequestInFlight: false,
 };
 
 /* --------------------------------------------------------------- persistence */
@@ -1337,11 +1340,8 @@ function applyPreferencesToControls() {
 async function loadAlertPairs() {
   try {
     const data = await api("/api/alerts/sources");
-    if (data && Array.isArray(data.pairs)) {
-      state.alertPairs = data.pairs.map(function (p) {
-        const parts = p.split(":");
-        return { source: parts[0], symbol: parts[1] };
-      });
+    if (data && data.pairs) {
+      state.alertPairs = parseAlertPairs(data.pairs);
     }
   } catch (error) {
     /* ignore; keep existing pairs */
@@ -1349,14 +1349,13 @@ async function loadAlertPairs() {
   updateCurrentPairEnabled();
 }
 
+// Resolve source to match backend resolution (nse_live -> nse_delayed when no Upstox token)
 function updateCurrentPairEnabled() {
   if (!state.symbol || !state.source) {
     state.currentPairEnabled = false;
     return;
   }
-  state.currentPairEnabled = state.alertPairs.some(function (p) {
-    return p.source === state.source && p.symbol === state.symbol;
-  });
+  state.currentPairEnabled = pairEnabled(state.alertPairs, state.source, state.symbol);
 }
 
 async function ensureSourceAlerts() {
@@ -1365,6 +1364,11 @@ async function ensureSourceAlerts() {
   if (!state.symbol || !["nse_live", "nse_delayed", "forex", "crypto_showcase"].includes(state.source)) {
     return;
   }
+  // Deduplicate: prevent multiple in-flight enable requests
+  if (state.alertRequestInFlight) {
+    return;
+  }
+  state.alertRequestInFlight = true;
   try {
     await api("/api/alerts/sources", {
       method: "POST",
@@ -1374,9 +1378,23 @@ async function ensureSourceAlerts() {
         enabled: true,
       }),
     });
+    // Mirror the backend's lane resolution locally so the button flips on the
+    // first click instead of waiting for the next poll to agree on the source.
+    const resolvedSource = resolveAlertSource(state.source);
+    const wantedSymbol = String(state.symbol).toUpperCase();
+    const already = state.alertPairs.some(function (p) {
+      return p.source === resolvedSource && String(p.symbol).toUpperCase() === wantedSymbol;
+    });
+    if (!already) {
+      state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
+    }
+    updateCurrentPairEnabled();
+    updateAlertButton();
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
+  } finally {
+    state.alertRequestInFlight = false;
   }
 }
 
@@ -1384,6 +1402,11 @@ async function disableChartAlerts() {
   if (!state.symbol || !state.source) {
     return;
   }
+  // Deduplicate: prevent multiple in-flight disable requests
+  if (state.alertRequestInFlight) {
+    return;
+  }
+  state.alertRequestInFlight = true;
   try {
     await api("/api/alerts/sources", {
       method: "POST",
@@ -1393,9 +1416,21 @@ async function disableChartAlerts() {
         enabled: false,
       }),
     });
+    // Remove using the backend's lane resolution, but accept either spelling so
+    // an entry optimistically added under the requested source is cleared too.
+    const resolvedSource = resolveAlertSource(state.source);
+    const wantedSymbol = String(state.symbol).toUpperCase();
+    state.alertPairs = state.alertPairs.filter(function (p) {
+      const sameSource = p.source === resolvedSource || p.source === state.source;
+      return !(sameSource && String(p.symbol).toUpperCase() === wantedSymbol);
+    });
+    updateCurrentPairEnabled();
+    updateAlertButton();
     await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
+  } finally {
+    state.alertRequestInFlight = false;
   }
 }
 
@@ -1427,6 +1462,7 @@ async function toggleChartAlerts() {
     updateAlertButton();
     await refreshAlerts();
   } catch (error) {
+    console.error("❌ [toggleChartAlerts] ERROR:", error);
     if (note) {
       note.textContent = "Could not " + (enabling ? "enable" : "disable") + " alerts: " + error.message;
     }
@@ -1485,7 +1521,7 @@ function bindControls() {
     await loadSymbols();
     await loadChart();
     await loadWatchlist();
-    await ensureSourceAlerts();
+    // Do NOT auto-enable alerts on source change - user must explicitly opt-in
     updateCurrentPairEnabled();
     updateAlertButton();
     await refreshAlerts();
@@ -1495,7 +1531,7 @@ function bindControls() {
     state.symbol = event.target.value;
     savePreferences();
     loadChart();
-    await ensureSourceAlerts();
+    // Do NOT auto-enable alerts on symbol change - user must explicitly opt-in
     updateCurrentPairEnabled();
     updateAlertButton();
     await refreshAlerts();
@@ -1653,6 +1689,7 @@ async function initChart() {
   startTimers();
   await loadSources();
   await loadAlertPairs();
+  updateAlertButton();
   await refreshStatus();
   await refreshClock();
   await loadSymbols();

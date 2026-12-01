@@ -12,7 +12,10 @@ from unit.ui_support import BASE_URL, DashboardClient
 
 def _candles() -> dict[str, list[dict[str, object]]]:
     count = 80
-    idx = pd.date_range("2026-11-30 09:15", periods=count, freq="min", tz="Asia/Kolkata")
+    # Relative to "now" so the row is inside the labelled-alert retention
+    # window (current + previous IST day) no matter when the suite runs.
+    end = pd.Timestamp.now(tz="Asia/Kolkata").floor("min")
+    idx = pd.date_range(end, periods=count, freq="min", tz="Asia/Kolkata")
     close = [100.0] * (count - 1) + [110.0]
     return {
         "BTC": [
