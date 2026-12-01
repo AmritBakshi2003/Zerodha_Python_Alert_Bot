@@ -819,6 +819,12 @@ code {
 .chart-alert-panel summary .chart-alert-latest[data-side="BUY"] { color: var(--buy); }
 .chart-alert-panel summary .chart-alert-latest[data-side="SELL"] { color: var(--sell); }
 .chart-alert-line { font-variant-numeric: tabular-nums; }
+.chart-alert-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.chart-alert-enable.is-enabled { background: var(--sell); color: #fff; border-color: var(--sell); }
+.chart-alert-enable.is-enabled:hover { background: #b3261e; border-color: #b3261e; }
+.chart-alert-status { margin-top: 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--buy); min-height: 1.2rem; }
+.chart-alert-status.is-active { display: block; }
+.chart-alert-status:not(.is-active) { display: none; }
 
 .chart-panel { padding-bottom: 0.9rem; }
 .chart-controls {

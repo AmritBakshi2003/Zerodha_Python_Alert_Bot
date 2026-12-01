@@ -85,6 +85,10 @@ const state = {
   clockSeconds: 0,
   /** True on a read-only deployment: demo replay only, no live websocket. */
   hosted: false,
+  /** Enabled source:symbol pairs from /api/alerts/sources. */
+  alertPairs: [],
+  /** Whether the current chart's pair has alerts enabled. */
+  currentPairEnabled: false,
 };
 
 /* --------------------------------------------------------------- persistence */
@@ -1330,6 +1334,31 @@ function applyPreferencesToControls() {
   });
 }
 
+async function loadAlertPairs() {
+  try {
+    const data = await api("/api/alerts/sources");
+    if (data && Array.isArray(data.pairs)) {
+      state.alertPairs = data.pairs.map(function (p) {
+        const parts = p.split(":");
+        return { source: parts[0], symbol: parts[1] };
+      });
+    }
+  } catch (error) {
+    /* ignore; keep existing pairs */
+  }
+  updateCurrentPairEnabled();
+}
+
+function updateCurrentPairEnabled() {
+  if (!state.symbol || !state.source) {
+    state.currentPairEnabled = false;
+    return;
+  }
+  state.currentPairEnabled = state.alertPairs.some(function (p) {
+    return p.source === state.source && p.symbol === state.symbol;
+  });
+}
+
 async function ensureSourceAlerts() {
   // The chart's opt-in is one source+symbol pair, never a whole universe: a
   // user who only follows BTC must not get alerts for the other 11 pairs.
@@ -1345,42 +1374,106 @@ async function ensureSourceAlerts() {
         enabled: true,
       }),
     });
+    await loadAlertPairs();
   } catch (error) {
     /* the source note already reports an unavailable backend */
   }
 }
 
-async function enableChartAlerts() {
+async function disableChartAlerts() {
+  if (!state.symbol || !state.source) {
+    return;
+  }
+  try {
+    await api("/api/alerts/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source: state.source,
+        symbol: state.symbol,
+        enabled: false,
+      }),
+    });
+    await loadAlertPairs();
+  } catch (error) {
+    /* the source note already reports an unavailable backend */
+  }
+}
+
+async function toggleChartAlerts() {
   const button = byId("chart-alert-enable");
   const note = byId("chart-alert-enable-note");
   if (!button) {
     return;
   }
+  const enabling = !state.currentPairEnabled;
   button.disabled = true;
-  button.textContent = "Enabling…";
+  button.textContent = enabling ? "Enabling…" : "Disabling…";
   try {
-    await ensureSourceAlerts();
+    if (enabling) {
+      await ensureSourceAlerts();
+    } else {
+      await disableChartAlerts();
+    }
     if (note) {
       const label = (sourceById(state.source) || {}).label || state.source;
-      note.textContent = state.symbol
-        ? "Display-only alerts enabled for " + label + " / " + state.symbol + " this session."
-        : "Choose a symbol first.";
+      if (state.symbol) {
+        note.textContent = enabling
+          ? "Display-only alerts enabled for " + label + " / " + state.symbol + " this session."
+          : "Display-only alerts disabled for " + label + " / " + state.symbol + " this session.";
+      } else {
+        note.textContent = "Choose a symbol first.";
+      }
     }
+    updateAlertButton();
     await refreshAlerts();
   } catch (error) {
     if (note) {
-      note.textContent = "Could not enable alerts: " + error.message;
+      note.textContent = "Could not " + (enabling ? "enable" : "disable") + " alerts: " + error.message;
     }
   } finally {
     button.disabled = false;
+  }
+}
+
+function updateAlertButton() {
+  const button = byId("chart-alert-enable");
+  const note = byId("chart-alert-enable-note");
+  if (!button) return;
+  if (state.currentPairEnabled) {
+    button.textContent = "Disable alerts for this chart";
+    button.classList.add("is-enabled");
+    if (note && state.symbol) {
+      const label = (sourceById(state.source) || {}).label || state.source;
+      note.textContent = "Display-only alerts enabled for " + label + " / " + state.symbol + " this session.";
+    }
+  } else {
     button.textContent = "Enable alerts for this chart";
+    button.classList.remove("is-enabled");
+    if (note && state.symbol) {
+      const label = (sourceById(state.source) || {}).label || state.source;
+      note.textContent = "Click to enable display-only alerts for " + label + " / " + state.symbol + ".";
+    }
+  }
+  updateAlertStatusBadge();
+}
+
+function updateAlertStatusBadge() {
+  const badge = byId("chart-alert-status");
+  if (!badge) return;
+  if (state.currentPairEnabled && state.symbol) {
+    const label = (sourceById(state.source) || {}).label || state.source;
+    badge.textContent = "Alert enabled: " + label + " / " + state.symbol;
+    badge.classList.add("is-active");
+  } else {
+    badge.textContent = "";
+    badge.classList.remove("is-active");
   }
 }
 
 function bindControls() {
   const enableAlerts = byId("chart-alert-enable");
   if (enableAlerts) {
-    enableAlerts.addEventListener("click", enableChartAlerts);
+    enableAlerts.addEventListener("click", toggleChartAlerts);
   }
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;
@@ -1390,6 +1483,8 @@ function bindControls() {
     await loadChart();
     await loadWatchlist();
     await ensureSourceAlerts();
+    updateCurrentPairEnabled();
+    updateAlertButton();
     await refreshAlerts();
     startLivePolling();
   });
@@ -1398,6 +1493,8 @@ function bindControls() {
     savePreferences();
     loadChart();
     await ensureSourceAlerts();
+    updateCurrentPairEnabled();
+    updateAlertButton();
     await refreshAlerts();
   });
   byId("chart-interval").addEventListener("change", function (event) {
@@ -1552,6 +1649,7 @@ async function initChart() {
   bindControls();
   startTimers();
   await loadSources();
+  await loadAlertPairs();
   await refreshStatus();
   await refreshClock();
   await loadSymbols();
