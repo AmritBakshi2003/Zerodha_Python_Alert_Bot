@@ -1378,7 +1378,7 @@ async function ensureSourceAlerts() {
   }
   state.alertRequestInFlight = true;
   try {
-    await api("/api/alerts/sources", {
+    const response = await api("/api/alerts/sources", {
       method: "POST",
       body: JSON.stringify({
         source: state.source,
@@ -1386,10 +1386,19 @@ async function ensureSourceAlerts() {
         enabled: true,
       }),
     });
-    // Immediately update local state with the ORIGINAL source (not resolved),
-    // so currentPairEnabled reflects correctly without waiting for loadAlertPairs
-    // to refetch (which returns RESOLVED sources like nse_delayed for nse_live).
-    state.alertPairs.push({ source: state.source, symbol: state.symbol });
+    // The API returns pairs with RESOLVED source keys (e.g., nse_live -> nse_delayed).
+    // Extract the resolved source from the pairs to keep local state in sync.
+    let resolvedSource = state.source;
+    if (response && response.pairs && typeof response.pairs === "object") {
+      const pairKeys = Object.keys(response.pairs);
+      if (pairKeys.length > 0) {
+        // pair key format: "resolved_source:symbol"
+        resolvedSource = pairKeys[0].split(":")[0];
+      }
+    }
+    // Immediately update local state with the RESOLVED source so currentPairEnabled
+    // matches what loadAlertPairs will return.
+    state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
     updateCurrentPairEnabled();
     await loadAlertPairs();
   } catch (error) {
@@ -1409,7 +1418,7 @@ async function disableChartAlerts() {
   }
   state.alertRequestInFlight = true;
   try {
-    await api("/api/alerts/sources", {
+    const response = await api("/api/alerts/sources", {
       method: "POST",
       body: JSON.stringify({
         source: state.source,
@@ -1417,9 +1426,18 @@ async function disableChartAlerts() {
         enabled: false,
       }),
     });
-    // Immediately remove from local state
+    // The API returns pairs with RESOLVED source keys.
+    // Extract the resolved source to correctly remove from local state.
+    let resolvedSource = state.source;
+    if (response && response.pairs && typeof response.pairs === "object") {
+      const pairKeys = Object.keys(response.pairs);
+      if (pairKeys.length > 0) {
+        resolvedSource = pairKeys[0].split(":")[0];
+      }
+    }
+    // Immediately remove from local state using RESOLVED source
     state.alertPairs = state.alertPairs.filter(function (p) {
-      return !(p.source === state.source && p.symbol === state.symbol);
+      return !(p.source === resolvedSource && p.symbol === state.symbol);
     });
     updateCurrentPairEnabled();
     await loadAlertPairs();
