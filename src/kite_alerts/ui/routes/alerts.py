@@ -285,6 +285,7 @@ def alerts_router(context: UiContext) -> APIRouter:
             row
             for row in rows
             if (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
+            and context.in_alert_scope(str(row.get("source", "")), str(row.get("symbol", "")))
         ]
         items = filtered[offset : offset + limit]
         active = {

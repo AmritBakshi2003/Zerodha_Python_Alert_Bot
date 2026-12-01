@@ -31,13 +31,16 @@ def _free_port() -> int:
 
 
 @pytest.mark.e2e_ui
-def test_summary_follows_selection() -> None:
+def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
     if sync_playwright is None:
         pytest.skip("playwright not installed")
     port = _free_port()
     with tempfile.TemporaryDirectory() as raw:
         base = Path(raw)
         context = build_context(env_file=base / ".env", db_path=base / "alerts.db", port=port)
+        # Enabling the selected pair must not fetch real candles or record extra
+        # alerts: this test asserts against only the two rows seeded below.
+        monkeypatch.setattr(context.chart, "candles", lambda *args, **kwargs: {"candles": []})
         assert context.ui_alert_store is not None
         now = pd.Timestamp.now(tz=IST).replace(second=0, microsecond=0)
         for source, symbol in (("nse_delayed", "NSE:TITAN"), ("crypto_showcase", "LTC")):
@@ -124,3 +127,5 @@ def test_summary_follows_selection() -> None:
             server.should_exit = True
             thread.join(timeout=5.0)
             context.ui_alert_store.close()
+            if context.news_store is not None:
+                context.news_store.close()
