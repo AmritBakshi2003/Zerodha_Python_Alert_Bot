@@ -250,15 +250,17 @@ def alerts_router(context: UiContext) -> APIRouter:
             raise HTTPException(status_code=422, detail="side must be BUY or SELL")
         day = pd.Timestamp.now(tz=IST).strftime("%Y-%m-%d")
         store = context.ui_alert_store
-        rows: list[dict[str, Any]] = store.recent(limit=200, day=day) if store else []
+        # Push source/symbol into the DB query so the LIMIT applies *after* filtering,
+        # not before (defect: oldest alerts for a source+symbol were silently dropped).
+        rows: list[dict[str, Any]] = (
+            store.recent(limit=200, day=day, source=source, symbol=symbol) if store else []
+        )
         symbols = sorted({str(row.get("symbol", "")) for row in rows if row.get("symbol")})
         wanted_side = str(side).upper() if side else None
         filtered = [
             row
             for row in rows
-            if (not source or row.get("source") == source)
-            and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
-            and (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
+            if (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
         ]
         items = filtered[offset : offset + limit]
         active = {

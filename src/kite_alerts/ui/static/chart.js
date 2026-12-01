@@ -7,7 +7,7 @@
 
 import { alertRow, api, byId, clear, make, show } from "./dom.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
-import { countToday, formatAlertSummary, formatShortSummary, marketStateFor } from "./chart_alert_summary.js";
+import { countToday, formatAlertSummary, formatShortSummary, marketStateFor, formatLatestAlertLine, formatLatestAlertIndicator, alertTimeIST, alertPrice } from "./chart_alert_summary.js";
 import { badgeState } from "./badge.js";
 import { latencyText } from "./format.js";
 import { pollIntervalMs } from "./polling.js";
@@ -221,11 +221,14 @@ async function refreshStatus() {
   try {
     const data = await api("/api/status");
     setBotStatus(data.status || {});
-    const today = data.today || {};
-    byId("chart-count-buys").textContent = String(today.buys || 0);
-    byId("chart-count-sells").textContent = String(today.sells || 0);
   } catch (error) {
     setBotStatus({ running: false, label: "dashboard not responding" });
+  }
+  // Use the selected source+symbol counts (from refreshAlerts) for the strip,
+  // not the bot lane from /api/status.today.
+  if (state.alertCounts) {
+    byId("chart-count-buys").textContent = String(state.alertCounts.buys || 0);
+    byId("chart-count-sells").textContent = String(state.alertCounts.sells || 0);
   }
   await refreshAlerts();
 }
@@ -274,7 +277,9 @@ async function refreshAlerts() {
     }
   }
   rows = alertsForSelection(rows, requested.source, requested.symbol);
-  const counts = countToday(rows, String(clock.now_ist || "").slice(0, 10) || istDay());
+  const counts = countToday(rows, istDay());
+  state.alertCounts = counts;
+  const latest = rows[0] || null;
   const context = {
     sourceLabel: label,
     symbol: requested.symbol,
@@ -282,9 +287,23 @@ async function refreshAlerts() {
     buys: counts.buys,
     sells: counts.sells,
     alerts: rows.length,
+    latestAlert: latest,
   };
+  // M12: one consolidated line + collapsed indicator
   summary.textContent = formatShortSummary(context);
-  detail.textContent = formatAlertSummary(context);
+  detail.textContent = formatLatestAlertLine(context);
+  // Update the small indicator inside <summary> (id="chart-alert-latest")
+  const latestEl = byId("chart-alert-latest");
+  if (latestEl) {
+    latestEl.textContent = formatLatestAlertIndicator(latest);
+    if (latest && String(latest.side || "").toUpperCase() === "BUY") {
+      latestEl.style.color = "#16a34a";
+    } else if (latest && String(latest.side || "").toUpperCase() === "SELL") {
+      latestEl.style.color = "#dc2626";
+    } else {
+      latestEl.style.color = "";
+    }
+  }
   clear(feed);
   rows.forEach(function (item) {
     feed.appendChild(alertRow(item));

@@ -6,6 +6,7 @@ from pathlib import Path
 
 CHART = Path("src/kite_alerts/ui/static/chart.js")
 HTML = Path("src/kite_alerts/ui/static/index.html")
+ROUTES_ALERTS = Path("src/kite_alerts/ui/routes/alerts.py")
 
 
 def test_two_alert_areas_exist() -> None:
@@ -14,6 +15,11 @@ def test_two_alert_areas_exist() -> None:
     assert 'id="chart-alert-feed"' in html  # chart source/symbol area
     assert 'id="chart-alert-summary"' in html  # short collapsed line
     assert 'id="chart-alert-detail"' in html  # full line when expanded
+    assert 'id="chart-alert-latest"' in html  # small latest Buy/Sell indicator
+    # The indicator must live inside <summary>, so "Buy @ 60560.72  12:25" stays
+    # visible when the "Latest alerts" panel is collapsed.
+    summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+    assert 'id="chart-alert-latest"' in summary
 
 
 def test_chart_alerts_use_the_labelled_endpoint_and_clock() -> None:
@@ -22,11 +28,15 @@ def test_chart_alerts_use_the_labelled_endpoint_and_clock() -> None:
     assert '"/api/chart/alerts?"' in function
     assert '"/api/chart/clock"' in function
     assert "state.market" in function
-    assert "formatAlertSummary" in function
+    assert "formatLatestAlertLine" in function
     assert "formatShortSummary" in function
     assert "chart-alert-detail" in function
+    assert "chart-alert-latest" in function
+    assert "formatLatestAlertIndicator" in function
     assert "countToday" in function
-    assert "none yet" not in function
+    assert "istDay()" in function
+    # The "today" day key must be a real IST date, never the time-only market clock.
+    assert "countToday(rows, istDay())" in function
 
 
 def test_source_and_symbol_changes_refresh_the_summary() -> None:
@@ -35,3 +45,46 @@ def test_source_and_symbol_changes_refresh_the_summary() -> None:
     symbol_handler = js.split('byId("chart-symbol").addEventListener', 1)[1].split("});", 1)[0]
     assert "refreshAlerts" in source_handler
     assert "refreshAlerts" in symbol_handler
+
+
+# --- M13: alert surface consistency regressions ---
+
+
+def test_ui_alerts_today_limits_after_source_symbol_filter() -> None:
+    """
+    Defect A: /api/ui-alerts/today applies LIMIT 200 *before* filtering by
+    source/symbol, silently dropping the oldest alerts for the requested
+    combination on busy days. The fix must push source/symbol into the DB query
+    so the cap applies *after* filtering.
+    """
+    py = ROUTES_ALERTS.read_text(encoding="utf-8")
+    today_func = py.split("def today_context(", 1)[1].split("def ", 1)[0]
+    # source and symbol should be passed to store.recent() so the DB query
+    # filters before the LIMIT.
+    assert "source=source" in today_func
+    assert "symbol=symbol" in today_func
+
+
+def test_ui_alerts_generic_limits_after_source_filter() -> None:
+    """
+    Defect A (continued): /api/ui-alerts applies LIMIT 100 before filtering by source.
+    """
+    py = ROUTES_ALERTS.read_text(encoding="utf-8")
+    ui_alerts_func = py.split("def ui_alerts(", 1)[1].split("def ", 1)[0]
+    # source should be passed to store.recent()
+    assert "source=source" in ui_alerts_func
+
+
+def test_chart_strip_shows_selected_source_counts_not_bot() -> None:
+    """
+    Defect B: chart.js refreshStatus() reads BUY/SELL from /api/status.today
+    (the bot lane), but the chart panel shows the selected source's alerts.
+    The strip should use the same source+symbol counts as the panel.
+    """
+    js = CHART.read_text(encoding="utf-8")
+    refresh_status = js.split("async function refreshStatus()", 1)[1].split("async function ", 1)[0]
+    # It should NOT use data.today.buys/sells for the strip.
+    assert "data.today.buys" not in refresh_status
+    assert "data.today.sells" not in refresh_status
+    # It should use the counts computed in refreshAlerts and stored in state.alertCounts.
+    assert "state.alertCounts" in refresh_status

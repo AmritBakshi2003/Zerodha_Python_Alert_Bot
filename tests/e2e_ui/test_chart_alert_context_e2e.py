@@ -108,7 +108,7 @@ def test_summary_follows_selection() -> None:
                 assert "Delayed NSE" in detail
                 assert "NSE:TITAN" in detail
                 assert "Closed — weekend" in detail
-                assert "Alerts: 1" in detail
+                assert "1 BUY / 0 SELL" in detail
 
                 crypto = summary("crypto_showcase", "LTC")
                 detail = page.locator("#chart-alert-detail").text_content() or ""
@@ -116,7 +116,7 @@ def test_summary_follows_selection() -> None:
                 assert "Crypto showcase" in detail
                 assert "LTC" in detail
                 assert "Open (24×7)" in detail
-                assert "Alerts: 1" in detail
+                assert "1 BUY / 0 SELL" in detail
             finally:
                 browser.close()
                 playwright.stop()
