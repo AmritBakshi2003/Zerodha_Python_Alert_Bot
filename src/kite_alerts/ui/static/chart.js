@@ -1419,9 +1419,14 @@ async function toggleChartAlerts() {
   const button = byId("chart-alert-enable");
   const note = byId("chart-alert-enable-note");
   if (!button) {
+    console.warn("[toggleChartAlerts] button not found");
     return;
   }
+  if (!note) {
+    console.warn("[toggleChartAlerts] note element not found");
+  }
   const enabling = !state.currentPairEnabled;
+  console.debug("[toggleChartAlerts] clicked, enabling:", enabling, "currentPairEnabled:", state.currentPairEnabled);
   button.disabled = true;
   button.textContent = enabling ? "Enabling…" : "Disabling…";
   try {
@@ -1430,6 +1435,7 @@ async function toggleChartAlerts() {
     } else {
       await disableChartAlerts();
     }
+    console.debug("[toggleChartAlerts] API call done, currentPairEnabled:", state.currentPairEnabled);
     if (note) {
       const label = (sourceById(state.source) || {}).label || state.source;
       if (state.symbol) {
@@ -1443,6 +1449,7 @@ async function toggleChartAlerts() {
     updateAlertButton();
     await refreshAlerts();
   } catch (error) {
+    console.error("[toggleChartAlerts] error:", error);
     if (note) {
       note.textContent = "Could not " + (enabling ? "enable" : "disable") + " alerts: " + error.message;
     }
