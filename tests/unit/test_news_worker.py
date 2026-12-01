@@ -24,6 +24,8 @@ RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
 <pubDate>Mon, 30 Dec 2026 09:20:00 +0530</pubDate></item>
 </channel></rss>"""
 
+NOW = "2026-12-30T09:15:00+05:30"
+
 
 class TestParser:
     def test_rss_items_are_normalised(self) -> None:
@@ -52,7 +54,7 @@ class TestWorker:
             clock=lambda: pd.Timestamp("2026-12-30 10:00", tz="Asia/Kolkata"),
         )
         asyncio.run(worker.step())
-        rows = store.recent()
+        rows = store.recent(now=NOW)
         assert len(rows) == 1  # both items share the ticker -> cooldown suppresses the second
         row = rows[0]
         assert row["sentiment"] == "BULLISH"
@@ -61,4 +63,4 @@ class TestWorker:
         assert row["badge"] if "badge" in row else row["tier"] == 2
 
         asyncio.run(worker.step())
-        assert len(store.recent()) == 1  # GUID dedup on next poll
+        assert len(store.recent(now=NOW)) == 1  # GUID dedup on next poll

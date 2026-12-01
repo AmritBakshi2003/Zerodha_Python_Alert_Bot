@@ -31,7 +31,7 @@ def test_store_prune_drops_out_of_month(tmp_path: Path) -> None:
     store.add({"guid": "old", "published_at": "2026-11-30T09:00:00+05:30", "title": "old"})
     store.add({"guid": "new", "published_at": "2026-12-30T09:00:00+05:30", "title": "new"})
     assert store.prune(now="2026-12-30T09:15:00+05:30") == 1
-    assert [row["guid"] for row in store.recent()] == ["new"]
+    assert [row["guid"] for row in store.recent(now="2026-12-30T09:15:00+05:30")] == ["new"]
 
 
 def test_worker_does_not_store_out_of_month(tmp_path, monkeypatch) -> None:
@@ -60,4 +60,4 @@ def test_worker_does_not_store_out_of_month(tmp_path, monkeypatch) -> None:
         clock=lambda: __import__("pandas").Timestamp("2026-12-30 10:00", tz="Asia/Kolkata"),
     )
     asyncio.run(worker.step())
-    assert [row["guid"] for row in store.recent()] == ["a"]
+    assert [row["guid"] for row in store.recent(now="2026-12-30T09:15:00+05:30")] == ["a"]

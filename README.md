@@ -94,7 +94,7 @@ KITE_ALERTS_NOTIFY_SOURCES=nse_delayed
 
 Then restart the dashboard. The first list enables the alerts; the second list decides which ones also pop up an in-app note. These alerts are display-only — they are never sent to Telegram, Slack or email, and they are always labelled with their source and market. On the public website these settings must be set by the site owner; the demo resets at the end of each day and keeps at most the last two days of labelled history.
 
-Charts offer a picker of commonly watched NSE equities and indices plus a range of crypto pairs. See [docs/data-sources.md](docs/data-sources.md) for what each source really means, its limits and its licences.
+Charts offer a picker of commonly watched NSE equities and indices plus a range of crypto pairs. Selecting a source+symbol on the Chart page, pressing **Enable alerts for this chart**, or adding an NSE symbol to the watchlist opts just that **source+symbol pair** into the alert lane — unselected combinations are never evaluated or shown in the dashboard's Market Signals feed or the Alerts page. A whole-source `.env` opt-in above still works for a source with no per-pair selections. See [docs/data-sources.md](docs/data-sources.md) for what each source really means, its limits and its licences.
 
 ---
 
@@ -108,7 +108,7 @@ A real alert line looks like the example at the top of this page. The reason tex
 
 ## Market & Industry News
 
-The Dashboard shows a free, near-real-time news section with **India** and **World** tabs. Each headline carries a matched keyword/ticker tag, sentiment, a source-trust badge and a link to the original source. Add or edit keywords in **Settings → Market News keywords**; changes apply on the next poll, no restart needed. See [docs/market-news.md](docs/market-news.md). It is informational only — news never creates an alert or a trade.
+The Dashboard shows a free, near-real-time news section with **India** and **World** tabs, 10 headlines per page and a **Refresh news** button for an on-demand fetch. Each headline carries a matched keyword/ticker tag, sentiment, a source-trust badge and a link to the original source. Add or edit keywords in **Settings → Market News keywords**; changes apply on the next poll, no restart needed. See [docs/market-news.md](docs/market-news.md). It is informational only — news never creates an alert or a trade.
 
 ## Troubleshooting
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { alertsForSelection, asChartAlert, istDay } from "../../src/kite_alerts/ui/static/chart_alerts.js";
+import { alertsForSelection, asChartAlert, istDay, markerEpoch } from "../../src/kite_alerts/ui/static/chart_alerts.js";
 
 const rows = [
   { source: "crypto_showcase", badge: "SHOWCASE", symbol: "BTC", side: "BUY", ts: "2026-11-29T10:00:00+05:30" },
@@ -39,4 +39,26 @@ test("opt-in model signals show under their underlying market, with their own ba
 
 test("IST day is stable for the current counters", () => {
   assert.match(istDay(new Date("2026-11-29T04:30:00Z")), /^2026-11-29$/);
+});
+
+test("marker time is a true UTC epoch second, invalid timestamps are dropped", () => {
+  assert.equal(
+    markerEpoch("2026-11-29T10:00:00+05:30"),
+    Math.floor(Date.parse("2026-11-29T04:30:00Z") / 1000),
+  );
+  assert.equal(markerEpoch("not a date"), null);
+  assert.equal(markerEpoch(""), null);
+});
+
+test("a fallback lane's alerts stay visible under the chart's selected source", () => {
+  const row = asChartAlert({
+    source: "nse_delayed",
+    badge: "DELAYED",
+    symbol: "NSE:TEST",
+    side: "BUY",
+    ts: "2026-11-29T10:00:00+05:30",
+  });
+  assert.equal(alertsForSelection([row], "nse_live", "NSE:TEST").length, 0);
+  assert.equal(alertsForSelection([row], "nse_live", "NSE:TEST", "nse_delayed").length, 1);
+  assert.equal(alertsForSelection([row], "nse_live", "NSE:OTHER", "nse_delayed").length, 0);
 });

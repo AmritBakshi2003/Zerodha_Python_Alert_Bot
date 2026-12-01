@@ -13,8 +13,11 @@ import { HOSTED_BANNER_TEXT, isHosted, navRouteVisible } from "./hosted.js";
 import {
   SEARCH_PRESETS,
   cacheKey,
+  clampNewsPage,
   filterNews,
   mergeCache,
+  newsPageWindow,
+  newsTotalPages,
   normalizeRetention,
   pruneCache,
   retentionKey,
@@ -48,6 +51,7 @@ let botAlertsPages = 1;
 let marketSignalPage = 1;
 let marketSignalPages = 1;
 let newsPage = 1;
+let newsTotal = 0;
 const marketSignalState = { source: "", symbol: "", side: "" };
 let marketSignalSources = [];
 
@@ -562,9 +566,10 @@ function renderNews(items) {
   clear(feed);
   const shown = filterNews(items, newsQuery, newsRegion);
   const status = byId("news-cache-dashboard-status");
+  const total = newsQuery ? shown.length : Math.max(newsTotal, shown.length);
   if (status) {
     status.textContent =
-      shown.length + " of " + items.length + " cached headlines" +
+      shown.length + " of " + total + " headlines" +
       (newsQuery ? ' matching "' + newsQuery + '"' : "") +
       " · cached in this browser only";
   }
@@ -577,12 +582,9 @@ function renderNews(items) {
         : "No matching headlines yet for " + newsRegion + "."
     ));
   }
-  const newsPageSize = 10;
-  const newsTotalPages = Math.max(1, Math.ceil(shown.length / newsPageSize));
-  if (newsPage > newsTotalPages) { newsPage = newsTotalPages; }
-  if (newsPage < 1) { newsPage = 1; }
-  const pageItems = shown.slice((newsPage - 1) * newsPageSize, newsPage * newsPageSize);
-  pageItems.forEach(function (item) {
+  const pageCount = newsTotalPages(total, 10);
+  newsPage = clampNewsPage(newsPage, pageCount);
+  newsPageWindow(shown, newsPage, 10).forEach(function (item) {
     const row = make("li", "news-item");
     const headline = make("a", "news-headline", item.title);
     headline.href = item.link || "#";
@@ -610,31 +612,48 @@ function renderNews(items) {
     row.appendChild(meta);
     feed.appendChild(row);
   });
-  const newsShown = filterNews(newsCache, newsQuery, newsRegion);
-  // newsTotalPages already declared above
-  if (newsPage > newsTotalPages) { newsPage = newsTotalPages; }
-  if (newsPage < 1) { newsPage = 1; }
   const newsPageLabel = byId("news-page");
-  if (newsPageLabel) { newsPageLabel.textContent = "Page " + newsPage + " of " + newsTotalPages; }
+  if (newsPageLabel) { newsPageLabel.textContent = "Page " + newsPage + " of " + pageCount; }
   const newsPrev = byId("news-prev");
   const newsNext = byId("news-next");
   if (newsPrev) { newsPrev.disabled = newsPage <= 1; }
-  if (newsNext) { newsNext.disabled = newsPage >= newsTotalPages; }
+  if (newsNext) { newsNext.disabled = newsPage >= pageCount; }
+}
+
+async function loadNewsPage(page) {
+  // Next/Prev go back to the server for the requested 10-row window; the
+  // browser cache is only a local read-through copy, never the page authority.
+  newsPage = Math.max(1, Number(page) || 1);
+  const params = new URLSearchParams();
+  params.set("region", newsRegion);
+  params.set("limit", "10");
+  params.set("offset", String((newsPage - 1) * 10));
+  const data = await api("/api/news?" + params.toString());
+  newsTotal = Number(data.total || 0);
+  newsCache = mergeCache(newsCache, data.items || []);
+  rememberNews(newsRegion, data.items || []);
+  renderNews(newsCache);
 }
 
 async function refreshNews() {
-  // Read-through cache: draw the browser copy immediately, then refresh both
-  // regions so a search never depends on which tab was last open.
-  renderNews(cachedNews(newsRegion));
+  // Draw the browser copy immediately, then refresh page 1 for both regions
+  // so a search never depends on which tab was last open.
+  renderNews(newsCache);
   try {
     const results = await Promise.all(
-      ["india", "world"].map(function (region) {
-        return api("/api/news?region=" + encodeURIComponent(region) + "&limit=10");
+      ["india", "world"].map(async function (region) {
+        const params = new URLSearchParams();
+        params.set("region", region);
+        params.set("limit", "10");
+        params.set("offset", "0");
+        return api("/api/news?" + params.toString());
       })
     );
+    const current = newsRegion === "world" ? results[1] : results[0];
+    newsTotal = Number((current && current.total) || 0);
     newsCache = mergeCache(
       results.reduce(function (all, page) { return all.concat(page.items || []); }, []),
-      []
+      newsCache
     );
     ["india", "world"].forEach(function (region) {
       rememberNews(
@@ -642,7 +661,7 @@ async function refreshNews() {
         newsCache.filter(function (item) { return !item.region || item.region === region; })
       );
     });
-    renderNews(cachedNews(newsRegion));
+    renderNews(newsCache);
   } catch (error) {
     /* offline: the cached headlines already on screen stay readable */
   }
@@ -684,7 +703,7 @@ function bindNewsTabs() {
         byId("news-" + other).setAttribute("aria-selected", other === region ? "true" : "false");
       });
       newsPage = 1;
-      renderNews(cachedNews(newsRegion));
+      renderNews(newsCache);
       refreshNews();
     });
   });
@@ -694,7 +713,7 @@ function bindNewsTabs() {
     search.addEventListener("input", function () {
       newsQuery = search.value;
       newsPage = 1;
-      renderNews(cachedNews(newsRegion));
+      renderNews(newsCache);
     });
   }
   const presets = byId("news-search-presets");
@@ -707,7 +726,7 @@ function bindNewsTabs() {
         if (search) {
           search.value = preset.term;
         }
-        renderNews(cachedNews(newsRegion));
+        renderNews(newsCache);
       });
       presets.appendChild(button);
     });
@@ -890,6 +909,7 @@ async function loadAbout(force) {
 /* --------------------------------------------------------------------- init */
 
 function init() {
+  newsCache = cachedNews(newsRegion);
   bindHistoryControls();
   bindNewsTabs();
   bindMarketSignalControls();
@@ -901,8 +921,18 @@ function init() {
   if (newsNowBtn) { newsNowBtn.addEventListener("click", refreshNewsNow); }
   const newsPrevBtn = byId("news-prev");
   const newsNextBtn = byId("news-next");
-  if (newsPrevBtn) { newsPrevBtn.addEventListener("click", function () { if (newsPage > 1) { newsPage -= 1; renderNews(newsCache); } }); }
-  if (newsNextBtn) { newsNextBtn.addEventListener("click", function () { newsPage += 1; renderNews(newsCache); }); }
+  if (newsPrevBtn) {
+    newsPrevBtn.addEventListener("click", async function () {
+      if (newsPage <= 1) { return; }
+      try { await loadNewsPage(newsPage - 1); } catch (error) { /* keep the current page */ }
+    });
+  }
+  if (newsNextBtn) {
+    newsNextBtn.addEventListener("click", async function () {
+      if (newsPage >= newsTotalPages(newsTotal, 10)) { return; }
+      try { await loadNewsPage(newsPage + 1); } catch (error) { /* keep the current page */ }
+    });
+  }
   const msPrev = byId("market-signals-prev");
   const msNext = byId("market-signals-next");
   if (msPrev) { msPrev.addEventListener("click", function () { if (marketSignalPage > 1) { marketSignalPage -= 1; refreshMarketSignals(); } }); }

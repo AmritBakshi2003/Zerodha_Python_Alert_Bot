@@ -283,6 +283,7 @@ main:focus { outline: none; }
 .alert-area.is-off .alert-feed { filter: grayscale(0.55); }
 .alert-area-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 1rem; }
 .news-refresh { margin-left: auto; }
+.feed-pager { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: 0.4rem; }
 .badge-bot { background: var(--chip); color: var(--text); border: 1px solid var(--border); }
 .badge-market { background: var(--chip); color: var(--text); border: 1px dashed var(--border); }
 .market-signal-filters { margin: 0.4rem 0 0.8rem; }
