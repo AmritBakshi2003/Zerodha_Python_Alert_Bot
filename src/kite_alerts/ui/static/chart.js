@@ -227,14 +227,14 @@ async function refreshStatus() {
   try {
     const data = await api("/api/status");
     setBotStatus(data.status || {});
+    // Bot strip uses the bot's own journal counts (kite_live), not the chart's selected source.
+    const today = data.today || {};
+    byId("chart-count-buys").textContent = String(today.buys || 0);
+    byId("chart-count-sells").textContent = String(today.sells || 0);
   } catch (error) {
     setBotStatus({ running: false, label: "dashboard not responding" });
-  }
-  // Use the selected source+symbol counts (from refreshAlerts) for the strip,
-  // not the bot lane from /api/status.today.
-  if (state.alertCounts) {
-    byId("chart-count-buys").textContent = String(state.alertCounts.buys || 0);
-    byId("chart-count-sells").textContent = String(state.alertCounts.sells || 0);
+    byId("chart-count-buys").textContent = "0";
+    byId("chart-count-sells").textContent = "0";
   }
   await refreshAlerts();
 }
