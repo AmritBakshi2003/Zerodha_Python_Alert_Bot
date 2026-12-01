@@ -39,6 +39,9 @@ def _context(tmp_path: Path):
     return build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
 
 
+NOW = "2026-12-30T09:15:00+05:30"
+
+
 class TestDefaultKeywords:
     def test_fresh_context_preloads_keywords(self, tmp_path: Path) -> None:
         context = _context(tmp_path)
@@ -68,7 +71,7 @@ class TestDefaultKeywords:
                 clock=lambda: pd.Timestamp("2026-12-30 10:00", tz="Asia/Kolkata"),
             ).step()
         )
-        rows = store.recent()
+        rows = store.recent(now=NOW)
         assert rows, "expected a headline matched by the preloaded keywords"
         assert "rbi" in rows[0]["title"].lower()
 
@@ -100,7 +103,7 @@ class TestBadgePersistence:
             }
         )
         assert added
-        assert store.recent()[0]["badge"] == "MEDIUM"
+        assert store.recent(now=NOW)[0]["badge"] == "MEDIUM"
 
     def test_existing_database_gains_badge_on_open(self, tmp_path: Path) -> None:
         path = tmp_path / "old.db"
@@ -132,5 +135,5 @@ class TestBadgePersistence:
         conn.commit()
         conn.close()
 
-        row = NewsStore(path).recent()[0]
+        row = NewsStore(path).recent(now=NOW)[0]
         assert row["badge"] == "MEDIUM"  # backfilled from score 60

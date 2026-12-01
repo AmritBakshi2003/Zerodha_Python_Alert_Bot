@@ -30,6 +30,9 @@ def _item(guid: str, **overrides) -> dict:
     return row
 
 
+NOW = "2026-12-30T09:15:00+05:30"
+
+
 class TestSources:
     def test_fixed_allowlist_with_regions_and_tiers(self) -> None:
         assert len(FEEDS) >= 5
@@ -68,8 +71,8 @@ class TestNewsStore:
         assert store.add(_item("a")) is True
         assert store.add(_item("a")) is False
         assert store.add(_item("b", region="world", source="Reuters")) is True
-        assert len(store.recent()) == 2
-        assert [row["guid"] for row in store.recent(region="world")] == ["b"]
+        assert len(store.recent(now=NOW)) == 2
+        assert [row["guid"] for row in store.recent(region="world", now=NOW)] == ["b"]
 
     def test_keyword_crud(self, tmp_path: Path) -> None:
         store = NewsStore(tmp_path / "news.db")
@@ -88,4 +91,4 @@ class TestNewsStore:
         store.add(_item("old", published_at="2026-11-30T09:15:00+05:30"))
         store.add(_item("recent", published_at="2026-12-30T09:15:00+05:30"))
         assert store.prune(now="2026-12-30T09:15:00+05:30") == 1
-        assert [row["guid"] for row in store.recent()] == ["recent"]
+        assert [row["guid"] for row in store.recent(now=NOW)] == ["recent"]

@@ -172,6 +172,10 @@ class UiContext:
     #: Sources activated at runtime from the Chart page (in addition to the
     #: persisted opt-in). In-memory by design: never persisted or notified.
     runtime_alert_sources: set[str] = field(default_factory=set)
+    #: Explicit source+symbol pairs from the Chart page / watchlist. When a
+    #: source has pairs, ONLY those combinations are evaluated and shown; a
+    #: source with no pairs keeps its previous whole-universe behaviour.
+    runtime_alert_pairs: set[tuple[str, str]] = field(default_factory=set)
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
         if source == "crypto_showcase":
@@ -197,6 +201,42 @@ class UiContext:
                 return "nse_delayed"
         return source
 
+    def enable_alert_pair(self, source: str, symbol: str) -> None:
+        """Opt into one source+symbol combination, normalised to the serving lane."""
+        cleaned = str(symbol).strip().upper()
+        if cleaned:
+            self.runtime_alert_pairs.add((self.resolve_alert_source(source), cleaned))
+
+    def disable_alert_pair(self, source: str, symbol: str) -> None:
+        self.runtime_alert_pairs.discard(
+            (self.resolve_alert_source(source), str(symbol).strip().upper())
+        )
+
+    def alert_pairs(self) -> list[str]:
+        """Sorted ``source:symbol`` labels for diagnostics."""
+        return [f"{source}:{symbol}" for source, symbol in sorted(self.runtime_alert_pairs)]
+
+    def in_alert_scope(self, source: str, symbol: str) -> bool:
+        """Whether a stored row belongs to the opted-in source+symbol scope.
+
+        A model lane shares the watchlist scope of the market whose candles it
+        evaluates, so ``nse_model`` rows follow the ``nse_delayed`` pairs.
+        """
+        if not self.runtime_alert_pairs:
+            return True
+        base = MODEL_FEED.get(str(source), str(source))
+        return (base, str(symbol)) in self.runtime_alert_pairs
+
+    def _alert_symbols(self, source: str) -> tuple[str, ...]:
+        """Symbols to evaluate: explicit pairs first, full universe otherwise."""
+        serving = self.resolve_alert_source(source)
+        pairs = tuple(
+            sorted(
+                symbol for pair_source, symbol in self.runtime_alert_pairs if pair_source == serving
+            )
+        )
+        return pairs or self._source_symbols(serving)
+
     def _alert_badge(self, source: str) -> str:
         """The badge the serving source has at this instant, for stored alerts."""
         if self.chart is not None:
@@ -214,7 +254,7 @@ class UiContext:
         # applied to the resulting alert still comes from the model profile.
         source = MODEL_FEED.get(source, source)
         result: dict[str, list[dict[str, Any]]] = {}
-        for symbol in self._source_symbols(source):
+        for symbol in self._alert_symbols(source):
             try:
                 payload = self.chart.candles(source, symbol, interval=5, limit=80)
             except Exception:
@@ -356,8 +396,15 @@ class UiContext:
         The worker used to be created only in ``__post_init__``, so changing
         ALERT_SOURCES in Settings had no effect until the dashboard restarted.
         """
+        pair_sources = sorted({source for source, _symbol in self.runtime_alert_pairs})
         wanted = tuple(
-            dict.fromkeys([*enabled_sources(settings=self.settings), *self.runtime_alert_sources])
+            dict.fromkeys(
+                [
+                    *enabled_sources(settings=self.settings),
+                    *self.runtime_alert_sources,
+                    *pair_sources,
+                ]
+            )
         )
         current = self.source_alert_worker.sources if self.source_alert_worker else ()
         if tuple(current) == tuple(wanted) and self.ui_alert_store is not None:
