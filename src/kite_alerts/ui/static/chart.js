@@ -1339,10 +1339,15 @@ function applyPreferencesToControls() {
 async function loadAlertPairs() {
   try {
     const data = await api("/api/alerts/sources");
-    if (data && Array.isArray(data.pairs)) {
-      state.alertPairs = data.pairs.map(function (p) {
-        const parts = p.split(":");
-        return { source: parts[0], symbol: parts[1] };
+    if (data && data.pairs) {
+      // API may return pairs as array ["src:sym", ...] or object {src: "sym", ...}
+      const pairsObj = Array.isArray(data.pairs)
+        ? Object.fromEntries(data.pairs.map(function (p) { const parts = p.split(":"); return [parts[0], parts[1]]; }))
+        : data.pairs;
+      state.alertPairs = Object.entries(pairsObj).map(function (_ref) {
+        var source = _ref[0];
+        var symbol = _ref[1];
+        return { source: source, symbol: symbol };
       });
     }
   } catch (error) {
