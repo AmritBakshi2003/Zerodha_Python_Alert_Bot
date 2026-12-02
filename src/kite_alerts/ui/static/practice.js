@@ -337,9 +337,21 @@ function stopTimer() {
   }
 }
 
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function startTimer(speedKey) {
   stopTimer();
   const interval = SPEED_INTERVALS[speedKey] || SPEED_INTERVALS["5"];
+  // If user prefers reduced motion, run instantly instead of animating
+  if (prefersReducedMotion()) {
+    // Run all ticks immediately
+    while (demo.index < demo.timeline.candles.length) {
+      tick();
+    }
+    return;
+  }
   demo.timer = window.setInterval(tick, interval);
 }
 

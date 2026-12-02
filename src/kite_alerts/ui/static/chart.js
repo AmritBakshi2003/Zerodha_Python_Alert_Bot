@@ -963,6 +963,16 @@ async function toggleChartWatchlist() {
   const requestedSource = state.source;
   const symbol = state.symbol;
   const added = state.watchlistSymbols.indexOf(symbol) >= 0;
+  
+  // Optimistic UI: immediately update local state and UI
+  const wasAdded = added;
+  if (added) {
+    state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s !== symbol; });
+  } else {
+    state.watchlistSymbols.push(symbol);
+  }
+  updateWatchlistButton();
+  
   button.disabled = true;
   button.textContent = added ? "Removing…" : "Adding…";
   try {
@@ -984,7 +994,15 @@ async function toggleChartWatchlist() {
       "ok"
     );
   } catch (error) {
+    // Revert optimistic update on failure
+    if (wasAdded) {
+      state.watchlistSymbols.push(symbol);
+    } else {
+      state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s !== symbol; });
+    }
+    updateWatchlistButton();
     byId("watchlist-status").textContent = error.message;
+    notify("Failed to update watchlist: " + error.message, "error");
   } finally {
     button.disabled = false;
     updateWatchlistButton();
@@ -1136,7 +1154,16 @@ async function loadChart() {
     return;
   }
   const requested = { source: state.source, symbol: state.symbol, interval: state.interval };
+  
+  // Show skeleton while loading
+  const skeleton = byId("chart-skeleton");
+  const mainChart = byId("chart-main");
+  if (skeleton) {
+    show(skeleton, true);
+    if (mainChart) mainChart.style.opacity = "0";
+  }
   message("Loading candles…");
+  
   const params = new URLSearchParams();
   params.set("source", requested.source);
   params.set("symbol", requested.symbol);
@@ -1160,9 +1187,19 @@ async function loadChart() {
         ". Retrying automatically.";
       show(stale, true);
     }
+  } finally {
+    // Hide skeleton, show chart
+    if (skeleton) {
+      show(skeleton, false);
+      if (mainChart) mainChart.style.opacity = "1";
+    }
   }
   await loadWatchlist();
   startLivePolling();
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function updateLivePoint(candle) {
@@ -1175,7 +1212,15 @@ function updateLivePoint(candle) {
   }
   const point = pricePoint(candle);
   if (point) {
-    state.priceSeries.update(point);
+    // Skip animation if user prefers reduced motion
+    if (prefersReducedMotion() && state.priceSeries) {
+      // Update without animation
+      state.priceSeries.setData(
+        state.data.map(pricePoint).filter(Boolean)
+      );
+    } else if (point) {
+      state.priceSeries.update(point);
+    }
   }
   if (state.series.volume) {
     state.series.volume.update({
@@ -1445,6 +1490,19 @@ async function ensureSourceAlerts() {
     return;
   }
   state.alertRequestInFlight = true;
+  
+  // Optimistic UI: immediately update local state and UI
+  const resolvedSource = resolveAlertSource(state.source);
+  const wantedSymbol = String(state.symbol).toUpperCase();
+  const already = state.alertPairs.some(function (p) {
+    return p.source === resolvedSource && String(p.symbol).toUpperCase() === wantedSymbol;
+  });
+  if (!already) {
+    state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
+  }
+  updateCurrentPairEnabled();
+  updateAlertButton();
+  
   try {
     await api("/api/alerts/sources", {
       method: "POST",
@@ -1454,21 +1512,18 @@ async function ensureSourceAlerts() {
         enabled: true,
       }),
     });
-    // Mirror the backend's lane resolution locally so the button flips on the
-    // first click instead of waiting for the next poll to agree on the source.
-    const resolvedSource = resolveAlertSource(state.source);
-    const wantedSymbol = String(state.symbol).toUpperCase();
-    const already = state.alertPairs.some(function (p) {
-      return p.source === resolvedSource && String(p.symbol).toUpperCase() === wantedSymbol;
-    });
-    if (!already) {
-      state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
-    }
-    updateCurrentPairEnabled();
-    updateAlertButton();
     await loadAlertPairs();
   } catch (error) {
-    /* the source note already reports an unavailable backend */
+    // Revert optimistic update on failure
+    const resolvedSource = resolveAlertSource(state.source);
+    const wantedSymbol = String(state.symbol).toUpperCase();
+    state.alertPairs = state.alertPairs.filter(function (p) {
+      return !(p.source === resolvedSource && String(p.symbol).toUpperCase() === wantedSymbol);
+    });
+    updateCurrentPairEnabled();
+    updateAlertButton();
+    notify("Failed to enable alerts: " + error.message, "error");
+    throw error;
   } finally {
     state.alertRequestInFlight = false;
   }
@@ -1483,6 +1538,17 @@ async function disableChartAlerts() {
     return;
   }
   state.alertRequestInFlight = true;
+  
+  // Optimistic UI: immediately remove from local state and update UI
+  const resolvedSource = resolveAlertSource(state.source);
+  const wantedSymbol = String(state.symbol).toUpperCase();
+  state.alertPairs = state.alertPairs.filter(function (p) {
+    const sameSource = p.source === resolvedSource || p.source === state.source;
+    return !(sameSource && String(p.symbol).toUpperCase() === wantedSymbol);
+  });
+  updateCurrentPairEnabled();
+  updateAlertButton();
+  
   try {
     await api("/api/alerts/sources", {
       method: "POST",
@@ -1492,19 +1558,14 @@ async function disableChartAlerts() {
         enabled: false,
       }),
     });
-    // Remove using the backend's lane resolution, but accept either spelling so
-    // an entry optimistically added under the requested source is cleared too.
-    const resolvedSource = resolveAlertSource(state.source);
-    const wantedSymbol = String(state.symbol).toUpperCase();
-    state.alertPairs = state.alertPairs.filter(function (p) {
-      const sameSource = p.source === resolvedSource || p.source === state.source;
-      return !(sameSource && String(p.symbol).toUpperCase() === wantedSymbol);
-    });
-    updateCurrentPairEnabled();
-    updateAlertButton();
     await loadAlertPairs();
   } catch (error) {
-    /* the source note already reports an unavailable backend */
+    // Revert optimistic update on failure - re-add the pair
+    state.alertPairs.push({ source: resolvedSource, symbol: state.symbol });
+    updateCurrentPairEnabled();
+    updateAlertButton();
+    notify("Failed to disable alerts: " + error.message, "error");
+    throw error;
   } finally {
     state.alertRequestInFlight = false;
   }

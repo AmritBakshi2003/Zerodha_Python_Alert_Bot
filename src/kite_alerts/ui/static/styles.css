@@ -202,7 +202,64 @@ body.is-hosted #watchlist-status {
 main { padding: 1.4rem 2rem 3rem; width: 100%; max-width: 1120px; }
 main:focus { outline: none; }
 
-.page { display: grid; gap: 1.35rem; }
+.page { 
+  display: grid; 
+  gap: 1.35rem; 
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.page[hidden] {
+  display: none;
+}
+.page.is-exiting {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+.page.is-entering {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    transition: none;
+  }
+}
+
+/* Skeleton shimmer animation */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--chip) 25%, var(--border) 50%, var(--chip) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: var(--radius);
+}
+
+.skeleton-candle {
+  height: 1.2rem;
+  margin: 0.2rem 0;
+  width: 100%;
+}
+
+.skeleton-bar {
+  height: 0.6rem;
+  width: 100%;
+  margin: 0.4rem 0;
+}
+
+.skeleton-indicator {
+  height: 5rem;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.skeleton-sparkline {
+  height: 0.5rem;
+  width: 100%;
+}
 
 .page-head h1 { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .page-note { margin: 0.35rem 0 0; color: var(--muted); max-width: 78ch; }
@@ -542,6 +599,32 @@ tbody tr:hover { background: var(--chip); }
 .test-status.is-warning { color: var(--warning); }
 .test-status.is-error { color: var(--sell); }
 
+/* Unsaved changes banner */
+.unsaved-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  color: var(--warning);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.unsaved-banner .unsaved-icon {
+  animation: pulse 1s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.unsaved-banner button {
+  margin-left: auto;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+}
+
 /* UI confirmation toast — bottom-right, slides in */
 #ui-toast {
   position: fixed;
@@ -560,6 +643,37 @@ tbody tr:hover { background: var(--chip); }
 #ui-toast.is-error { border-color: var(--sell); background: transparent; color: var(--sell); }
 @media (prefers-reduced-motion: reduce) {
   #ui-toast { animation: none; }
+}
+
+/* Toast progress bar & exit animation */
+#ui-toast {
+  position: relative;
+  overflow: hidden;
+}
+#ui-toast .ui-toast-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.6;
+  transition: width 0.05s linear, opacity 0.15s ease;
+  width: 100%;
+}
+#ui-toast.is-hiding {
+  animation: toast-out 0.2s ease-in forwards;
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(1.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ui-toast { animation: none; }
+  #ui-toast .ui-toast-progress { display: none; }
+  #ui-toast.is-hiding { animation: none; opacity: 0; }
+}
+#ui-toast:hover .ui-toast-progress {
+  opacity: 1;
 }
 
 /* Chart alert/watchlist icons in the actions row */
