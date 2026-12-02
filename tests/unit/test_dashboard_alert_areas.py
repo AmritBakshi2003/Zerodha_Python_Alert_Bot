@@ -130,8 +130,13 @@ class TestDashboardStaticMarkup:
         assert 'id="market-signal-source"' in html
         assert 'id="market-signal-symbol"' in html
         assert 'id="market-signal-side"' in html
-        assert 'id="market-signal-enable-button"' in html
-        assert "Enable alerts" in html
+        # The dashboard "Enable alerts" opt-in control was removed; the chart
+        # page owns per-pair opt-in now.
+        assert 'id="market-signal-enable"' not in html
+        assert 'id="market-signal-enable-button"' not in html
+        assert "Turn on labelled, display-only alerts for" not in html
+        assert 'id="market-signal-enable-note"' not in html
+        assert "marketSignalEnableIds" not in (STATIC / "app.js").read_text(encoding="utf-8")
         # The market-signals area must not reuse the bot list container.
         market_area = html.split('id="market-signals-area"', 1)[1]
         assert 'id="alert-feed"' not in market_area

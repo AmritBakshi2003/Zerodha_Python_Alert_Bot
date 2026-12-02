@@ -201,16 +201,44 @@ class UiContext:
                 return "nse_delayed"
         return source
 
+    def _pair_lane_group(self, source: str) -> set[str]:
+        """Lanes that stand for the same market+symbol pair.
+
+        ``nse_live`` and ``nse_delayed`` are two feeds for the same NSE
+        candles, and :meth:`resolve_alert_source` moves a request between them
+        as availability changes. The chart's opt-in is per market, not per data
+        freshness, so both spellings are one logical pair and must be enabled
+        and disabled together. Without this, a pair stored while the live lane
+        served survived a disable that resolved to the delayed lane, and the
+        next page load showed the button enabled again.
+        """
+        lane = self.resolve_alert_source(source)
+        if {"nse_live", "nse_delayed"} & {str(source), lane}:
+            return {"nse_live", "nse_delayed"}
+        return {str(source), lane}
+
+    def _forget_alert_pair(self, source: str, symbol: str) -> None:
+        """Drop every stored spelling of one market+symbol pair."""
+        group = self._pair_lane_group(source)
+        for pair in [
+            pair for pair in self.runtime_alert_pairs if pair[0] in group and pair[1] == symbol
+        ]:
+            self.runtime_alert_pairs.discard(pair)
+
     def enable_alert_pair(self, source: str, symbol: str) -> None:
         """Opt into one source+symbol combination, normalised to the serving lane."""
         cleaned = str(symbol).strip().upper()
-        if cleaned:
-            self.runtime_alert_pairs.add((self.resolve_alert_source(source), cleaned))
+        if not cleaned:
+            return
+        # Idempotent: replace any earlier spelling of this pair instead of
+        # accumulating one entry per lane the feed has used.
+        self._forget_alert_pair(source, cleaned)
+        self.runtime_alert_pairs.add((self.resolve_alert_source(source), cleaned))
 
     def disable_alert_pair(self, source: str, symbol: str) -> None:
-        self.runtime_alert_pairs.discard(
-            (self.resolve_alert_source(source), str(symbol).strip().upper())
-        )
+        cleaned = str(symbol).strip().upper()
+        if cleaned:
+            self._forget_alert_pair(source, cleaned)
 
     def alert_pairs(self) -> list[str]:
         """Sorted ``source:symbol`` labels for diagnostics."""

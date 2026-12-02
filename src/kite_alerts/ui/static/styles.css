@@ -287,14 +287,6 @@ main:focus { outline: none; }
 .badge-bot { background: var(--chip); color: var(--text); border: 1px solid var(--border); }
 .badge-market { background: var(--chip); color: var(--text); border: 1px dashed var(--border); }
 .market-signal-filters { margin: 0.4rem 0 0.8rem; }
-.market-signal-enable {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.8rem;
-}
-.market-signal-enable p { margin: 0; }
 .market-signals-actions {
   margin-top: 0.4rem;
 }
