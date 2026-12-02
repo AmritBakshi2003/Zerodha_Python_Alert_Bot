@@ -633,7 +633,19 @@ to the five rules, display-only. P16 guardrail tests were explicitly re-run:
 **5 passed**. Failing-first: 4 new tests failed on base, now green; two existing
 characterization tests updated for the two new labelled source profiles.
 Full suite **1045 passed**, coverage **92.15%**; ruff/black/mypy clean.
-P18 (crypto model profile) remains a separate approved phase.
+
+P18 (this branch, stacked on the P16/P17 branch): **crypto model signal
+profile**. `prediction/crypto_model.py` applies a NeuralForecast-style
+directional adapter to public OHLC candles (ccxt is a public-data concept only;
+freqtrade is a strategy reference only) and emits labelled `SHOWCASE-MODEL`
+alerts for every crypto pair in the showcase. Opt-in via
+`KITE_ALERTS_PREDICTION_PROFILES=crypto_model`; no order APIs, no account/key,
+no changes to the five rules. P16 and P17 failing test suites were explicitly
+re-run: 13 passed. Failing-first: 4 new tests failed on base, now green.
+Full suite **1049 passed**, coverage **92.01%**; ruff/black/mypy/alerts-only clean.
+
+All three prediction phases (P16 research/guardrails, P17 NSE, P18 crypto) are
+now implemented.
 
 | Item | Status | Where |
 |---|---|---|

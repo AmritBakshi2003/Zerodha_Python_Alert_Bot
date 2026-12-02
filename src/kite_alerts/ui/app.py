@@ -179,7 +179,7 @@ class UiContext:
     runtime_alert_pairs: set[tuple[str, str]] = field(default_factory=set)
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
-        if source == "crypto_showcase":
+        if source in ("crypto_showcase", "crypto_model"):
             from .chart.symbols import crypto_symbols
 
             return tuple(info.symbol for info in crypto_symbols())
@@ -312,7 +312,7 @@ class UiContext:
             return {}
         # Model lanes reuse the candles of their underlying market; the label
         # applied to the resulting alert still comes from the model profile.
-        source = MODEL_FEED.get(source, source)
+        fetch_source = MODEL_FEED.get(source, source)
         result: dict[str, list[dict[str, Any]]] = {}
         fetch_source = MODEL_FEED.get(source, source)
         for symbol in self._alert_symbols(source):
