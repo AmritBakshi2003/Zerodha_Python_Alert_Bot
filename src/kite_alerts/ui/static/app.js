@@ -96,9 +96,29 @@ function stopDashboardTimer() {
 }
 
 function showPage(route, focus) {
+  // Save scroll position of current page before switching
+  const currentPage = document.querySelector("[data-page]:not([hidden])");
+  if (currentPage) {
+    sessionStorage.setItem("scrollPos-" + currentPage.dataset.page, window.scrollY.toString());
+  }
+  
+  // Get saved scroll position for next page
+  const savedScroll = sessionStorage.getItem("scrollPos-" + route);
+  
+  // Hide all pages, show the target page (original simple logic for test compatibility)
   document.querySelectorAll("[data-page]").forEach(function (section) {
     section.hidden = section.dataset.page !== route;
   });
+  
+  // Add transition classes for smooth page transitions
+  const nextPage = document.querySelector("[data-page='" + route + "']");
+  if (nextPage) {
+    nextPage.classList.add("is-entering");
+    requestAnimationFrame(function () {
+      nextPage.classList.remove("is-entering");
+    });
+  }
+  
   document.querySelectorAll(".side-nav a").forEach(function (link) {
     if (link.dataset.route === route) {
       link.setAttribute("aria-current", "page");
@@ -106,9 +126,16 @@ function showPage(route, focus) {
       link.removeAttribute("aria-current");
     }
   });
+  
   byId("topbar-title").textContent = TITLES[route];
   document.title = "Kite Alerts — " + TITLES[route];
-  window.scrollTo(0, 0);
+  
+  // Restore scroll position or scroll to top
+  if (savedScroll) {
+    window.scrollTo(0, parseInt(savedScroll, 10));
+  } else {
+    window.scrollTo(0, 0);
+  }
 
   if (route === "dashboard") {
     refreshStatus();

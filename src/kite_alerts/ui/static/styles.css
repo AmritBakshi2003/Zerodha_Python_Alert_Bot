@@ -202,7 +202,64 @@ body.is-hosted #watchlist-status {
 main { padding: 1.4rem 2rem 3rem; width: 100%; max-width: 1120px; }
 main:focus { outline: none; }
 
-.page { display: grid; gap: 1.35rem; }
+.page { 
+  display: grid; 
+  gap: 1.35rem; 
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.page[hidden] {
+  display: none;
+}
+.page.is-exiting {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+.page.is-entering {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    transition: none;
+  }
+}
+
+/* Skeleton shimmer animation */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--chip) 25%, var(--border) 50%, var(--chip) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: var(--radius);
+}
+
+.skeleton-candle {
+  height: 1.2rem;
+  margin: 0.2rem 0;
+  width: 100%;
+}
+
+.skeleton-bar {
+  height: 0.6rem;
+  width: 100%;
+  margin: 0.4rem 0;
+}
+
+.skeleton-indicator {
+  height: 5rem;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.skeleton-sparkline {
+  height: 0.5rem;
+  width: 100%;
+}
 
 .page-head h1 { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .page-note { margin: 0.35rem 0 0; color: var(--muted); max-width: 78ch; }
@@ -282,18 +339,14 @@ main:focus { outline: none; }
 .alert-area.is-off { opacity: 0.6; }
 .alert-area.is-off .alert-feed { filter: grayscale(0.55); }
 .alert-area-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 1rem; }
-.alert-area-head .subhead { margin-bottom: 0.2rem; }
+.news-refresh { margin-left: auto; }
+.feed-pager { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: 0.4rem; }
 .badge-bot { background: var(--chip); color: var(--text); border: 1px solid var(--border); }
 .badge-market { background: var(--chip); color: var(--text); border: 1px dashed var(--border); }
 .market-signal-filters { margin: 0.4rem 0 0.8rem; }
-.market-signal-enable {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.8rem;
+.market-signals-actions {
+  margin-top: 0.4rem;
 }
-.market-signal-enable p { margin: 0; }
 
 .badge {
   display: inline-block;
@@ -645,7 +698,6 @@ tbody tr:hover { background: var(--chip); }
   margin-left: auto;
 }
 
-
 .channel-results, .setup-hints { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.45rem; }
 .channel-results li, .setup-hints li {
   display: flex;
@@ -912,8 +964,18 @@ code {
   background: var(--panel);
   padding: 0.4rem 0.8rem;
 }
-.chart-alert-panel summary { cursor: pointer; font-weight: 650; font-size: 0.9rem; }
+.chart-alert-panel summary { display: flex; align-items: baseline; gap: 0.6rem; cursor: pointer; font-weight: 650; font-size: 0.9rem; }
 .chart-alert-panel .alert-feed { margin-top: 0.6rem; }
+.chart-alert-panel summary .chart-alert-latest { margin: 0 0 0 auto; font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart-alert-panel summary .chart-alert-latest[data-side="BUY"] { color: var(--buy); }
+.chart-alert-panel summary .chart-alert-latest[data-side="SELL"] { color: var(--sell); }
+.chart-alert-line { font-variant-numeric: tabular-nums; }
+.chart-alert-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.chart-alert-enable.is-enabled { background: var(--sell); color: #fff; border-color: var(--sell); }
+.chart-alert-enable.is-enabled:hover { background: #b3261e; border-color: #b3261e; }
+.chart-alert-status { margin-top: 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--buy); min-height: 1.2rem; }
+.chart-alert-status.is-active { display: block; }
+.chart-alert-status:not(.is-active) { display: none; }
 
 .chart-panel { padding-bottom: 0.9rem; }
 .chart-controls {
@@ -1098,3 +1160,6 @@ code {
 .news-keyword-pick { margin: 0; }
 .news-keyword-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.7rem; }
 @media (max-width: 760px) { .news-keyword-form { grid-template-columns: 1fr; } }
+
+
+

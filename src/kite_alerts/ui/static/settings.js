@@ -28,6 +28,10 @@ function fieldId(key) {
 
 function setDirty(value) {
   state.dirty = value;
+  const banner = byId("unsaved-banner");
+  if (banner) {
+    banner.hidden = !value;
+  }
 }
 
 function clearErrors() {
@@ -958,6 +962,15 @@ export function initSettings() {
   byId("settings-check").addEventListener("click", checkSettings);
   byId("telegram-find").addEventListener("click", findChatId);
   byId("test-alert-button").addEventListener("click", sendTestAlert);
+  const discardBtn = byId("unsaved-discard");
+  if (discardBtn) {
+    discardBtn.addEventListener("click", function () {
+      if (confirm("Discard all unsaved changes?")) {
+        setDirty(false);
+        load(); // Reload to restore original values
+      }
+    });
+  }
 }
 
 export async function onShowSettings() {
