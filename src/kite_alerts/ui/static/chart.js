@@ -1064,6 +1064,10 @@ async function loadChart() {
   startLivePolling();
 }
 
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function updateLivePoint(candle) {
   state.byTime.set(candle.time, candle);
   const last = state.data[state.data.length - 1];
@@ -1074,7 +1078,15 @@ function updateLivePoint(candle) {
   }
   const point = pricePoint(candle);
   if (point) {
-    state.priceSeries.update(point);
+    // Skip animation if user prefers reduced motion
+    if (prefersReducedMotion() && state.priceSeries) {
+      // Update without animation
+      state.priceSeries.setData(
+        state.data.map(pricePoint).filter(Boolean)
+      );
+    } else if (point) {
+      state.priceSeries.update(point);
+    }
   }
   if (state.series.volume) {
     state.series.volume.update({
