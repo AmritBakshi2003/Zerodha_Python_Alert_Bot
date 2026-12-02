@@ -31,13 +31,16 @@ def _free_port() -> int:
 
 
 @pytest.mark.e2e_ui
-def test_summary_follows_selection() -> None:
+def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
     if sync_playwright is None:
         pytest.skip("playwright not installed")
     port = _free_port()
     with tempfile.TemporaryDirectory() as raw:
         base = Path(raw)
         context = build_context(env_file=base / ".env", db_path=base / "alerts.db", port=port)
+        # Enabling the selected pair must not fetch real candles or record extra
+        # alerts: this test asserts against only the two rows seeded below.
+        monkeypatch.setattr(context.chart, "candles", lambda *args, **kwargs: {"candles": []})
         assert context.ui_alert_store is not None
         now = pd.Timestamp.now(tz=IST).replace(second=0, microsecond=0)
         for source, symbol in (("nse_delayed", "NSE:TITAN"), ("crypto_showcase", "LTC")):
@@ -104,19 +107,23 @@ def test_summary_follows_selection() -> None:
 
                 nse = summary("nse_delayed", "NSE:TITAN")
                 detail = page.locator("#chart-alert-detail").text_content() or ""
-                assert "0 ALERTS" in nse or "ALERTS" in nse
-                assert "Delayed NSE" in detail
-                assert "NSE:TITAN" in detail
+                assert "1 alert today" in nse
+                assert "Delayed NSE (NSE:TITAN)" in nse
+                assert "Closed — weekend" in nse
+                assert "1 buy / 0 sells" in detail
+                assert "BUY @ ₹100.00" in detail
+                assert "Delayed NSE (NSE:TITAN)" in detail
                 assert "Closed — weekend" in detail
-                assert "Alerts: 1" in detail
 
                 crypto = summary("crypto_showcase", "LTC")
                 detail = page.locator("#chart-alert-detail").text_content() or ""
-                assert "Crypto showcase" in crypto
-                assert "Crypto showcase" in detail
-                assert "LTC" in detail
-                assert "Open (24×7)" in detail
-                assert "Alerts: 1" in detail
+                assert "1 alert today" in crypto
+                assert "Crypto showcase (LTC)" in crypto
+                assert "Market open 24/7" in crypto
+                assert "1 buy / 0 sells" in detail
+                assert "BUY @ ₹100.00" in detail
+                assert "Crypto showcase (LTC)" in detail
+                assert "Market open 24/7" in detail
             finally:
                 browser.close()
                 playwright.stop()
@@ -124,3 +131,119 @@ def test_summary_follows_selection() -> None:
             server.should_exit = True
             thread.join(timeout=5.0)
             context.ui_alert_store.close()
+            if context.news_store is not None:
+                context.news_store.close()
+
+
+@pytest.mark.e2e_ui
+def test_toggle_state_survives_a_browser_reload(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A single click opts in; a later disable must still be disabled after reload."""
+    if sync_playwright is None:
+        pytest.skip("playwright not installed")
+    port = _free_port()
+    with tempfile.TemporaryDirectory() as raw:
+        base = Path(raw)
+        context = build_context(env_file=base / ".env", db_path=base / "alerts.db", port=port)
+        monkeypatch.setattr(context.chart, "candles", lambda *args, **kwargs: {"candles": []})
+        import uvicorn
+
+        server = uvicorn.Server(
+            uvicorn.Config(
+                create_app(context),
+                host="127.0.0.1",
+                port=port,
+                log_level="warning",
+                access_log=False,
+            )
+        )
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            try:
+                conn = socket.create_connection(("127.0.0.1", port), timeout=0.3)
+                conn.close()
+                break
+            except OSError:
+                time.sleep(0.05)
+        try:
+            playwright = sync_playwright().start()
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.goto(f"http://127.0.0.1:{port}/#/chart", wait_until="load")
+                page.locator("details.chart-alert-panel summary").click()
+                button = page.locator("#chart-alert-enable")
+                button.wait_for(state="visible")
+                page.locator("#chart-source").select_option("nse_delayed")
+                page.locator("#chart-symbol").select_option("NSE:TITAN")
+
+                # One click is enough to opt in; the label flips immediately.
+                def wait_for_chart_init() -> None:
+                    # The static HTML already says "Enable…"; wait until JS has
+                    # loaded the server's pair list and watchlist before asserting.
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#chart-symbol option').length > 1"
+                    )
+                    page.wait_for_function(
+                        "() => (document.getElementById('watchlist-status')?.textContent || '')"
+                        ".startsWith('Updated')"
+                    )
+                    page.wait_for_timeout(400)
+
+                wait_for_chart_init()
+                button.click()
+                page.wait_for_function(
+                    "() => document.getElementById('chart-alert-enable')"
+                    ".textContent.trim() === 'Disable alerts for this chart'"
+                )
+                assert context.alert_pairs() == ["nse_delayed:NSE:TITAN"]
+                # Bell icon visible when alerts enabled
+                bell = page.locator("#chart-alert-icon")
+                bell.wait_for(state="visible")
+                assert bell.get_attribute("data-on") == "true"
+
+                page.reload(wait_until="load")
+                page.locator("details.chart-alert-panel summary").click()
+                button = page.locator("#chart-alert-enable")
+                button.wait_for(state="visible")
+                wait_for_chart_init()
+                assert button.text_content().strip() == "Disable alerts for this chart"
+                assert context.alert_pairs() == ["nse_delayed:NSE:TITAN"]
+                # Bell icon persists after reload (yellow when active)
+                bell = page.locator("#chart-alert-icon")
+                bell.wait_for(state="visible")
+                assert bell.get_attribute("data-on") == "true"
+
+                # Disabling must survive the reload too.
+                button.click()
+                page.wait_for_function(
+                    "() => document.getElementById('chart-alert-enable')"
+                    ".textContent.trim() === 'Enable alerts for this chart'"
+                )
+                assert context.alert_pairs() == []
+                # Bell icon visible but gray when alerts disabled
+                bell = page.locator("#chart-alert-icon")
+                bell.wait_for(state="visible")
+                assert bell.get_attribute("data-on") == "false"
+
+                page.reload(wait_until="load")
+                page.locator("details.chart-alert-panel summary").click()
+                button = page.locator("#chart-alert-enable")
+                button.wait_for(state="visible")
+                wait_for_chart_init()
+                assert button.text_content().strip() == "Enable alerts for this chart"
+                assert context.alert_pairs() == []
+                # Bell icon stays visible but gray after reload
+                bell = page.locator("#chart-alert-icon")
+                bell.wait_for(state="visible")
+                assert bell.get_attribute("data-on") == "false"
+            finally:
+                browser.close()
+                playwright.stop()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5.0)
+            context.ui_alert_store.close()
+            if context.news_store is not None:
+                context.news_store.close()

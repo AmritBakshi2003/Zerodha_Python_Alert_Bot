@@ -18,17 +18,38 @@ export function asChartAlert(item) {
   };
 }
 
-/** Keep only alerts for the selected source and symbol, newest first. */
-export function alertsForSelection(items, source, symbol) {
+/** True UTC epoch second for a Lightweight Charts marker, or null if unparseable. */
+export function markerEpoch(ts) {
+  const text = String(ts || "").trim();
+  if (!text) {
+    return null;
+  }
+  const millis = /^\d+$/.test(text) ? Number(text) * 1000 : Date.parse(text);
+  return Number.isFinite(millis) ? Math.floor(millis / 1000) : null;
+}
+
+/** Keep only alerts for the selected source and symbol, newest first.
+ *
+ * ``resolvedSource`` is the serving lane returned by ``/api/chart/alerts``: a
+ * chart on ``nse_live`` without an Upstox token stores its rows under
+ * ``nse_delayed``. Both labels (and their model lanes) must match here.
+ */
+export function alertsForSelection(items, source, symbol, resolvedSource) {
   if (!source || !symbol) {
     return [];
   }
+  const lanes = new Set([source, resolvedSource].filter(Boolean));
+  [...lanes].forEach(function (lane) {
+    if (MODEL_OF_SOURCE[lane]) {
+      lanes.add(MODEL_OF_SOURCE[lane]);
+    }
+  });
   return (items || [])
     .filter(function (item) {
       if (!item || item.symbol !== symbol) {
         return false;
       }
-      if (item.source === source || item.source === MODEL_OF_SOURCE[source]) {
+      if (lanes.has(item.source)) {
         return true;
       }
       return source === "kite_live" && item.badge === "LIVE";

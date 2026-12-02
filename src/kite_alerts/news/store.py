@@ -113,6 +113,7 @@ class NewsStore:
         *,
         region: str | None = None,
         limit: int = 20,
+        offset: int = 0,
         now: str | pd.Timestamp | None = None,
     ) -> list[dict[str, Any]]:
         where = "WHERE published_at >= ?"
@@ -121,12 +122,28 @@ class NewsStore:
             where += " AND region = ?"
             values.append(region)
         values.append(max(1, min(int(limit), 200)))
+        values.append(max(0, int(offset)))
         with self._lock:
             rows = self._conn.execute(
-                f"SELECT * FROM news_items {where} ORDER BY published_at DESC LIMIT ?",
+                f"SELECT * FROM news_items {where} ORDER BY published_at DESC LIMIT ? OFFSET ?",
                 values,
             ).fetchall()
         return [self._row(row) for row in rows]
+
+    def count(
+        self,
+        *,
+        region: str | None = None,
+        now: str | pd.Timestamp | None = None,
+    ) -> int:
+        where = "WHERE published_at >= ?"
+        values: list[Any] = [month_start(now)]
+        if region:
+            where += " AND region = ?"
+            values.append(region)
+        with self._lock:
+            row = self._conn.execute(f"SELECT COUNT(*) FROM news_items {where}", values).fetchone()
+        return int(row[0]) if row else 0
 
     def keywords(self) -> list[dict[str, Any]]:
         with self._lock:

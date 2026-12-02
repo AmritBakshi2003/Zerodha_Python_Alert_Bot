@@ -103,7 +103,7 @@ class TestStatus:
         assert "could not read your settings" in data["status"]["detail"]
 
 
-# History now enforces a seven-day window; fixtures must use a current day.
+# History now enforces the two-day retention window; fixtures must use a current or previous day.
 RECENT_DAY = str((pd.Timestamp.now(tz=IST) - pd.Timedelta(days=1)).date())
 
 
@@ -141,6 +141,21 @@ class TestHistory:
             "🔴 SELL NSE:TEST @ 99.80 [09:34] — RSI 40.9 in bearish zone; "
             "MACD below signal, histogram falling"
         )
+
+    def test_history_exposes_only_the_two_day_retention_window(
+        self, db_path: Path, client: TestClient
+    ) -> None:
+        seed_alerts(
+            db_path,
+            [
+                make_alert(when=f"{RECENT_DAY} 09:34"),
+                make_alert(when="2026-11-13 09:34"),
+            ],
+        )
+        data = client.get("/api/alerts/history").json()
+        # The retention window is the current + previous IST day; older rows are hidden.
+        assert data["total"] == 1
+        assert data["items"][0]["ts"][:10] == RECENT_DAY
 
     def test_filters_and_pagination(self, db_path: Path, client: TestClient) -> None:
         seed_alerts(

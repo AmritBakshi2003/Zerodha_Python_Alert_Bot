@@ -6,6 +6,7 @@
  */
 
 import { api, byId, clear, make, setStatus, show } from "./dom.js";
+import { notify } from "./toast.js";
 import { attachTooltips, tipForAction, tipForField } from "./tooltip.js";
 import {
   RETENTION_PRESETS,
@@ -465,6 +466,7 @@ async function saveValues(values, options) {
       body: JSON.stringify({ values: values }),
     });
     setStatus(status, data.message || "Saved.", "ok");
+    notify("Settings saved", "ok");
     setDirty(false);
     show(byId("settings-applies"), true);
     return data;
@@ -812,7 +814,8 @@ function startCooldown(seconds) {
       cooldownTimer = null;
       return;
     }
-    setStatus(status, "Please wait " + remaining + " more second(s) before another test.", "warning");
+    setStatus(status, "Please wait " + remaining + " more " +
+      (remaining === 1 ? "second" : "seconds") + " before another test.", "warning");
     remaining -= 1;
     cooldownTimer = window.setTimeout(step, 1000);
   };
@@ -827,6 +830,7 @@ async function sendTestAlert() {
   clear(byId("test-alert-setup"));
   try {
     renderTestAlert(await api("/api/test-alert", { method: "POST" }));
+    notify("Test alert sent — check each channel", "ok");
     button.disabled = false;
   } catch (error) {
     if (error.status === 429 && error.data) {
