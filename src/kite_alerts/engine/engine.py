@@ -65,9 +65,12 @@ class Engine:
             self._frames[symbol] = merged
             stored = self._store.last_candle(symbol)
             newest = merged.index[-1]
-            last = newest if stored is None or newest > stored else stored
+            # Always use the actual newest candle; never keep a stored value that is
+            # ahead, otherwise a stale/ahead durable last_candle_ts would silence
+            # the symbol for the rest of the session.
+            last = newest
             self._last_processed[symbol] = last
-            if stored is None or last > stored:
+            if stored is None or last != stored:
                 self._store.set_last_candle(symbol, last)
             gauge(self._metrics, "bars_buffered", float(len(merged)), symbol=symbol)
             return len(merged)

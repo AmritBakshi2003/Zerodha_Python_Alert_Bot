@@ -58,6 +58,7 @@ class NotifierHub:
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         clock: object | None = None,
+        on_delivered: Callable[[str, list[str], bool], None] | None = None,
     ) -> None:
         self._notifiers = list(notifiers)
         self._settings = settings
@@ -76,6 +77,7 @@ class NotifierHub:
         self._sent = 0
         self._failed = 0
         self._dropped = 0
+        self._on_delivered = on_delivered
 
     # ------------------------------------------------------------------ lifecycle
     @property
@@ -148,6 +150,11 @@ class NotifierHub:
     def _enqueue(self, message: Message) -> None:
         if not self._notifiers:
             log.warning("no notifier configured; dropping message: %s", message.text[:120])
+            if self._on_delivered is not None and message.dedup_key:
+                try:
+                    self._on_delivered(message.dedup_key, [], False)
+                except Exception:
+                    log.exception("on_delivered callback failed for %s", message.dedup_key)
             return
         if message.dedup_key and not self._dedup_ok(message.dedup_key):
             metric(self._metrics, "notify_duplicates")
@@ -290,6 +297,12 @@ class NotifierHub:
             metric(
                 self._metrics, "alerts_sent" if message.level == "alert" else "notifications_sent"
             )
+        ok = bool(channels_ok)
+        if self._on_delivered is not None and message.dedup_key:
+            try:
+                self._on_delivered(message.dedup_key, channels_ok, ok)
+            except Exception:
+                log.exception("on_delivered callback failed for %s", message.dedup_key)
         log.debug("delivered %s via %s", message.level, channels_ok or "nothing")
 
     def _deliver_one(self, notifier: Notifier, message: Message) -> bool:
