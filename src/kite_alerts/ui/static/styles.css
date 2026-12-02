@@ -683,11 +683,11 @@ tbody tr:hover { background: var(--chip); }
   cursor: default;
   transition: color 0.15s ease, filter 0.15s ease;
 }
-.chart-icon[data-on= false] {
+.chart-icon[data-on="false"] {
   display: inline-block;
   color: #6B7280;
 }
-.chart-icon[data-on=true] {
+.chart-icon[data-on="true"] {
   display: inline-block;
   color: #FBBF24; /* clean amber-yellow for active */
   filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.25));

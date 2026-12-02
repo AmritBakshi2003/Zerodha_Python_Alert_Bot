@@ -100,22 +100,6 @@ SOURCE_PROFILES: dict[str, AlertSourceProfile] = {
         rule_ids=("ema_cross", "rsi_zone", "macd"),
         min_agree=2,
     ),
-    "nse_model": AlertSourceProfile(
-        source_id="nse_model",
-        label="NSE model signals",
-        badge="DELAYED-MODEL",
-        market="NSE (advisory model, delayed)",
-        rule_ids=(),
-        min_agree=1,
-    ),
-    "crypto_model": AlertSourceProfile(
-        source_id="crypto_model",
-        label="Crypto model signals",
-        badge="SHOWCASE-MODEL",
-        market="Crypto (advisory model, 24x7)",
-        rule_ids=(),
-        min_agree=1,
-    ),
 }
 
 #: Prediction source id -> chart source whose cached candles it evaluates.

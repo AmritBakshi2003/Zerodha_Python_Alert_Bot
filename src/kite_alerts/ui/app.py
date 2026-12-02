@@ -416,7 +416,6 @@ class UiContext:
                     self.ui_alert_store = MultiSourceAlertStore(scratch)
                 except OSError:
                     self.ui_alert_store = None
-<<<<<<< HEAD
         self._configure_source_worker(start=False)
 
         if self.news_store is None:
