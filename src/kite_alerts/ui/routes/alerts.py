@@ -195,7 +195,9 @@ def alerts_router(context: UiContext) -> APIRouter:
                 items.append(enriched)
         store = context.ui_alert_store
         if store is not None and source != "kite_live":
-            items.extend(store.recent(limit=200, source=source))
+            # Alert page history should include cleared items; dashboard uses recent()
+            # which excludes cleared items by default
+            items.extend(store.all_recent(limit=200, source=source))
         # Enforce the retention window (current + previous IST day) on BOTH lanes,
         # not just the UI store (the bot store retains 365 days for the CLI).
         cutoff = str(

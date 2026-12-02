@@ -38,10 +38,12 @@ CREATE TABLE IF NOT EXISTS ui_alerts (
     price       REAL NOT NULL,
     reasons     TEXT NOT NULL,
     message     TEXT NOT NULL,
-    created_at  TEXT NOT NULL
+    created_at  TEXT NOT NULL,
+    cleared     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_ui_alerts_day ON ui_alerts(day DESC, ts DESC);
 CREATE INDEX IF NOT EXISTS idx_ui_alerts_symbol ON ui_alerts(source, symbol, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_ui_alerts_cleared ON ui_alerts(cleared, day DESC, ts DESC);
 """
 
 
@@ -59,6 +61,18 @@ class MultiSourceAlertStore:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(_SCHEMA)
+            # Migration: add 'cleared' column if missing (for existing databases)
+            try:
+                self._conn.execute(
+                    "ALTER TABLE ui_alerts ADD COLUMN cleared INTEGER NOT NULL DEFAULT 0"
+                )
+                self._conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_ui_alerts_cleared "
+                    "ON ui_alerts(cleared, day DESC, ts DESC)"
+                )
+                self._conn.commit()
+            except sqlite3.OperationalError:
+                pass  # column already exists
             self._conn.commit()
 
     @staticmethod
@@ -102,9 +116,12 @@ class MultiSourceAlertStore:
         source: str | None = None,
         symbol: str | None = None,
         day: str | None = None,
+        include_cleared: bool = False,
     ) -> list[dict[str, Any]]:
         clauses: list[str] = []
         values: list[Any] = []
+        if not include_cleared:
+            clauses.append("cleared = 0")
         if source:
             clauses.append("source = ?")
             values.append(source)
@@ -124,14 +141,25 @@ class MultiSourceAlertStore:
         return [self._row(row) for row in rows]
 
     def today(self, *, limit: int = 8) -> list[dict[str, Any]]:
-        """The current IST day's alerts, latest first, as market context."""
+        """The current IST day's alerts, latest first, as market context (excludes cleared)."""
         day = pd.Timestamp.now(tz=IST).strftime("%Y-%m-%d")
         return self.recent(limit=limit, day=day)
 
     def chart_alerts(self, source: str, symbol: str, *, limit: int = 200) -> list[dict[str, Any]]:
-        """Chart markers for one source/symbol, oldest first for plotting."""
+        """Chart markers for one source/symbol, oldest first for plotting (excludes cleared)."""
         rows = self.recent(limit=limit, source=source, symbol=symbol)
         return list(reversed(rows))
+
+    def all_recent(
+        self,
+        *,
+        limit: int = 200,
+        source: str | None = None,
+        symbol: str | None = None,
+        day: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return recent alerts INCLUDING cleared items (for Alert page history)."""
+        return self.recent(limit=limit, source=source, symbol=symbol, day=day, include_cleared=True)
 
     def prune(
         self, *, days: int = SOURCE_ALERT_RETENTION_DAYS, now: pd.Timestamp | None = None
@@ -158,7 +186,9 @@ class MultiSourceAlertStore:
         symbol: str | None = None,
         side: str | None = None,
     ) -> int:
-        """Delete alerts matching the given filters. Returns the number of rows deleted."""
+        """Soft-delete (mark as cleared) alerts matching the given filters.
+        Returns the number of rows marked as cleared.
+        """
         clauses: list[str] = []
         values: list[Any] = []
         if source:
@@ -172,7 +202,7 @@ class MultiSourceAlertStore:
             values.append(side.upper())
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._lock:
-            cursor = self._conn.execute(f"DELETE FROM ui_alerts {where}", values)
+            cursor = self._conn.execute(f"UPDATE ui_alerts SET cleared = 1 {where}", values)
             self._conn.commit()
             return int(cursor.rowcount)
 
