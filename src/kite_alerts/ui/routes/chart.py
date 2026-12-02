@@ -118,9 +118,12 @@ def chart_router(context: UiContext) -> APIRouter:
         chart_guard()
         assert context.chart is not None
         try:
-            return JSONResponse(context.chart.add_watchlist(payload.source, payload.symbol))
+            result = context.chart.add_watchlist(payload.source, payload.symbol)
         except ChartError as exc:
             return chart_failure(exc)
+        # The watchlist only curates charts. Alert opt-in belongs solely to the
+        # chart's alert button; adding a chart must not silently create alerts.
+        return JSONResponse(result)
 
     @router.delete("/api/chart/watchlist", dependencies=[Depends(guard)])
     def chart_watchlist_remove(request: Request, payload: WatchlistSymbol) -> JSONResponse:
@@ -129,9 +132,11 @@ def chart_router(context: UiContext) -> APIRouter:
         chart_guard()
         assert context.chart is not None
         try:
-            return JSONResponse(context.chart.remove_watchlist(payload.source, payload.symbol))
+            result = context.chart.remove_watchlist(payload.source, payload.symbol)
         except ChartError as exc:
             return chart_failure(exc)
+        # Removing a chart must not undo an explicit alert opt-in either.
+        return JSONResponse(result)
 
     @router.get("/api/chart/alerts")
     def chart_alerts(
@@ -139,10 +144,23 @@ def chart_router(context: UiContext) -> APIRouter:
         symbol: Annotated[str, Query(max_length=40)],
         limit: Annotated[int, Query(ge=1, le=200)] = 100,
     ) -> dict[str, object]:
-        """Labelled BUY/SELL markers for one chart source and symbol."""
+        """Labelled BUY/SELL markers for one chart source and symbol.
+
+        The worker stores rows under the lane that actually served the candles
+        (``nse_live`` falls back to ``nse_delayed``), so resolve the requested
+        source here too. ``resolved`` lets the chart match rows whose label is
+        the serving lane while still showing the user's selected source.
+        """
+        resolved = context.resolve_alert_source(source)
         store = context.ui_alert_store
-        rows = store.chart_alerts(source, symbol, limit=limit) if store is not None else []
-        return {"ok": True, "source": source, "symbol": symbol, "alerts": rows}
+        rows = store.chart_alerts(resolved, symbol, limit=limit) if store is not None else []
+        return {
+            "ok": True,
+            "source": source,
+            "resolved": resolved,
+            "symbol": symbol,
+            "alerts": rows,
+        }
 
     @router.get("/api/chart/stream")
     async def chart_stream(

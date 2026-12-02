@@ -31,7 +31,7 @@ from ..notifiers.factory import build_notifiers
 RATE_LIMIT_SECONDS = 10
 TEST_TEXT = (
     "🧪 TEST alert from the kite-alerts dashboard. This is only a test message, "
-    "not a trade signal. (alerts only — no orders were placed)"
+    "not a trade signal. Alerts only. No orders are placed."
 )
 
 CHANNEL_LABELS = {
@@ -43,11 +43,11 @@ CHANNEL_LABELS = {
 
 TELEGRAM_SETUP = (
     "Telegram is not set up. Create a bot with @BotFather, put TELEGRAM_BOT_TOKEN and "
-    "TELEGRAM_CHAT_ID in .env, add telegram to NOTIFY_CHANNELS, then restart the bot."
+    "TELEGRAM_CHAT_ID in .env, then add Telegram to your notification channels in Settings."
 )
 SLACK_SETUP = (
     "Slack is not set up. Create an Incoming Webhook, put SLACK_WEBHOOK_URL in .env, "
-    "add slack to NOTIFY_CHANNELS, then restart the bot."
+    "then add Slack to your notification channels in Settings."
 )
 
 NotifierFactory = Callable[[NotifySettings], "list[Notifier]"]
@@ -194,8 +194,9 @@ class TestAlertService:
                 )
         else:
             label = "Test alert partly failed"
+            noun = "channel" if len(results) == 1 else "channels"
             detail = (
-                f"{len(failed)} of {len(results)} channel(s) could not send. "
+                f"{len(failed)} of {len(results)} {noun} could not send. "
                 "The other channels still received the test."
             )
         return TestAlertOutcome(

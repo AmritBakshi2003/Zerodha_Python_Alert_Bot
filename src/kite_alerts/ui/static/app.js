@@ -5,6 +5,7 @@
  */
 
 import { alertRow, api, byId, clear, formatTimestamp, make, reasonText, show } from "./dom.js";
+import { notify } from "./toast.js";
 import { initConnect, onShowConnect } from "./connect.js";
 import { initPractice, onShowPractice } from "./practice.js";
 import { initSettings, onShowSettings } from "./settings.js";
@@ -13,8 +14,11 @@ import { HOSTED_BANNER_TEXT, isHosted, navRouteVisible } from "./hosted.js";
 import {
   SEARCH_PRESETS,
   cacheKey,
+  clampNewsPage,
   filterNews,
   mergeCache,
+  newsPageWindow,
+  newsTotalPages,
   normalizeRetention,
   pruneCache,
   retentionKey,
@@ -32,7 +36,7 @@ const TITLES = {
 };
 
 const historyState = { page: 1, pages: 1, symbol: "", side: "", source: "" };
-const HISTORY_PAGE_SIZE = 25;
+const HISTORY_PAGE_SIZE = 10;
 
 let dashboardTimer = null;
 let practiceStarted = false;
@@ -43,6 +47,12 @@ let hostedMode = false;
 let notifySources = [];
 let seenAlertKeys = new Set();
 let botRunning = false;
+let botAlertsPage = 1;
+let botAlertsPages = 1;
+let marketSignalPage = 1;
+let marketSignalPages = 1;
+let newsPage = 1;
+let newsTotal = 0;
 const marketSignalState = { source: "", symbol: "", side: "" };
 let marketSignalSources = [];
 
@@ -215,7 +225,7 @@ function renderStatus(data) {
   const feed = byId("alert-feed");
   if (feedEmpty && feed && !feed.children.length && !feedEmpty.hidden) {
     feedEmpty.textContent = running
-      ? "The bot is running, but no alerts have fired in the last seven days."
+      ? "The bot is running, but no alerts have fired in the last two days."
       : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   const today = data.today || {};
@@ -229,8 +239,8 @@ function renderStatus(data) {
     const dead = delivery ? Number(delivery.dead_letters || 0) : 0;
     if (failed || dead) {
       warning.textContent =
-        "Some alerts could not be delivered (" + failed + " failed, " + dead +
-        " in the dead-letter log). Check your notification settings and the bot's logs.";
+        "Some alerts could not be delivered: " + failed + " failed, " + dead +
+        " kept for review. Check your notification settings and the bot's logs.";
       show(warning, true);
     } else {
       show(warning, false);
@@ -261,19 +271,31 @@ function renderBotAlerts(data) {
   show(empty, items.length === 0);
   if (!items.length) {
     empty.textContent = botRunning
-      ? (data.message || "The bot is running, but no alerts have fired in the last seven days.")
+      ? (data.message || "The bot is running, but no alerts have fired in the last two days.")
       : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   items.forEach(function (item) {
     feed.appendChild(alertRow(item));
   });
+  botAlertsPages = Math.max(1, Number(data.pages || 1));
+  botAlertsPage = Math.max(1, Number(data.page || botAlertsPage));
+  const pageLabel = byId("bot-alerts-page");
+  if (pageLabel) {
+    pageLabel.textContent = "Page " + botAlertsPage + " of " + botAlertsPages;
+  }
+  const prev = byId("bot-alerts-prev");
+  const next = byId("bot-alerts-next");
+  if (prev) { prev.disabled = botAlertsPage <= 1; }
+  if (next) { next.disabled = botAlertsPage >= botAlertsPages; }
 }
 
-async function refreshBotAlerts() {
+async function loadBotAlerts(page) {
+  page = Math.max(1, Number(page || 1));
+  botAlertsPage = page;
   const params = new URLSearchParams();
   params.set("source", "kite_live");
-  params.set("page", "1");
-  params.set("page_size", "20");
+  params.set("page", String(page));
+  params.set("page_size", "10");
   try {
     renderBotAlerts(await api("/api/alerts/history?" + params.toString()));
   } catch (error) {
@@ -283,12 +305,16 @@ async function refreshBotAlerts() {
     empty.textContent = error.message;
   }
 }
+async function refreshBotAlerts() {
+  await loadBotAlerts(botAlertsPage || 1);
+}
 
 /* Area 2: labelled market signals. Never merged with the bot lane. ----------- */
 
 function marketSignalQuery() {
   const params = new URLSearchParams();
-  params.set("limit", "20");
+  params.set("limit", "10");
+  params.set("offset", String((marketSignalPage - 1) * 10));
   if (marketSignalState.source) {
     params.set("source", marketSignalState.source);
   }
@@ -350,51 +376,6 @@ function populateMarketSignalSymbols(symbols) {
   marketSignalState.symbol = select.value;
 }
 
-function marketSignalEnableIds(sources) {
-  const active = {};
-  (sources || []).forEach(function (source) {
-    active[source.id] = Boolean(source.active);
-  });
-  const ids = [];
-  // nse_live falls back to delayed NSE on its own, so enabling both would run
-  // the same candles twice under two labels.
-  if (!active.nse_live && !active.nse_delayed) {
-    ids.push("nse_live");
-  }
-  if (!active.forex) {
-    ids.push("forex");
-  }
-  if (!active.crypto_showcase) {
-    ids.push("crypto_showcase");
-  }
-  return ids;
-}
-
-function renderMarketSignalEnable(sources) {
-  const wrap = byId("market-signal-enable");
-  const note = byId("market-signal-enable-note");
-  if (!wrap) {
-    return;
-  }
-  const ids = hostedMode ? [] : marketSignalEnableIds(sources);
-  if (!ids.length) {
-    show(wrap, false);
-    return;
-  }
-  const labels = ids.map(function (id) {
-    const source = (sources || []).filter(function (item) {
-      return item.id === id;
-    })[0];
-    return source ? source.label : id;
-  });
-  if (note) {
-    note.textContent =
-      "Turn on labelled, display-only alerts for " + labels.join(", ") +
-      ". This never sends an external message.";
-  }
-  show(wrap, true);
-}
-
 function renderMarketSignals(data) {
   const feed = byId("market-signal-feed");
   clear(feed);
@@ -410,7 +391,17 @@ function renderMarketSignals(data) {
   marketSignalSources = data.sources || [];
   populateMarketSignalSources(marketSignalSources);
   populateMarketSignalSymbols(data.symbols || []);
-  renderMarketSignalEnable(marketSignalSources);
+  const total = Number(data.total || items.length);
+  marketSignalPages = Math.max(1, Math.ceil(total / 10));
+  marketSignalPage = Math.max(1, Number(data.offset != null ? Math.floor(data.offset / 10) + 1 : marketSignalPage));
+  const pageLabel = byId("market-signals-page");
+  if (pageLabel) {
+    pageLabel.textContent = "Page " + marketSignalPage + " of " + marketSignalPages;
+  }
+  const prev = byId("market-signals-prev");
+  const next = byId("market-signals-next");
+  if (prev) { prev.disabled = marketSignalPage <= 1; }
+  if (next) { next.disabled = marketSignalPage >= marketSignalPages; }
 }
 
 async function refreshMarketSignals() {
@@ -438,30 +429,34 @@ async function refreshMarketSignals() {
   }
 }
 
-async function enableMarketSignals() {
-  const button = byId("market-signal-enable-button");
-  const ids = marketSignalEnableIds(marketSignalSources);
-  if (!button || !ids.length) {
+async function clearMarketSignals() {
+  const button = byId("market-signals-clear");
+  if (!button) {
+    console.warn("Clear button not found in DOM");
     return;
   }
   button.disabled = true;
-  button.textContent = "Enabling…";
+  button.textContent = "Clearing…";
   try {
-    for (const source of ids) {
-      await api("/api/alerts/sources", {
-        method: "POST",
-        body: JSON.stringify({ source: source, enabled: true }),
-      });
-    }
+    const params = new URLSearchParams();
+    if (marketSignalState.source) params.set("source", marketSignalState.source);
+    if (marketSignalState.symbol) params.set("symbol", marketSignalState.symbol);
+    if (marketSignalState.side) params.set("side", marketSignalState.side);
+    const url = "/api/ui-alerts/market-signals?" + params.toString();
+    console.debug("Clearing market signals:", url);
+    await api(url, { method: "DELETE" });
     await refreshMarketSignals();
   } catch (error) {
-    const note = byId("market-signal-enable-note");
-    if (note) {
-      note.textContent = error.message;
+    console.error("Clear market signals failed:", error);
+    button.textContent = "Clear market signals";
+    const empty = byId("market-signals-empty");
+    if (empty) {
+      empty.textContent = error.message;
+      show(empty, true);
     }
   } finally {
     button.disabled = false;
-    button.textContent = "Enable alerts";
+    button.textContent = "Clear market signals";
   }
 }
 
@@ -470,6 +465,7 @@ function bindMarketSignalControls() {
   if (source) {
     source.addEventListener("change", function (event) {
       marketSignalState.source = event.target.value;
+      marketSignalPage = 1;
       refreshMarketSignals();
     });
   }
@@ -477,6 +473,7 @@ function bindMarketSignalControls() {
   if (symbol) {
     symbol.addEventListener("change", function (event) {
       marketSignalState.symbol = event.target.value;
+      marketSignalPage = 1;
       refreshMarketSignals();
     });
   }
@@ -484,12 +481,15 @@ function bindMarketSignalControls() {
   if (side) {
     side.addEventListener("change", function (event) {
       marketSignalState.side = event.target.value;
+      marketSignalPage = 1;
       refreshMarketSignals();
     });
   }
-  const enable = byId("market-signal-enable-button");
-  if (enable) {
-    enable.addEventListener("click", enableMarketSignals);
+  const clearBtn = byId("market-signals-clear");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", clearMarketSignals);
+  } else {
+    console.warn("market-signals-clear button not found during bind");
   }
 }
 
@@ -527,9 +527,10 @@ function renderNews(items) {
   clear(feed);
   const shown = filterNews(items, newsQuery, newsRegion);
   const status = byId("news-cache-dashboard-status");
+  const total = newsQuery ? shown.length : Math.max(newsTotal, shown.length);
   if (status) {
     status.textContent =
-      shown.length + " of " + items.length + " cached headlines" +
+      shown.length + " of " + total + " headlines" +
       (newsQuery ? ' matching "' + newsQuery + '"' : "") +
       " · cached in this browser only";
   }
@@ -542,8 +543,9 @@ function renderNews(items) {
         : "No matching headlines yet for " + newsRegion + "."
     ));
   }
-  items = shown;
-  items.forEach(function (item) {
+  const pageCount = newsTotalPages(total, 10);
+  newsPage = clampNewsPage(newsPage, pageCount);
+  newsPageWindow(shown, newsPage, 10).forEach(function (item) {
     const row = make("li", "news-item");
     const headline = make("a", "news-headline", item.title);
     headline.href = item.link || "#";
@@ -571,21 +573,48 @@ function renderNews(items) {
     row.appendChild(meta);
     feed.appendChild(row);
   });
+  const newsPageLabel = byId("news-page");
+  if (newsPageLabel) { newsPageLabel.textContent = "Page " + newsPage + " of " + pageCount; }
+  const newsPrev = byId("news-prev");
+  const newsNext = byId("news-next");
+  if (newsPrev) { newsPrev.disabled = newsPage <= 1; }
+  if (newsNext) { newsNext.disabled = newsPage >= pageCount; }
+}
+
+async function loadNewsPage(page) {
+  // Next/Prev go back to the server for the requested 10-row window; the
+  // browser cache is only a local read-through copy, never the page authority.
+  newsPage = Math.max(1, Number(page) || 1);
+  const params = new URLSearchParams();
+  params.set("region", newsRegion);
+  params.set("limit", "10");
+  params.set("offset", String((newsPage - 1) * 10));
+  const data = await api("/api/news?" + params.toString());
+  newsTotal = Number(data.total || 0);
+  newsCache = mergeCache(newsCache, data.items || []);
+  rememberNews(newsRegion, data.items || []);
+  renderNews(newsCache);
 }
 
 async function refreshNews() {
-  // Read-through cache: draw the browser copy immediately, then refresh both
-  // regions so a search never depends on which tab was last open.
-  renderNews(cachedNews(newsRegion));
+  // Draw the browser copy immediately, then refresh page 1 for both regions
+  // so a search never depends on which tab was last open.
+  renderNews(newsCache);
   try {
     const results = await Promise.all(
-      ["india", "world"].map(function (region) {
-        return api("/api/news?region=" + encodeURIComponent(region) + "&limit=25");
+      ["india", "world"].map(async function (region) {
+        const params = new URLSearchParams();
+        params.set("region", region);
+        params.set("limit", "10");
+        params.set("offset", "0");
+        return api("/api/news?" + params.toString());
       })
     );
+    const current = newsRegion === "world" ? results[1] : results[0];
+    newsTotal = Number((current && current.total) || 0);
     newsCache = mergeCache(
       results.reduce(function (all, page) { return all.concat(page.items || []); }, []),
-      []
+      newsCache
     );
     ["india", "world"].forEach(function (region) {
       rememberNews(
@@ -593,9 +622,37 @@ async function refreshNews() {
         newsCache.filter(function (item) { return !item.region || item.region === region; })
       );
     });
-    renderNews(cachedNews(newsRegion));
+    renderNews(newsCache);
   } catch (error) {
     /* offline: the cached headlines already on screen stay readable */
+  }
+}
+
+async function refreshNewsNow() {
+  const button = byId("news-refresh");
+  if (!button) { return; }
+  button.disabled = true;
+  button.textContent = "Refreshing\u2026";
+  try {
+    const result = await api("/api/news/refresh");
+    await refreshNews();
+    const status = byId("news-cache-dashboard-status");
+    if (status) {
+      const added = result.stored
+        ? "Added " + result.stored + " new " +
+          (result.stored === 1 ? "headline" : "headlines") + ". "
+        : "No new headlines. ";
+      status.textContent = added + status.textContent;
+      if (result.stored) {
+        notify(added.trim(), "ok");
+      }
+    }
+  } catch (error) {
+    const status = byId("news-cache-dashboard-status");
+    if (status) { status.textContent = "News refresh failed: " + error.message; }
+  } finally {
+    button.disabled = false;
+    button.textContent = "Refresh news";
   }
 }
 
@@ -610,7 +667,8 @@ function bindNewsTabs() {
       ["india", "world"].forEach(function (other) {
         byId("news-" + other).setAttribute("aria-selected", other === region ? "true" : "false");
       });
-      renderNews(cachedNews(newsRegion));
+      newsPage = 1;
+      renderNews(newsCache);
       refreshNews();
     });
   });
@@ -619,7 +677,8 @@ function bindNewsTabs() {
   if (search) {
     search.addEventListener("input", function () {
       newsQuery = search.value;
-      renderNews(cachedNews(newsRegion));
+      newsPage = 1;
+      renderNews(newsCache);
     });
   }
   const presets = byId("news-search-presets");
@@ -632,7 +691,7 @@ function bindNewsTabs() {
         if (search) {
           search.value = preset.term;
         }
-        renderNews(cachedNews(newsRegion));
+        renderNews(newsCache);
       });
       presets.appendChild(button);
     });
@@ -706,7 +765,7 @@ function renderHistory(data) {
   }
   byId("history-page").textContent =
     "Page " + historyState.page + " of " + historyState.pages + " · " +
-    (data.total || 0) + " alert(s)";
+    (data.total || 0) + " " + (data.total === 1 ? "alert" : "alerts");
   byId("history-prev").disabled = historyState.page <= 1;
   byId("history-next").disabled = historyState.page >= historyState.pages;
   populateSymbols(data.symbols || []);
@@ -815,9 +874,34 @@ async function loadAbout(force) {
 /* --------------------------------------------------------------------- init */
 
 function init() {
+  newsCache = cachedNews(newsRegion);
   bindHistoryControls();
   bindNewsTabs();
   bindMarketSignalControls();
+  const botPrev = byId("bot-alerts-prev");
+  const botNext = byId("bot-alerts-next");
+  if (botPrev) { botPrev.addEventListener("click", function () { if (botAlertsPage > 1) { loadBotAlerts(botAlertsPage - 1); } }); }
+  if (botNext) { botNext.addEventListener("click", function () { if (botAlertsPage < botAlertsPages) { loadBotAlerts(botAlertsPage + 1); } }); }
+  const newsNowBtn = byId("news-refresh");
+  if (newsNowBtn) { newsNowBtn.addEventListener("click", refreshNewsNow); }
+  const newsPrevBtn = byId("news-prev");
+  const newsNextBtn = byId("news-next");
+  if (newsPrevBtn) {
+    newsPrevBtn.addEventListener("click", async function () {
+      if (newsPage <= 1) { return; }
+      try { await loadNewsPage(newsPage - 1); } catch (error) { /* keep the current page */ }
+    });
+  }
+  if (newsNextBtn) {
+    newsNextBtn.addEventListener("click", async function () {
+      if (newsPage >= newsTotalPages(newsTotal, 10)) { return; }
+      try { await loadNewsPage(newsPage + 1); } catch (error) { /* keep the current page */ }
+    });
+  }
+  const msPrev = byId("market-signals-prev");
+  const msNext = byId("market-signals-next");
+  if (msPrev) { msPrev.addEventListener("click", function () { if (marketSignalPage > 1) { marketSignalPage -= 1; refreshMarketSignals(); } }); }
+  if (msNext) { msNext.addEventListener("click", function () { if (marketSignalPage < marketSignalPages) { marketSignalPage += 1; refreshMarketSignals(); } }); }
   byId("status-refresh").addEventListener("click", refreshStatus);
   window.addEventListener("hashchange", routeChange);
   loadAbout(false);

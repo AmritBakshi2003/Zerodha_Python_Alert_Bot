@@ -68,7 +68,7 @@ ATTRIBUTION = {
     "license": "Apache-2.0",
     "notice": (
         "TradingView Lightweight Charts™\n"
-        "Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/"
+        "Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/"
     ),
     "homepage": "https://www.tradingview.com/",
     "license_url": "/license",
@@ -139,9 +139,10 @@ def _practice_payload(timeline: DemoTimeline, version: str) -> dict[str, Any]:
             }
         )
     total = len(timeline.alerts)
+    noun = "alert" if total == 1 else "alerts"
     message = (
-        f"With your saved settings, this practice day produces {total} alert(s): "
-        f"{timeline.sells} SELL and {timeline.buys} BUY. Nothing is saved."
+        f"With your saved settings, this practice day produces {total} {noun}: "
+        f"{timeline.buys} BUY and {timeline.sells} SELL. Nothing is saved."
     )
     return {
         "ok": True,

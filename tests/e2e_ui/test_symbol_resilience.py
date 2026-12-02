@@ -82,3 +82,5 @@ def test_symbol_picker_survives_a_transient_502() -> None:
             thread.join(timeout=5.0)
             if context.ui_alert_store is not None:
                 context.ui_alert_store.close()
+            if context.news_store is not None:
+                context.news_store.close()

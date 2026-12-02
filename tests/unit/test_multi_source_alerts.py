@@ -19,7 +19,7 @@ from kite_alerts.ui.multi_source_alerts import (
     evaluate_frame,
     notify_sources,
 )
-from kite_alerts.ui.multi_source_store import MultiSourceAlertStore
+from kite_alerts.ui.multi_source_store import SOURCE_ALERT_RETENTION_DAYS, MultiSourceAlertStore
 
 
 def _frame(n: int = 60) -> pd.DataFrame:
@@ -165,10 +165,48 @@ class TestMultiSourceStore:
         assert [row["ts"] for row in today] == sorted((row["ts"] for row in today), reverse=True)
         assert len(today) == 2
 
-    def test_history_keeps_only_seven_days(self, tmp_path: Path) -> None:
+    def test_every_profile_labels_alerts_for_every_symbol_type(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import kite_alerts.ui.multi_source_alerts as mod
+
+        seen: list[tuple[str, int, bool]] = []
+
+        def fake_evaluate(symbol: str, frame: pd.DataFrame, params, *, session=None):
+            seen.append((symbol, params.min_agree, params.oi_enabled))
+            return Alert(
+                symbol=symbol,
+                side=Side.BUY,
+                ts=pd.Timestamp("2026-11-29 10:00", tz="Asia/Kolkata"),
+                price=101.0,
+                reasons=("EMA fast crossed above slow",),
+                rules_used=("ema_cross",),
+                rules_available=3,
+            )
+
+        monkeypatch.setattr(mod, "evaluate", fake_evaluate)
+        symbols = ("NSE:TEST", "NSE:NIFTY 50", "NSE:NIFTY-FUT", "BTC", "EURINR", "JPYINR")
+        for source_id, profile in SOURCE_PROFILES.items():
+            for symbol in symbols:
+                alert = evaluate_frame(source_id, symbol, _frame())
+                assert alert is not None
+                assert alert.source_id == source_id
+                assert alert.badge == profile.badge
+                assert alert.market == profile.market
+                assert alert.symbol == symbol
+                assert source_id in alert.dedup_key
+                assert alert.day == "2026-11-29"
+        assert len(seen) == len(SOURCE_PROFILES) * len(symbols)
+        profiles = list(SOURCE_PROFILES.values())
+        for index, (_symbol, agree, oi) in enumerate(seen):
+            profile = profiles[index // len(symbols)]
+            assert agree == profile.min_agree
+            assert oi == ("oi" in profile.rule_ids)
+
+    def test_history_keeps_only_the_two_day_window(self, tmp_path: Path) -> None:
         store = MultiSourceAlertStore(tmp_path / "ui_alerts.db")
         base = _alert()
-        for days in (0, 1, 8):
+        for days in (0, 1, 2, 8):
             alert = Alert(
                 symbol=base.symbol,
                 side=Side.BUY,
@@ -176,10 +214,25 @@ class TestMultiSourceStore:
                 price=100,
             )
             store.record(SourceAlert.from_alert(alert, "nse_delayed"))
-        removed = store.prune(days=7, now=base.ts)
-        assert removed == 1
+        removed = store.prune(days=SOURCE_ALERT_RETENTION_DAYS, now=base.ts)
+        assert removed == 2
         rows = store.recent(limit=10)
         assert len(rows) == 2
         assert all(
-            row["day"] != (base.ts - dt.timedelta(days=8)).strftime("%Y-%m-%d") for row in rows
+            row["day"] != (base.ts - dt.timedelta(days=2)).strftime("%Y-%m-%d") for row in rows
         )
+
+    def test_default_retention_is_the_two_day_window(self, tmp_path: Path) -> None:
+        store = MultiSourceAlertStore(tmp_path / "ui_alerts.db")
+        base = _alert()
+        for days in (0, 1, 2):
+            alert = Alert(
+                symbol=base.symbol,
+                side=Side.BUY,
+                ts=base.ts - dt.timedelta(days=days),
+                price=100,
+            )
+            store.record(SourceAlert.from_alert(alert, "nse_delayed"))
+        removed = store.prune(now=base.ts)
+        assert removed == 1
+        assert len(store.recent(limit=10)) == 2

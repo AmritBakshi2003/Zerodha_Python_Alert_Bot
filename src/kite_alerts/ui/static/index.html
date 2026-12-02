@@ -57,6 +57,7 @@
 
         <main id="main" tabindex="-1">
           <p class="notice notice-quiet" id="alert-toast" role="status" hidden></p>
+          <p class="notice notice-quiet" id="ui-toast" role="status" aria-live="polite" hidden></p>
           <!-- ---------------------------------------------------------- dashboard -->
           <section class="page page-chart" id="page-chart" data-page="chart"
                    aria-labelledby="chart-title">
@@ -81,9 +82,16 @@
             </div>
 
             <details class="chart-alert-panel">
-              <summary>Latest alerts <span class="muted small" id="chart-alert-summary"></span></summary>
-              <p class="muted small" id="chart-alert-detail"></p>
-              <ul class="alert-feed" id="chart-alert-feed" aria-live="polite"></ul>
+              <summary>Latest alerts <span class="muted small" id="chart-alert-summary"></span><span class="chart-alert-latest" id="chart-alert-latest" data-side=""></span></summary>
+              <p class="muted small chart-alert-line" id="chart-alert-detail"></p>
+              <div class="chart-alert-actions">
+                <button type="button" id="chart-alert-enable" class="button button-quiet button-small">Enable alerts for this chart</button>
+                <button type="button" id="chart-watchlist-toggle" class="button button-quiet button-small">Add to Watchlist</button>
+                <div class="chart-icons">
+                  <svg id="chart-alert-icon" class="chart-icon" role="img" aria-label="Alerts off" data-on="false" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                  <svg id="chart-watchlist-icon" class="chart-icon" role="img" aria-label="Not in watchlist" data-on="false" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none" cx="12" cy="12" r="3"/></svg>
+                </div>
+              </div>
             </details>
 
             <article class="panel chart-panel" id="chart-panel">
@@ -261,6 +269,11 @@
               </p>
               <p class="muted" id="feed-empty">No bot alerts yet. Start <code>kite-alerts run</code> for live alerts.</p>
               <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
+              <div class="feed-pager" id="bot-alerts-pager">
+                <button type="button" id="bot-alerts-prev" class="button button-quiet button-small" disabled>Prev</button>
+                <span class="muted small" id="bot-alerts-page">Page 1 of 1</span>
+                <button type="button" id="bot-alerts-next" class="button button-quiet button-small" disabled>Next</button>
+              </div>
             </section>
 
             <section class="alert-area" id="market-signals-area" aria-labelledby="market-signals-title">
@@ -271,6 +284,11 @@
                   Opt-in signals from delayed, forex and crypto sources. They are labelled,
                   display-only and never bot alerts or external messages.
                 </p>
+              </div>
+              <div class="market-signals-actions">
+                <button type="button" id="market-signals-clear" class="button button-quiet button-small" title="Clear all market signals (display-only alerts only)">
+                  Clear market signals
+                </button>
               </div>
               <div class="filters market-signal-filters" aria-label="Market signal filters">
                 <label for="market-signal-source">Source
@@ -293,14 +311,18 @@
               </div>
               <p class="muted" id="market-signals-empty">No market signals yet today.</p>
               <ul class="alert-feed" id="market-signal-feed" aria-live="polite" aria-label="Latest market signals"></ul>
-              <div class="market-signal-enable" id="market-signal-enable" hidden>
-                <button type="button" id="market-signal-enable-button" class="button">Enable alerts</button>
-                <p class="muted small" id="market-signal-enable-note"></p>
+              <div class="feed-pager" id="market-signals-pager">
+                <button type="button" id="market-signals-prev" class="button button-quiet button-small" disabled>Prev</button>
+                <span class="muted small" id="market-signals-page">Page 1 of 1</span>
+                <button type="button" id="market-signals-next" class="button button-quiet button-small" disabled>Next</button>
               </div>
             </section>
 
-            <h2 class="subhead">Market &amp; Industry News</h2>
-            <p class="muted small" id="news-note">Live RSS headlines, labelled by source trust. A default keyword set is preloaded; edit it under Settings → Market News keywords.</p>
+            <div class="alert-area-head">
+              <h2 class="subhead">Market &amp; Industry News</h2>
+              <button type="button" id="news-refresh" class="button button-quiet button-small news-refresh">Refresh news</button>
+            </div>
+            <p class="muted small" id="news-note">Headlines from public RSS feeds, labelled by source trust. Edit the keyword set under Settings → Market News keywords.</p>
             <div class="news-tabs" role="tablist" aria-label="News region">
               <button type="button" class="button button-quiet" id="news-india" data-region="india" aria-selected="true">India</button>
               <button type="button" class="button button-quiet" id="news-world" data-region="world" aria-selected="false">World</button>
@@ -311,6 +333,11 @@
             <div class="news-presets" id="news-search-presets" aria-label="Curated news searches"></div>
             <p class="muted small" id="news-cache-dashboard-status" role="status"></p>
             <ul class="news-feed" id="news-feed" aria-live="polite"></ul>
+            <div class="feed-pager" id="news-pager">
+              <button type="button" id="news-prev" class="button button-quiet button-small" disabled>Prev</button>
+              <span class="muted small" id="news-page">Page 1 of 1</span>
+              <button type="button" id="news-next" class="button button-quiet button-small" disabled>Next</button>
+            </div>
           </section>
 
           <!-- ----------------------------------------------------------- practice -->
@@ -403,7 +430,7 @@
               <h1 id="alerts-title">Alert history</h1>
               <p class="page-note">
                 Live bot alerts and opt-in labelled chart alerts, newest first.
-                You can never change them here; history is kept for seven days.
+                This history is read-only and kept for the last two days.
               </p>
             </div>
 
@@ -434,7 +461,7 @@
 
             <div class="table-wrap">
               <table>
-                <caption>Labelled alerts, newest first (last 7 days)</caption>
+                <caption>Labelled alerts, newest first (last two days)</caption>
                 <thead>
                   <tr>
                     <th scope="col">Time (IST)</th>
@@ -448,7 +475,7 @@
                 <tbody id="history-body"></tbody>
               </table>
             </div>
-            <p class="muted" id="history-empty">No alerts yet. Try the Practice page.</p>
+            <p class="muted" id="history-empty"></p>
 
             <div class="pager">
               <button type="button" id="history-prev" class="button button-quiet" disabled>Previous</button>
@@ -756,7 +783,7 @@
         <footer class="site-footer">
           <p class="attribution">
             Charts by <a href="https://www.tradingview.com/" rel="noopener noreferrer">TradingView
-            Lightweight Charts™</a>. Copyright (с) 2025 TradingView, Inc.
+            Lightweight Charts™</a>. Copyright (c) 2025 TradingView, Inc.
             <a href="https://www.tradingview.com/" rel="noopener noreferrer">https://www.tradingview.com/</a>.
             Licensed under the <a href="/license">Apache License, Version 2.0</a>; the
             <a href="/notice">attribution notice</a> is included with the vendored library.
@@ -768,3 +795,5 @@
     <div id="ui-tooltip" class="ui-tooltip" role="tooltip" hidden></div>
   </body>
 </html>
+
+

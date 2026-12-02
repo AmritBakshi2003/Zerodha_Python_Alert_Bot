@@ -13,6 +13,7 @@ from ...core.clock import IST
 from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
+from ..multi_source_store import SOURCE_ALERT_RETENTION_DAYS
 from ..security import require_csrf_token, require_same_origin
 from .shared import _ndjson
 
@@ -102,6 +103,7 @@ def alerts_router(context: UiContext) -> APIRouter:
             "persisted": persisted,
             "runtime": runtime,
             "active": active,
+            "pairs": context.alert_pairs(),
             "worker_active": worker is not None,
             "last_poll_ts": snapshot["last_poll_ts"],
             "last_candle_ts": snapshot["last_candle_ts"],
@@ -110,28 +112,42 @@ def alerts_router(context: UiContext) -> APIRouter:
 
     @router.post("/api/alerts/sources", dependencies=[Depends(guard)])
     def set_alert_source(request: Request, payload: dict[str, Any]) -> JSONResponse:
-        """Activate a labelled alert lane from the Chart page, for this session.
+        """Opt into a labelled alert lane from the Chart page, for this session.
 
-        Selecting a source on the chart is an explicit user opt-in. Nothing is
+        With only ``source`` this keeps the original whole-source behaviour.
+        With ``source`` **and** ``symbol`` it opts into just that combination:
+        the worker then evaluates (and the feeds show) only those pairs. The
+        chart's "Enable alerts" control uses the per-pair form. Nothing is
         persisted to .env and no external notification channel is involved.
         """
         require_same_origin(request)
         require_csrf_token(request)
         source = str(payload.get("source", "")).strip()
+        symbol = str(payload.get("symbol", "")).strip().upper()
         enabled = bool(payload.get("enabled", True))
         if source not in SOURCE_PROFILES or source == "kite_live":
             raise HTTPException(status_code=422, detail="labelled source required")
-        if enabled:
-            context.runtime_alert_sources.add(source)
+        if symbol:
+            if symbol not in set(context._source_symbols(source)):
+                raise HTTPException(status_code=422, detail="unsupported symbol for this source")
+            if enabled:
+                context.enable_alert_pair(source, symbol)
+            else:
+                context.disable_alert_pair(source, symbol)
         else:
-            context.runtime_alert_sources.discard(source)
+            if enabled:
+                context.runtime_alert_sources.add(source)
+            else:
+                context.runtime_alert_sources.discard(source)
         context._configure_source_worker(start=True)
         return JSONResponse(
             {
                 "ok": True,
                 "source": source,
+                "symbol": symbol,
                 "enabled": enabled,
                 "active": sorted(context.runtime_alert_sources),
+                "pairs": context.alert_pairs(),
             }
         )
 
@@ -152,8 +168,9 @@ def alerts_router(context: UiContext) -> APIRouter:
         """Unified, labelled history: bot alerts + opt-in source alerts.
 
         Every row carries ``source``, ``badge`` and ``market`` so a delayed or
-        crypto alert can never be mistaken for a Kite live alert. Only seven
-        days of history are exposed.
+        crypto alert can never be mistaken for a Kite live alert. Only the
+        current and previous IST day of history are exposed; older rows are
+        deleted by the source-alert worker.
         """
         if side and str(side).upper() not in {"BUY", "SELL"}:
             raise HTTPException(status_code=422, detail="side must be BUY or SELL")
@@ -179,15 +196,21 @@ def alerts_router(context: UiContext) -> APIRouter:
         store = context.ui_alert_store
         if store is not None and source != "kite_live":
             items.extend(store.recent(limit=200, source=source))
-        # Enforce the documented seven-day window on BOTH lanes, not just the
-        # UI store (the bot store retains 365 days for the CLI).
-        cutoff = str((pd.Timestamp.now(tz=IST) - pd.Timedelta(days=7)).date())
+        # Enforce the retention window (current + previous IST day) on BOTH lanes,
+        # not just the UI store (the bot store retains 365 days for the CLI).
+        cutoff = str(
+            (pd.Timestamp.now(tz=IST) - pd.Timedelta(days=SOURCE_ALERT_RETENTION_DAYS)).date()
+        )
         filtered_items = [
             row
             for row in items
             if str(row.get("ts", ""))[:10] >= cutoff
             and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
             and (not side or str(row.get("side", "")).upper() == side.upper())
+            and (
+                str(row.get("source", "")) == "kite_live"
+                or context.in_alert_scope(str(row.get("source", "")), str(row.get("symbol", "")))
+            )
         ]
         all_symbols = sorted({str(row.get("symbol", "")) for row in items if row.get("symbol")})
         items = filtered_items
@@ -200,7 +223,9 @@ def alerts_router(context: UiContext) -> APIRouter:
             "page": page,
             "page_size": page_size,
             "pages": max(1, (total + page_size - 1) // page_size),
-            "message": None if items else (page_result.message or "No alerts in the last 7 days."),
+            "message": (
+                None if items else (page_result.message or "No alerts in the last two days.")
+            ),
             "symbols": all_symbols,
             "available": page_result.available,
         }
@@ -213,6 +238,11 @@ def alerts_router(context: UiContext) -> APIRouter:
         """Labelled informational alerts (delayed/crypto), newest first."""
         store = context.ui_alert_store
         rows = store.recent(limit=limit, source=source) if store is not None else []
+        rows = [
+            row
+            for row in rows
+            if context.in_alert_scope(str(row.get("source", "")), str(row.get("symbol", "")))
+        ]
         return {
             "items": rows,
             "available": store is not None,
@@ -228,7 +258,8 @@ def alerts_router(context: UiContext) -> APIRouter:
         source: Annotated[str | None, Query(max_length=32)] = None,
         symbol: Annotated[str | None, Query(max_length=40)] = None,
         side: Annotated[str | None, Query(max_length=8)] = None,
-        limit: Annotated[int, Query(ge=1, le=20)] = 8,
+        limit: Annotated[int, Query(ge=1, le=100)] = 10,
+        offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
         """Today's labelled market signals only, newest first.
 
@@ -243,17 +274,22 @@ def alerts_router(context: UiContext) -> APIRouter:
             raise HTTPException(status_code=422, detail="side must be BUY or SELL")
         day = pd.Timestamp.now(tz=IST).strftime("%Y-%m-%d")
         store = context.ui_alert_store
-        rows: list[dict[str, Any]] = store.recent(limit=200, day=day) if store else []
+        # Push source/symbol into the DB query so the LIMIT applies *after* filtering,
+        # not before (defect: oldest alerts for a source+symbol were silently dropped).
+        rows: list[dict[str, Any]] = (
+            store.recent(limit=200, day=day, source=source, symbol=symbol) if store else []
+        )
         symbols = sorted({str(row.get("symbol", "")) for row in rows if row.get("symbol")})
         wanted_side = str(side).upper() if side else None
         filtered = [
             row
             for row in rows
-            if (not source or row.get("source") == source)
-            and (not symbol or str(row.get("symbol", "")).upper() == symbol.upper())
-            and (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
+            if (not wanted_side or str(row.get("side", "")).upper() == wanted_side)
+            and context.in_market_signals_scope(
+                str(row.get("source", "")), str(row.get("symbol", ""))
+            )
         ]
-        items = filtered[:limit]
+        items = filtered[offset : offset + limit]
         active = {
             item
             for item in (
@@ -265,7 +301,7 @@ def alerts_router(context: UiContext) -> APIRouter:
         return {
             "day": day,
             "items": items,
-            "latest": items[0] if items else None,
+            "latest": filtered[0] if filtered else None,
             "symbols": symbols,
             "sources": [
                 {
@@ -281,7 +317,33 @@ def alerts_router(context: UiContext) -> APIRouter:
             "active_sources": sorted(active),
             "worker_active": context.source_alert_worker is not None,
             "message": None if items else "No market signals yet today.",
+            "total": len(filtered),
+            "limit": limit,
+            "offset": offset,
         }
+
+    @router.delete("/api/ui-alerts/market-signals", dependencies=[Depends(guard)])
+    def clear_market_signals(
+        request: Request,
+        source: Annotated[str | None, Query(max_length=32)] = None,
+        symbol: Annotated[str | None, Query(max_length=40)] = None,
+        side: Annotated[str | None, Query(max_length=8)] = None,
+    ) -> JSONResponse:
+        """Clear market signals from the UI store, filtered by current view.
+
+        If source/symbol/side are provided, only matching alerts are cleared.
+        If all are omitted, all market signals are cleared.
+        This does NOT affect the bot's actual alert history (kite_live).
+        """
+        require_same_origin(request)
+        require_csrf_token(request)
+        if side and str(side).upper() not in {"BUY", "SELL"}:
+            raise HTTPException(status_code=422, detail="side must be BUY or SELL")
+        store = context.ui_alert_store
+        cleared = 0
+        if store is not None:
+            cleared = store.clear(source=source, symbol=symbol, side=side.upper() if side else None)
+        return JSONResponse({"ok": True, "cleared": True, "count": cleared})
 
     @router.get("/api/demo/timeline")
     def demo_timeline() -> dict[str, Any]:

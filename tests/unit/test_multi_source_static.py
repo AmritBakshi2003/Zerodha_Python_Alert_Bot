@@ -33,13 +33,40 @@ class TestMultiSourceStaticTruth:
         html = read("index.html")
         assert 'id="history-source"' in html
         assert "Source / market" in html
-        assert "last 7 days" in html.lower()
+        assert "last two days" in html.lower()
 
     def test_chart_overlay_uses_the_marker_endpoint(self) -> None:
         chart = read("chart.js")
         assert "loadAlertMarkers" in chart
         assert '"/api/chart/alerts?"' in chart
         assert "setMarkers(markers)" in chart
+
+    def test_chart_markers_use_the_resolved_lane_and_valid_epoch(self) -> None:
+        chart = read("chart.js")
+        helpers = read("chart_alerts.js")
+        assert "resolvedSource" in chart
+        assert "markerEpoch(alert.ts)" in chart
+        assert "export function markerEpoch" in helpers
+        assert "alertsForSelection(items, source, symbol, resolvedSource)" in helpers
+
+    def test_chart_opt_in_is_one_source_symbol_pair(self) -> None:
+        chart = read("chart.js")
+        segment = chart.split("async function ensureSourceAlerts", 1)[1].split(
+            "function bindControls", 1
+        )[0]
+        assert "symbol: state.symbol" in segment
+        assert "enabled: true" in segment
+        assert 'id="chart-alert-enable"' in read("index.html")
+        assert "enableChartAlerts" in chart
+
+    def test_news_pager_uses_the_server_total_and_one_cache(self) -> None:
+        app = read("app.js")
+        assert "newsTotalPages(total, 10)" in app
+        assert "newsPageWindow(shown, newsPage, 10)" in app
+        assert "newsTotal = Number(data.total || 0)" in app
+        assert "renderNews(cachedNews(newsRegion))" not in app
+        assert '"/api/news?"' in app
+        assert ".feed-pager {" in read("styles.css")
 
     def test_settings_shows_active_sources(self) -> None:
         html = read("index.html")

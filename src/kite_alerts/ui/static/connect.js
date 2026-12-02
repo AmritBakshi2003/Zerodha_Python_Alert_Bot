@@ -6,6 +6,7 @@
  */
 
 import { api, byId, clear, make, setStatus, show } from "./dom.js";
+import { notify } from "./toast.js";
 
 const CALLBACK_MESSAGES = {
   connected: ["ok", "Connected to Zerodha. Your daily token is saved in .env."],
@@ -265,6 +266,7 @@ async function copyRedirect() {
       selection.removeAllRanges();
     }
     setStatus(status, "Copied. Paste it into your Kite app's Redirect URL field.", "ok");
+    notify("Redirect URL copied", "ok");
   } catch (error) {
     setStatus(status, "Copy it by selecting the text above.", "warning");
   }

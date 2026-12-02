@@ -2,7 +2,8 @@
 
 Separate from the bot's ``alerts`` table: these rows are display-only, always
 carry a source/badge/market label, are scoped per source for dedup, reset their
-"today" view at IST midnight and are pruned to seven days.
+"today" view at IST midnight and are pruned to the retention window: the current
+IST day plus the previous one.
 """
 
 from __future__ import annotations
@@ -11,12 +12,17 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import pandas as pd
 
 from ..core.clock import IST, to_ist_ts
 from .multi_source_alerts import SourceAlert
+
+#: Retention window for labelled alerts: the current IST day plus the previous
+#: one; anything older is deleted. 24/7 markets (crypto) can emit many alerts a
+#: day, so the window is two calendar days, not a week.
+SOURCE_ALERT_RETENTION_DAYS: Final[int] = 1
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS ui_alerts (
@@ -127,12 +133,46 @@ class MultiSourceAlertStore:
         rows = self.recent(limit=limit, source=source, symbol=symbol)
         return list(reversed(rows))
 
-    def prune(self, *, days: int = 7, now: pd.Timestamp | None = None) -> int:
+    def prune(
+        self, *, days: int = SOURCE_ALERT_RETENTION_DAYS, now: pd.Timestamp | None = None
+    ) -> int:
         """Delete alerts older than ``days`` IST days; returns the row count."""
         moment = to_ist_ts(now) if now is not None else pd.Timestamp.now(tz=IST)
         cutoff = (moment - pd.Timedelta(days=int(days))).strftime("%Y-%m-%d")
         with self._lock:
             cursor = self._conn.execute("DELETE FROM ui_alerts WHERE day < ?", (cutoff,))
+            self._conn.commit()
+            return int(cursor.rowcount)
+
+    def clear_all(self) -> int:
+        """Delete all alerts from the store. Returns the number of rows deleted."""
+        with self._lock:
+            cursor = self._conn.execute("DELETE FROM ui_alerts")
+            self._conn.commit()
+            return int(cursor.rowcount)
+
+    def clear(
+        self,
+        *,
+        source: str | None = None,
+        symbol: str | None = None,
+        side: str | None = None,
+    ) -> int:
+        """Delete alerts matching the given filters. Returns the number of rows deleted."""
+        clauses: list[str] = []
+        values: list[Any] = []
+        if source:
+            clauses.append("source = ?")
+            values.append(source)
+        if symbol:
+            clauses.append("symbol = ?")
+            values.append(symbol)
+        if side and side.upper() in {"BUY", "SELL"}:
+            clauses.append("side = ?")
+            values.append(side.upper())
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._lock:
+            cursor = self._conn.execute(f"DELETE FROM ui_alerts {where}", values)
             self._conn.commit()
             return int(cursor.rowcount)
 

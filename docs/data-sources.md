@@ -250,11 +250,19 @@ builds indicators, signal meter, freshness and watchlist rows for every source.
 
 ## Watchlist
 
-The list starts from `SYMBOLS`, mapped for the active source. On Delayed NSE the
-page can add more `NSE:` symbols; they are stored in
+The watchlist is **user-curated**: it lists only the symbols the owner added, so
+no chart is downloaded until it is asked for. Add or remove the currently
+charted symbol from the **Add to Watchlist** / **Remove from Watchlist** button
+beside **Enable alerts for this chart** in the Latest alerts panel, or type an
+`NSE:` symbol in the Watchlist panel. Entries are stored per source in
 `data/chart_watchlist.json` (git-ignored), atomically, not in `localStorage`.
-The browser separately remembers the last source, symbol, timeframe, chart type
-and indicator toggles in `localStorage`; no secret is stored there. Rows show the
+Each source keeps its own list: a chart added under NSE live (Upstox) is not
+shown under Delayed NSE, even though both can serve the same candles. The NSE
+sources accept any safe NSE symbol; other sources accept a symbol from their
+advertised universe.
+The Demo replay saves nothing; its single synthetic row is always shown. The browser
+separately remembers the last source, symbol, timeframe, chart type and
+indicator toggles in `localStorage`; no secret is stored there. Rows show the
 last price, change %, a small sparkline, freshness, and are cached for 15 seconds
 plus the provider cache.
 

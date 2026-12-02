@@ -28,10 +28,10 @@ def test_store_prune_drops_out_of_month(tmp_path: Path) -> None:
     from kite_alerts.news.store import NewsStore
 
     store = NewsStore(tmp_path / "news.db")
-    store.add({"guid": "old", "published_at": "2026-10-31T09:00:00+05:30", "title": "old"})
-    store.add({"guid": "new", "published_at": "2026-11-30T09:00:00+05:30", "title": "new"})
-    assert store.prune(now="2026-11-30T09:15:00+05:30") == 1
-    assert [row["guid"] for row in store.recent()] == ["new"]
+    store.add({"guid": "old", "published_at": "2026-11-30T09:00:00+05:30", "title": "old"})
+    store.add({"guid": "new", "published_at": "2026-12-30T09:00:00+05:30", "title": "new"})
+    assert store.prune(now="2026-12-30T09:15:00+05:30") == 1
+    assert [row["guid"] for row in store.recent(now="2026-12-30T09:15:00+05:30")] == ["new"]
 
 
 def test_worker_does_not_store_out_of_month(tmp_path, monkeypatch) -> None:
@@ -45,9 +45,9 @@ def test_worker_does_not_store_out_of_month(tmp_path, monkeypatch) -> None:
     store.add_keyword("rally")
     rss = """<?xml version="1.0"?><rss version="2.0"><channel>
     <item><title>rally today</title><guid>a</guid><link>https://e/a</link>
-    <pubDate>Mon, 30 Nov 2026 09:00:00 +0530</pubDate></item>
+    <pubDate>Mon, 30 Dec 2026 09:00:00 +0530</pubDate></item>
     <item><title>rally old</title><guid>b</guid><link>https://e/b</link>
-    <pubDate>Sat, 31 Oct 2026 09:00:00 +0530</pubDate></item>
+    <pubDate>Sat, 30 Nov 2026 09:00:00 +0530</pubDate></item>
     </channel></rss>"""
 
     async def fake_fetch(url: str) -> str:
@@ -57,7 +57,7 @@ def test_worker_does_not_store_out_of_month(tmp_path, monkeypatch) -> None:
         store=store,
         feeds=(FEEDS[0],),
         fetch=fake_fetch,
-        clock=lambda: __import__("pandas").Timestamp("2026-11-30 10:00", tz="Asia/Kolkata"),
+        clock=lambda: __import__("pandas").Timestamp("2026-12-30 10:00", tz="Asia/Kolkata"),
     )
     asyncio.run(worker.step())
-    assert [row["guid"] for row in store.recent()] == ["a"]
+    assert [row["guid"] for row in store.recent(now="2026-12-30T09:15:00+05:30")] == ["a"]

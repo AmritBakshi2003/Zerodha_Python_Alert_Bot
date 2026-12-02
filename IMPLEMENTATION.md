@@ -17,6 +17,40 @@ the N findings (§2.N) describe what actually shipped, branch by branch.
 
 ## 0. Status snapshot (updated by every phase)
 
+M7+M8 (this branch): alert retention trimmed to the current + previous IST day (M7)
+and dashboard feeds paginated at 10 items per page (M8). Full gate green on this
+branch: full suite passing, coverage **92.54%** (floor 85%), `ruff check`,
+`ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm
+(42 tests) clean.
+
+M10 (this branch, `fix/m10-watchlist-alert-scope`): source+symbol alert lanes and
+the active-chart visibility fix. Labelled alerts are now opt-in per pair: the
+Chart page and the watchlist add one `source:symbol` pair at a time, the worker
+evaluates only those pairs, and both dashboard feeds inherit the same scope.
+`/api/chart/alerts` resolves fallback lanes (`nse_live` → `nse_delayed`), the
+marker timestamp has a pinned ISO→epoch helper, `latest` is no longer
+page-relative, and the news pager fetches real server pages. Full gate green:
+coverage **92.63%** (floor 85%), ruff/format, black, mypy, alerts-only and npm
+(45 tests). Live HTTP check: opting into `crypto_showcase:BTC` narrowed today's
+feed from 168 rows across 12 pairs to 3 rows, BTC only; news served two distinct
+10-row pages from a total of 21. Findings O1–O7 in §2.O; scope in §5 (M10).
+
+M13 (this branch, `fix/m13-alert-surface-consistency`): explicit source/symbol
+filters now run in SQL before the labelled-feed limits, and the chart counter uses
+the selected chart's alerts rather than the bot journal. The M10/M13 merge had
+dropped today's `in_alert_scope` predicate; all six CI test jobs reproduced this
+as `['ETH', 'BTC'] == ['BTC']` after opting into BTC only. The pair predicate is
+restored. Full suite green, coverage **92.64%**; ruff/format, black, mypy,
+alerts-only, npm (45 tests), and the chart-alert Playwright test are green.
+
+M14 (this branch, `fix/m14-chart-alert-presentation`): preserves only PR #63's
+presentation refinements on top of merged M13. The collapsed indicator now uses
+flex layout, theme-aware `data-side` colours and tabular numerals; timestamps
+handle ISO and epoch input cleanly and prices use two decimals. M10/M13 alert
+scope and counter behaviour are unchanged. Full suite coverage **92.64%**;
+ruff/format, black, mypy, alerts-only, npm (48 tests), and the chart-alert
+Playwright test are green.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
@@ -336,6 +370,64 @@ unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
 durable `last_candle_ts` can still silence a symbol for a session; the
 `/api/alerts/diagnostics` data is not yet rendered as a dashboard panel.
 
+M7 (this branch, Phase 7): **alert retention trimmed to the current + previous
+IST day**. `ui/multi_source_store.py` now exports
+`SOURCE_ALERT_RETENTION_DAYS = 1` — the current IST day plus the previous one,
+anything older is deleted — and `MultiSourceAlertStore.prune()` defaults to that
+constant, so the retention window has a single source of truth. `SourceAlertWorker`
+prunes with the constant on every pass, and `GET /api/alerts/history` enforces the
+same window on both lanes (bot + labelled) before serving, so no code path can hand
+back a row older than the window. The user-facing copy moved from "last seven days"
+/ "last 7 days" to "last two days" (`ui/static/index.html`, `ui/static/app.js`).
+The owner's rationale: a week of history is fine for intraday-only firms, but
+24×7 markets (crypto) can emit many alerts a day, so only the current + previous
+day are kept. The bot store's own 365-day CLI retention is untouched; only the
+dashboard window moved.
+
+Failing-first: retargeting the source made the old seven-day expectations fail
+(`tests/unit/test_alert_retention.py::test_history_hides_bot_alerts_older_than_seven_days`
+-> `assert 0 == 1`, the two-day-old alert was now hidden) and the new
+tests pin the store prune, the default retention and the worker prune constant.
+
+M8 (this branch, Phase 8): **dashboard feeds are paginated at 10 items per page.**
+The bot-alerts feed (Area 1) now requests `page_size=10` from `/api/alerts/history`
+and renders Prev/Next controls (new `bot-alerts-pager` markup). The market-signals
+feed (Area 2) gains `offset`/`total`/`limit` on `/api/ui-alerts/today` and a
+`market-signals-pager`. The news list gains `offset`/`total`/`limit` on
+`/api/news` (store `recent()`/`count()` extended) and a `news-pager` over the
+filtered cached list. Defaults: news limit 10, today limit 10. The goal is to
+avoid loading hundreds of labelled/crypto alerts on a single dashboard render.
+
+Failing-first: backend paging covered by the new offset/total fields; the focused
+M7 suite plus the existing dashboard alert-area tests stay green.
+
+M9 (this branch, Phase 9): news refresh and chart-alert verification. RSS ingestion
+was confirmed to pick up new headlines across successive polls (GUID dedup, keyword
+filter, current-month window) with a controlled two-feed test. A manual **Refresh
+news** button was added on the right side of the Market & Industry News heading; it
+calls the new `GET /api/news/refresh` endpoint, which forces one worker poll even
+when the store is already populated, then re-reads the feed and reports how many
+headlines were added. Alert generation was verified live across all opt-in lanes
+(crypto 12 symbol families, forex 3 pairs, delayed NSE equities/index, plus the
+nse_model/crypto_model heuristic lanes) and pinned by a new test that evaluates
+every `SOURCE_PROFILES` entry against equity, index, futures, crypto and forex
+symbols, asserting the correct badge/market/min_agree/oi policy on every row.
+
+Failing-first: the manual-refresh endpoint and cross-profile labelling are covered
+by new tests in `test_news_refresh.py` and `test_multi_source_alerts.py`.
+
+M10 (this branch, owner suggestion): alerts are now opt-in per `source+symbol`,
+not per whole source. The Chart page's source/symbol selection and the watchlist
+add/remove controls add one `source:symbol` pair to `runtime_alert_pairs`;
+`UiContext._alert_symbols()` narrows the worker to those pairs and both
+`/api/ui-alerts/today` and `/api/alerts/history` inherit the same scope. A source
+with no pairs keeps the previous whole-universe behaviour, so `.env` opt-ins and
+the dashboard's source-level "Enable alerts" button are unchanged. The active
+chart now finds alerts stored under a fallback lane (`/api/chart/alerts` resolves
+the source and returns it as `resolved`), markers use a pinned ISO→epoch helper,
+and symbol identity is exact between chart selection and alert rows. Failing-first
+evidence and the unresolved owner-side reproduction are recorded in §2.O / §5.
+
 
 P7 (this branch): **labelled, opt-in chart alerts** for Delayed NSE and Crypto
 showcase, with chart markers, a labelled dashboard feed and a unified Alerts
@@ -583,6 +675,20 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M4 two distinct dashboard alert areas | **DONE** (M4, this branch) | `ui/routes/alerts.py`, `ui/static/{index.html,app.js,styles.css,dom.js}` |
 | M5 runtime source diagnostics + `/api/alerts/sources` | **DONE** (M5, this branch) | `ui/routes/alerts.py`, `ui/alert_worker.py` |
 | M6 inert `news_sentiment` scaffold | **DONE** (M6, this branch) | `strategy/rules/news_sentiment.py`, `config/{defaults,settings}.py`, `.env.example` |
+| M7 alert retention -> current + previous IST day | **DONE** (M7, this branch) | `ui/multi_source_store.py`, `ui/alert_worker.py`, `ui/routes/alerts.py`, `ui/static/{index.html,app.js}`, `tests/unit/{test_alert_retention,test_multi_source_alerts,test_multi_source_static,test_source_alert_worker,test_ui_api}.py` |
+| M8 dashboard feed paging (10 per page + next) | **DONE** (M8, this branch) | `ui/routes/{alerts,news}.py`, `news/store.py`, `ui/static/{index.html,app.js}` |
+| M9 manual news refresh + all-source alert verification | **DONE** (M9, this branch) | `ui/routes/news.py`, `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_news_refresh,test_multi_source_alerts}.py` |
+| O1 page-relative `latest` on `/api/ui-alerts/today` | **DONE** (M10) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
+| O2 news next-page driven by browser cache only | **DONE** (M10) | `ui/static/{app.js,news_cache.js}`, `tests/js/news_cache.test.mjs` |
+| O3 news pager data-source inconsistency | **DONE** (M10) | `ui/static/app.js` (one cache), `tests/unit/test_multi_source_static.py` |
+| O4 cosmetic `.feed-pager` CSS + pager indentation | **DONE** (M10) | `ui/static/{index.html,styles.css}` |
+| O5 recurring date fragility in news fixtures | **DONE** (M10) | `tests/unit/test_news_*.py` (injected `now`) |
+| O6 active-chart alert not visible (resolved lane + marker epoch) | **DONE** (M10; original owner-side report still UNVERIFIED) | `ui/routes/chart.py`, `ui/static/{chart.js,chart_alerts.js}`, `tests/{js/chart_alerts.test.mjs,unit/test_m10_alert_scope.py}` |
+| O7 alert lanes per source+symbol; watchlist later decoupled from alerts | **DONE** (M10; watchlist coupling removed below; live browser check UNVERIFIED) | `ui/{app.py,routes/{alerts,chart}.py,static/chart.js}`, `tests/unit/{test_m10_alert_scope,test_multi_source_static}.py` |
+| M10 source+symbol alert scope + active-chart visibility | **DONE** (M10, this branch) | §5 (M10) |
+| M13 filters before limits + selected-source chart counters | **DONE** (M13, this branch) | `ui/routes/alerts.py`, `ui/static/{chart.js,chart_alert_summary.js}` |
+| O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
+| M14 chart-alert presentation + user-curated watchlist | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, `ui/{app.py,chart/service.py}`, chart-alert/watchlist tests |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -1627,6 +1733,96 @@ this so the phased plan matches what will actually be built next.
 
 ---
 
+## 2.O Findings from the M7–M9 review and the M10 investigation (2026-12-01)
+
+O1–O5 came from reviewing M7/M8; O6–O7 from the chart-alert display
+investigation and the owner's watchlist suggestion. They were first recorded
+with failing-first tests on `fix/m10-watchlist-alert-scope` (commit `5ae4641`)
+and then fixed on that branch; the table in §0 marks which are done. O6's exact
+owner-side report (which source/symbol lost its alert) is still UNVERIFIED —
+the three identified causes were fixed, not reproduced from the original case.
+
+### O1 — MED — `latest` on `/api/ui-alerts/today` is page-relative
+
+`ui/routes/alerts.py` returns `"latest": items[0] if items else None` **after**
+the `filtered[offset : offset + limit]` slice. Live probe on `127.0.0.1:8765`
+with `limit=10`: offsets 0/10/20 reported `latest` = XRP / DOGE / BCH respectively
+while the true newest row stayed XRP. Fix for M10: `latest` must come from the
+unpaged filtered list (`filtered[0] if filtered else None`) and be pinned by a
+test with `offset > 0`.
+
+### O2 — MED — news "next page" is driven by browser cache, not the server total
+
+`renderNews` slices the cached list, so "Next" cannot reach rows beyond what the
+browser has already downloaded. The server now exposes `total`/`offset`/`limit`
+on `/api/news` (M8) but the pager does not use them to fetch the next window.
+Fix for M10: drive Next/Prev by the server total and fetch the next offset.
+
+### O3 — LOW — news pager reads two different caches
+
+Initial render uses `cachedNews(newsRegion)` (localStorage, pruned) while the
+Prev/Next handlers read the module-level `newsCache`. The two can disagree after
+a refresh, causing empty or stale pages.
+
+### O4 — LOW — cosmetic gaps in the M8 pager markup
+
+`.feed-pager` has no CSS rule (`styles.css`) and the `news-pager` div is
+mis-indented in `index.html`. No functional impact; cheap clean-up for M10.
+
+### O5 — LOW — recurring date fragility in news fixtures
+
+News fixtures have already drifted once (pinned from Nov/Oct 2026 to Dec/Nov
+2026) because `within_month` keys off the current month. Prefer injectable
+clocks / relative dates so the suite does not break on the first of every month.
+
+### O6 — MED (UNVERIFIED) — the active chart shows no alert, only source/symbol/price context
+
+How display works today: `chart.js::loadAlertMarkers()` fetches
+`GET /api/chart/alerts?source&symbol&limit=100` →
+`MultiSourceAlertStore.chart_alerts(source, symbol, limit)` (SQL exact match on
+both columns) → lightweight-charts markers with
+`time: Math.floor(new Date(alert.ts).getTime() / 1000)`, filtered by
+`Number.isFinite`, then `setMarkers`. The "Latest alerts" panel uses the same
+endpoint via `refreshAlerts()` → `alertsForSelection(rows, source, symbol)`
+(exact symbol equality; source or its model lane) → `alertRow()` (side badge,
+symbol, time, `@ price`, source badge, reason text).
+
+Three plausible root causes, **not yet reproduced against a specific source and
+symbol**:
+
+1. **Resolved-lane mismatch (strongest candidate).** `SourceAlertWorker.step()`
+   stores alerts under `source_resolver(requested)` — `nse_live` resolves to
+   `nse_delayed` when the Upstox token is absent. The chart sends the raw
+   selection (`state.source`) to `/api/chart/alerts`, which does not resolve it,
+   so a chart on a lane that fell back can query a `source` with no rows.
+   `/api/alerts/sources` already exposes a `resolved` map for this.
+2. **Marker time basis.** Candle `time` is a true UTC epoch second
+   (`ui/chart/types.py`); the marker parses `alert.ts` with `new Date(...)`.
+   The stored `ts` serialisation must be checked for a parseable shape —
+   an epoch-seconds string yields `Invalid Date` and is dropped by the finite
+   filter, so no marker is drawn.
+3. **Exact symbol identity.** Both the SQL filter and `alertsForSelection` use
+   exact symbol equality; any prefix/case/pair-name drift between the chart
+   universe (`/api/chart/symbols`) and the alert row silently drops the alert.
+
+Reproduction needed from the owner: which source/symbol was open, and whether
+the same alert appeared in the dashboard Market Signals feed (that distinguishes
+"worker never fired" from "fired but chart query/render dropped it").
+
+### O7 — MED — alert lanes are per-source, not per source+symbol
+
+`POST /api/alerts/sources` accepts only `{source, enabled}`;
+`_configure_source_worker` expands a source into **all** of its symbols, and
+`ensureSourceAlerts()` / `enableMarketSignals()` opt in whole sources. The Chart
+page watchlist (`/api/chart/watchlist`, per source+symbol) is not connected to
+the alert lane. Consequence: opting into `crypto_showcase` evaluates ~12 pairs
+and shows their alerts even if the user only follows one. The owner's suggested
+upgrade is to make the watchlist the alert scope and reuse **Enable alerts** as
+a per source+symbol control so unneeded charts burn no compute and produce no
+distracting alerts.
+
+---
+
 ## 3. Concurrency design
 
 ### 3.a Thread inventory
@@ -2158,6 +2354,166 @@ dashboard must actually serve the H1 build.
 
 Rollback: revert to the pre-H1 deployment.
 
+### M10 — source+symbol alert lanes + active-chart visibility (this branch)
+
+**Status: implemented on `fix/m10-watchlist-alert-scope`** from `main` at
+`0f4102c` (after PR #61 merged). Owner request (2026-12-01): alerts should only
+be computed and shown for the source+symbol combinations the user actually
+needs; use the Chart page watchlist for that, reuse the **Enable alerts**
+control, and fix the missing active-chart alert. Findings O1–O7 in §2.O.
+
+Decision taken: **watchlist-driven scope plus per-pair enable** — the watchlist
+add/remove calls add/remove an alert pair, and selecting a source+symbol on the
+Chart page opts into that exact pair (`POST /api/alerts/sources` with `symbol`).
+A source with no pairs keeps its previous whole-universe behaviour, so `.env`
+opt-ins and the dashboard's source-level button still work. Bot/Area 1 is
+untouched.
+
+Implementation:
+1. **Failing-first tests** — `tests/unit/test_m10_alert_scope.py` (5 failures:
+   `assert 'ETH' == 'SOL'`, `KeyError: 'resolved'`, `KeyError: 'pairs'` twice,
+   `['ETH','BTC'] == ['BTC']`) and two JS test files missing `markerEpoch` /
+   news paging exports (commit `5ae4641` before the fix).
+2. **Active-chart visibility (O6)** — `/api/chart/alerts` resolves the requested
+   source via `UiContext.resolve_alert_source()` and returns `resolved`;
+   `alertsForSelection(rows, source, symbol, resolvedSource)` accepts the
+   serving lane (and its model lane). `markerEpoch()` in `chart_alerts.js`
+   converts an ISO/epoch `ts` to a true UTC epoch second, with `null` for
+   unparseable stamps; `chart.js` uses it instead of `new Date(...)`.
+3. **Per-pair scope (O7)** — `UiContext.runtime_alert_pairs`,
+   `enable_alert_pair` / `disable_alert_pair` / `in_alert_scope` /
+   `_alert_symbols`; `_source_candles` and `_configure_source_worker` honour
+   pairs; `/api/alerts/sources` reports `pairs`; `/api/ui-alerts/today` and
+   `/api/alerts/history` filter labelled rows to the pairs (bot rows excluded).
+   Chart source/symbol selection and watchlist add/remove opt in/out one pair;
+   the new **Enable alerts for this chart** button in the chart's Latest alerts
+   panel makes the same per-pair opt-in explicit and confirms it on screen.
+4. **Smaller findings** — O1 `latest = filtered[0]`; O2/O3 `loadNewsPage()`
+   fetches the requested 10-row window from the server `total`/`offset`, with
+   one `newsCache` (pure helpers `newsTotalPages`/`newsPageWindow`/
+   `clampNewsPage` in `news_cache.js`); O4 `.feed-pager` CSS + markup
+   indentation; O5 news fixtures pass an injected `now`.
+
+Out of scope (unchanged): CONFLICT_POLICY / MIN_AGREE defaults, badge system,
+the 30 s worker poll, the "last candle advances" guard, OI/ORB profiles,
+bot/Area 1 logic and the bot store's 365-day CLI retention.
+
+Acceptance gate (actual results): full `py -3 -m pytest --cov=kite_alerts -q`
+green, coverage **92.63%** (floor 85%); `ruff check` + `ruff format --check`,
+`black --check`, `mypy src/kite_alerts`, `pytest tests/test_alerts_only.py -q`
+(40) and `npm test` (45) green; `node --check` on `app.js`, `chart.js`,
+`chart_alerts.js` and `news_cache.js` green. Live HTTP check on
+`127.0.0.1:8766`: `/api/alerts/sources` went from `pairs: []` to
+`['crypto_showcase:BTC']` and `/api/ui-alerts/today` from 168 rows across 12
+symbols to 3 rows, BTC only; `/api/news` served 10 distinct rows on each of
+offset 0 and 10 from `total: 21`; `/api/chart/alerts?source=nse_live` returned
+`resolved: nse_delayed`; the served JS exposes `markerEpoch` and
+`newsPageWindow`. The owner's original O6 report and the browser-UI interaction
+(watchlist clicks) remain UNVERIFIED (§8.1).
+
+### M13 — alert surface consistency (this branch)
+
+**Status: implemented on `fix/m13-alert-surface-consistency`.** Explicit
+source/symbol filters are passed to `MultiSourceAlertStore.recent()` so SQL
+applies them before `LIMIT`; the chart strip reads `state.alertCounts` from the
+selected source+symbol instead of `/api/status.today` (the bot lane).
+
+The merge with M10 exposed a regression in `/api/ui-alerts/today`: its side
+filter no longer included `context.in_alert_scope(...)`, so opting into only
+`crypto_showcase:BTC` still returned ETH. PR #64 CI reproduced the same single
+failure on Python 3.10–3.14 and Windows (`1 failed, 1222 passed`; coverage
+92.49–92.62%). Restoring that predicate makes the existing failing-first M10
+test pass (`tests/unit/test_m10_alert_scope.py`, 5/5).
+
+The chart-alert browser test now stubs candle fetches (enabling a pair cannot
+add real network alerts) and closes the news store before temp-dir cleanup.
+Local gates: full suite coverage **92.64%**, ruff/format, black, mypy,
+alerts-only (40), npm (45), and the chart-alert Playwright test green. The full
+local Playwright run had 11 passes and two unrelated Windows `news.db` cleanup
+locks in the settings-hover and symbol-resilience tests; their assertions had
+already passed. CI browser results after this regression commit are UNVERIFIED
+until the branch is pushed.
+
+### M14 — chart-alert presentation and a user-curated watchlist (this branch)
+
+**Status: M14 is merged (PR #67). The follow-up below ships on
+`fix/chart-watchlist-curation` as PR #68.**
+This selectively preserves PR #63's presentation work without its conflicting
+M10/M13 changes: the **Enable alerts** control, selected-source counters, alert
+feed and pair-scope routes are unchanged.
+
+The collapsed indicator uses a flex `<summary>`, `data-side="BUY|SELL"` and the
+existing `var(--buy)` / `var(--sell)` theme colours instead of hard-coded inline
+colours. The expanded line uses tabular numerals. `alertTimeIST()` accepts ISO,
+epoch-second and epoch-millisecond input and omits an invalid clock instead of
+printing `--:--`; `alertPrice()` always renders two decimals and uses an em dash
+for an absent/invalid price. An empty selection clears the old indicator.
+
+Failing-first evidence on `origin/main`: the new JS tests failed with
+`'--:--' !== '11:35'`, `@ 100` instead of `@ 100.00`, and `Buy @ 100  --:--`;
+the Python presentation test could not find `class="chart-alert-latest"`. All
+now pass, alongside full-suite coverage **92.64%**, ruff/format, black, mypy,
+alerts-only (40), npm (48), and the chart-alert Playwright test. A fresh CI run
+is UNVERIFIED until this branch is pushed and a PR is opened.
+
+**Follow-up (owner request, 2026-12-02).** The dashboard's duplicate
+**Enable alerts** button and its display-only note are gone; only the chart
+page's own toggle opts a pair in, and the "Display-only alerts enabled for …"
+sentence beside it is gone too.
+
+The toggle now disables on the first click for every lane. `resolve_alert_source()`
+is time-varying, so a pair stored while `nse_live` served could survive a
+disable that resolved to `nse_delayed`. `enable_alert_pair()` is now idempotent,
+`disable_alert_pair()` drops every spelling for the same market via
+`_pair_lane_group()` / `_forget_alert_pair()`, and `loadAlertPairs()` updates the
+button from the authoritative server list, so a reload cannot contradict the
+click.
+
+The **Latest alerts** panel now carries a second button, **Add to Watchlist**
+(**Remove from Watchlist** once added), beside **Enable alerts for this chart**.
+The watchlist is user-curated: `ChartService.watchlist()` lists only the stored
+entries, so no symbol is downloaded until the owner adds it (previously every
+configured `SYMBOLS` entry was fetched on each reload). Each named source keeps
+its own list (later refined below); the typed `NSE:` box stays NSE-only; the
+other sources accept a symbol from their advertised universe; the Demo replay
+saves nothing.
+
+Failing-first evidence: on the pre-fix code `watchlist("nse_delayed")` returned
+the whole Settings universe (`assert [{'symbol': 'NSE:TEST', …}] == []`), the
+crypto list fetched every advertised pair, and the new static contract test
+failed on `assert 'id="chart-watchlist-toggle"' in actions`. A live HTTP repro
+left `['nse_live:NSE:NIFTY 50']` behind after a disable; on this branch
+enable → `['nse_delayed:NSE:INFY']`, disable → `[]`. The new Playwright test
+drives Add → Remove → hidden-on-demo in a
+real browser. Fresh CI results and any browser flow beyond that test are
+UNVERIFIED until this branch is pushed.
+
+**Chart button persistence and per-source watchlists (owner clarification).**
+The owner confirmed that only a button click may opt a pair in, and that each
+named source keeps its own watchlist (NSE live and Delayed NSE included).
+`initChart()` and `onShowChart()` no longer call `ensureSourceAlerts()`: those
+calls POSTed `enabled:true` on every load and tab revisit, so a disabled pair
+came back enabled after a reload. `ChartService._watchlist_key()` now returns
+the requested source id instead of collapsing both NSE lanes to `nse_delayed`.
+Failing-first: the e2e test `test_toggle_state_survives_a_browser_reload` failed
+on the base with `assert 'Disable alerts for this chart' == 'Enable alerts for
+this chart'` after a disable + reload, and the watchlist test failed with
+`assert [{'symbol': 'NSE:INFY', …}] == []` for Delayed NSE. Both green after the
+fix. Alert opt-in itself still treats the two NSE lanes as one logical market
+for fallback (`_pair_lane_group`), and persists only for the lifetime of the
+dashboard process, by the owner's decision.
+
+**Watchlist and alert opt-in are now independent (owner decision).** The
+watchlist routes used to call `enable_alert_pair()` / `disable_alert_pair()`, so
+adding a chart silently enabled its alert lane and removing it silently turned
+the alert off. Both calls are gone; only the chart's alert button changes
+`runtime_alert_pairs`, and the watchlist functions no longer refresh the alert
+state. Failing-first: `test_watchlist_add_and_remove_leave_the_alert_scope_alone`
+failed on the base with `assert ['nse_delayed:NSE:INFY'] == []` after a watchlist
+add, and `test_watchlist_actions_do_not_touch_alert_pairs` found
+`loadAlertPairs()` inside the watchlist handlers. Both green after the fix; an
+explicit opt-in also survives a watchlist add/remove.
+
 ---
 
 ## 6. Test strategy
@@ -2290,6 +2646,16 @@ route through it.
       (now partly superseded by the hosted/demo surfaces, which are offline).
 - [ ] Whether the hosted `yfinance` timezone cache relocation to `/tmp` is enough
       for the real delayed-NSE fetch on the serverless filesystem.
+- [ ] O6: the owner's original "active chart shows no alert" report was never
+      tied to a specific source/symbol on this machine. M10 fixed the three
+      identified causes (resolved lane, marker epoch, exact symbol identity)
+      with offline tests, but the original case has not been re-checked live.
+      Owner input (source, symbol, and whether the row appeared in Market
+      Signals) is still welcome to confirm the fix.
+- [ ] O7: a live HTTP check confirmed the API scope (one pair → only that
+      pair's rows), but the browser interaction itself (chart source/symbol
+      selection and watchlist Add/Remove clicks updating the pager) has not
+      been driven in a real browser on this machine.
 
 ### 8.2 Risks of this plan
 
