@@ -104,6 +104,10 @@ class RuleSettings(BaseModel):
     enabled: bool = True
     weight: float = Field(1.0, gt=0.0, le=10.0)
     required: bool = False
+    # Multi-timeframe confirmation (opt-in, per-rule)
+    multi_timeframe_enabled: bool = False
+    multi_timeframe_timeframe: str = "15m"  # e.g., "15m", "1h", "4h"
+    multi_timeframe_alignment: Literal["trend", "zone", "cross"] = "trend"
 
 
 def _default_rules() -> dict[str, RuleSettings]:
@@ -500,6 +504,15 @@ def _rules_from_env(env: _Env) -> dict[str, RuleSettings]:
             enabled=env.flag(prefix + "ENABLED", default.enabled),
             weight=env.number(prefix + "WEIGHT", default.weight),
             required=env.flag(prefix + "REQUIRED", default.required),
+            multi_timeframe_enabled=env.flag(
+                prefix + "MULTI_TIMEFRAME_ENABLED", default.multi_timeframe_enabled
+            ),
+            multi_timeframe_timeframe=env.text(
+                prefix + "MULTI_TIMEFRAME_TIMEFRAME", default.multi_timeframe_timeframe
+            ).lower(),
+            multi_timeframe_alignment=env.text(
+                prefix + "MULTI_TIMEFRAME_ALIGNMENT", default.multi_timeframe_alignment
+            ).lower(),
         )
     return rules
 

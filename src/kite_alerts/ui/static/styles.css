@@ -683,11 +683,11 @@ tbody tr:hover { background: var(--chip); }
   cursor: default;
   transition: color 0.15s ease, filter 0.15s ease;
 }
-.chart-icon[data-on="false"] {
+.chart-icon[data-on= false] {
   display: inline-block;
   color: #6B7280;
 }
-.chart-icon[data-on="true"] {
+.chart-icon[data-on=true] {
   display: inline-block;
   color: #FBBF24; /* clean amber-yellow for active */
   filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.25));
@@ -696,6 +696,8 @@ tbody tr:hover { background: var(--chip); }
   display: flex;
   gap: 0.4rem;
   margin-left: auto;
+}
+
 }
 
 .channel-results, .setup-hints { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.45rem; }
