@@ -300,13 +300,48 @@ class ChartService:
             raise ChartError(f"Candle limit must be between 10 and {MAX_CANDLES}.")
         return value
 
+    def _watchlist_key(self, source_id: str) -> str:
+        """The store key one lane uses for its watchlist.
+
+        ``nse_live`` and ``nse_delayed`` are two feeds for the same NSE
+        candles, so an NSE chart keeps one watchlist no matter which lane is
+        currently serving. Other sources each keep their own list.
+        """
+        return "nse_delayed" if str(source_id) in {"nse_live", "nse_delayed"} else str(source_id)
+
+    def _watchlist_info(
+        self, source: ChartSource, settings: Settings | None, symbol: str
+    ) -> SymbolInfo:
+        """Resolve one stored watchlist symbol for its source.
+
+        The NSE lanes accept any syntactically valid NSE ticker. Every other
+        source advertises a fixed universe, so an entry is only valid while it
+        is still in that universe; a symbol that disappeared from Settings is
+        shown as unsupported (and therefore removable) rather than silently
+        dropped.
+        """
+        if self._watchlist_key(source.id) == "nse_delayed":
+            return resolve_nse_symbol(symbol)
+        normalized = str(symbol or "").strip().upper()
+        for info in source.symbols(settings):
+            if info.symbol == normalized:
+                return info
+        return SymbolInfo(
+            normalized,
+            normalized,
+            "",
+            supported=False,
+            reason=f"{source.label} does not offer {normalized}.",
+        )
+
     def _symbols_for(
         self, source: ChartSource, settings: Settings | None
     ) -> tuple[SymbolInfo, ...]:
         symbols = list(source.symbols(settings))
-        if source.id == "nse_delayed":
+        watchlist_key = self._watchlist_key(source.id)
+        if watchlist_key == "nse_delayed":
             known = {info.symbol for info in symbols}
-            for extra in self._read_extras().get("nse_delayed", []):
+            for extra in self._read_extras().get(watchlist_key, []):
                 if extra in known:
                     continue
                 known.add(extra)
@@ -688,18 +723,18 @@ class ChartService:
 
     def add_watchlist(self, source_id: str, symbol: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
-        if source.id != "nse_delayed":
+        watchlist_key = self._watchlist_key(source.id)
+        if source.id == "demo":
             raise ChartError(
-                "Only the delayed NSE watchlist accepts added symbols; the other sources "
-                "have a fixed short list.",
+                "The demo replay is practice only; it does not save a watchlist.",
                 code="fixed_watchlist",
             )
-        info = resolve_nse_symbol(symbol)
+        info = self._watchlist_info(source, self.settings_provider(), symbol)
         if not info.supported:
             raise ChartError(info.reason, code="unsupported_symbol")
         with self._watchlist_lock:
             extras = self._read_extras()
-            current = extras.setdefault("nse_delayed", [])
+            current = extras.setdefault(watchlist_key, [])
             if info.symbol not in current:
                 if len(current) >= WATCHLIST_LIMIT:
                     raise ChartError(
@@ -713,19 +748,19 @@ class ChartService:
 
     def remove_watchlist(self, source_id: str, symbol: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
-        if source.id != "nse_delayed":
-            raise ChartError("This source has a fixed watchlist.", code="fixed_watchlist")
+        watchlist_key = self._watchlist_key(source.id)
+        if source.id == "demo":
+            raise ChartError("The demo replay has no saved watchlist.", code="fixed_watchlist")
         normalized = str(symbol or "").strip().upper()
         with self._watchlist_lock:
             extras = self._read_extras()
-            current = extras.get("nse_delayed", [])
+            current = extras.get(watchlist_key, [])
             if normalized not in current:
                 raise ChartError(
-                    "That symbol is not a user-added watchlist entry. Symbols from Settings "
-                    "cannot be removed here.",
+                    "That symbol is not a user-added watchlist entry.",
                     code="not_removable",
                 )
-            extras["nse_delayed"] = [value for value in current if value != normalized]
+            extras[watchlist_key] = [value for value in current if value != normalized]
             self._write_extras(extras)
             self._watch_cache = None
         return self.watchlist(source_id)
@@ -733,7 +768,20 @@ class ChartService:
     def watchlist(self, source_id: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
         settings = self.settings_provider()
-        infos = self._symbols_for(source, settings)
+        watchlist_key = self._watchlist_key(source.id)
+        if source.id == "demo":
+            # The demo replay has one synthetic symbol and saves nothing. It is
+            # shown as-is so the read-only hosted demo still has a usable row.
+            infos = self._symbols_for(source, settings)
+        else:
+            # Every saved watchlist is user-curated: only symbols the owner
+            # explicitly added are listed and fetched. The full Settings/source
+            # universe stays in the symbol picker, but it is never downloaded
+            # just to draw the watchlist.
+            infos = tuple(
+                self._watchlist_info(source, settings, symbol)
+                for symbol in self._read_extras().get(watchlist_key, [])
+            )
         key = source.id + ":" + ",".join(info.symbol for info in infos)
         now_monotonic = time.monotonic()
         if (
@@ -743,7 +791,7 @@ class ChartService:
         ):
             return self._watch_cache[2]
 
-        added = set(self._read_extras().get("nse_delayed", []))
+        added = set(self._read_extras().get(watchlist_key, []))
         items: list[dict[str, Any]] = []
         for info in infos[:WATCHLIST_LIMIT]:
             if not info.supported:
@@ -752,7 +800,7 @@ class ChartService:
                         "symbol": info.symbol,
                         "label": info.label,
                         "supported": False,
-                        "removable": False,
+                        "removable": info.symbol in added,
                         "reason": info.reason,
                     }
                 )

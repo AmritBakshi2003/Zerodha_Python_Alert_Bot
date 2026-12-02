@@ -156,7 +156,7 @@ class TestWatchlistRoutes:
         with make_chart_client(context) as client:
             response = client.post(
                 "/api/chart/watchlist",
-                json={"source": "crypto_showcase", "symbol": "BTC"},
+                json={"source": "demo", "symbol": "DEMO:FUT"},
             )
         assert response.status_code == 422
 

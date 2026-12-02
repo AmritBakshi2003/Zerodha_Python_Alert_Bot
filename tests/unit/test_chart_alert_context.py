@@ -122,3 +122,49 @@ def test_alert_pairs_are_parsed_without_splitting_symbol_colons() -> None:
     # The old, broken shapes must not come back.
     assert 'split(":")' not in js
     assert "parts[1]" not in js
+
+
+def test_chart_alert_button_has_no_side_note() -> None:
+    """The "Display alerts for this chart" button must not carry a note.
+
+    The inline "Display-only alerts enabled for … this session." text sat
+    beside the button and has been removed; the status badge is the only
+    place that reports the enabled pair now.
+    """
+    html = HTML.read_text(encoding="utf-8")
+    js = CHART.read_text(encoding="utf-8")
+    assert 'id="chart-alert-enable"' in html
+    assert 'id="chart-alert-enable-note"' not in html
+    assert "Display-only alerts enabled for" not in js
+    assert "Display-only alerts disabled for" not in js
+    assert "Click to enable display-only alerts for" not in js
+
+
+def test_chart_has_a_watchlist_toggle_beside_the_alert_toggle() -> None:
+    """The "Latest alerts" actions carry a second, watchlist toggle button.
+
+    Adding the currently charted pair to the watchlist from here saves the
+    owner a trip to the Watchlist panel and keeps the watchlist user-curated.
+    """
+    html = HTML.read_text(encoding="utf-8")
+    js = CHART.read_text(encoding="utf-8")
+    actions = html.split('class="chart-alert-actions"', 1)[1].split("</div>", 1)[0]
+    assert 'id="chart-alert-enable"' in actions
+    assert 'id="chart-watchlist-toggle"' in actions
+    assert "Add to Watchlist" in actions
+    assert "toggleChartWatchlist" in js
+    assert "Remove from Watchlist" in js
+    assert '"/api/chart/watchlist"' in js
+    assert "watchlistSymbols" in js
+
+
+def test_load_alert_pairs_keeps_the_button_in_sync() -> None:
+    """The button must follow the server's pair list after every reload.
+
+    Without this, a disable that the server still reports as enabled left the
+    button showing "Enable" until a full page refresh.
+    """
+    js = CHART.read_text(encoding="utf-8")
+    body = js.split("async function loadAlertPairs()", 1)[1].split("\n}", 1)[0]
+    assert "updateCurrentPairEnabled()" in body
+    assert "updateAlertButton()" in body

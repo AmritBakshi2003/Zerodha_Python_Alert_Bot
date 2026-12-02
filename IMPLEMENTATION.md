@@ -688,7 +688,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | M10 source+symbol alert scope + active-chart visibility | **DONE** (M10, this branch) | §5 (M10) |
 | M13 filters before limits + selected-source chart counters | **DONE** (M13, this branch) | `ui/routes/alerts.py`, `ui/static/{chart.js,chart_alert_summary.js}` |
 | O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
-| M14 chart-alert presentation refinements | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, chart-alert tests |
+| M14 chart-alert presentation + user-curated watchlist | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, `ui/{app.py,chart/service.py}`, chart-alert/watchlist tests |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2434,7 +2434,7 @@ locks in the settings-hover and symbol-resilience tests; their assertions had
 already passed. CI browser results after this regression commit are UNVERIFIED
 until the branch is pushed.
 
-### M14 — chart-alert presentation refinements (this branch)
+### M14 — chart-alert presentation and a user-curated watchlist (this branch)
 
 **Status: implemented on `fix/m14-chart-alert-presentation` from merged PR #64.**
 This selectively preserves PR #63's presentation work without its conflicting
@@ -2454,6 +2454,38 @@ the Python presentation test could not find `class="chart-alert-latest"`. All
 now pass, alongside full-suite coverage **92.64%**, ruff/format, black, mypy,
 alerts-only (40), npm (48), and the chart-alert Playwright test. A fresh CI run
 is UNVERIFIED until this branch is pushed and a PR is opened.
+
+**Follow-up (owner request, 2026-12-02).** The dashboard's duplicate
+**Enable alerts** button and its display-only note are gone; only the chart
+page's own toggle opts a pair in, and the "Display-only alerts enabled for …"
+sentence beside it is gone too.
+
+The toggle now disables on the first click for every lane. `resolve_alert_source()`
+is time-varying, so a pair stored while `nse_live` served could survive a
+disable that resolved to `nse_delayed`. `enable_alert_pair()` is now idempotent,
+`disable_alert_pair()` drops every spelling for the same market via
+`_pair_lane_group()` / `_forget_alert_pair()`, and `loadAlertPairs()` updates the
+button from the authoritative server list, so a reload cannot contradict the
+click.
+
+The **Latest alerts** panel now carries a second button, **Add to Watchlist**
+(**Remove from Watchlist** once added), beside **Enable alerts for this chart**.
+The watchlist is user-curated: `ChartService.watchlist()` lists only the stored
+entries, so no symbol is downloaded until the owner adds it (previously every
+configured `SYMBOLS` entry was fetched on each reload). `nse_live` and
+`nse_delayed` share one NSE list; the typed `NSE:` box stays NSE-only; the other
+sources accept a symbol from their advertised universe; the Demo replay saves
+nothing.
+
+Failing-first evidence: on the pre-fix code `watchlist("nse_delayed")` returned
+the whole Settings universe (`assert [{'symbol': 'NSE:TEST', …}] == []`), the
+crypto list fetched every advertised pair, and the new static contract test
+failed on `assert 'id="chart-watchlist-toggle"' in actions`. A live HTTP repro
+left `['nse_live:NSE:NIFTY 50']` behind after a disable; on this branch
+enable → `['nse_delayed:NSE:INFY']`, disable → `[]`, and the NSE lanes see the
+same entry. The new Playwright test drives Add → Remove → hidden-on-demo in a
+real browser. Fresh CI results and any browser flow beyond that test are
+UNVERIFIED until this branch is pushed.
 
 ---
 

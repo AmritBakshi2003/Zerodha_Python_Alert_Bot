@@ -90,6 +90,8 @@ const state = {
   alertPairs: [],
   /** Whether the current chart's pair has alerts enabled. */
   currentPairEnabled: false,
+  /** Symbols the owner has explicitly added to this source's watchlist. */
+  watchlistSymbols: [],
   /** Guards against duplicate in-flight alert enable/disable requests. */
   alertRequestInFlight: false,
 };
@@ -863,10 +865,15 @@ function renderWatchlist(data) {
   const list = byId("watchlist");
   clear(list);
   const items = data.items || [];
+  state.watchlistSymbols = items.map(function (row) {
+    return row.symbol;
+  });
   const empty = byId("watchlist-empty");
   show(empty, items.length === 0);
   if (!items.length) {
-    empty.textContent = "No symbols for this source.";
+    empty.textContent = state.source === "demo"
+      ? "The demo replay does not save a watchlist."
+      : "No symbols added yet. Load a chart and use Add to Watchlist.";
   }
   items.forEach(function (row) {
     const item = document.createElement("li");
@@ -900,7 +907,7 @@ function renderWatchlist(data) {
       loadChart();
     });
     item.appendChild(load);
-    if (state.source === "nse_delayed" && row.removable) {
+    if (row.removable) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "watch-remove";
@@ -915,8 +922,66 @@ function renderWatchlist(data) {
     }
     list.appendChild(item);
   });
-  show(byId("watchlist-add"), shouldShowWatchlist(state.hosted) && state.source === "nse_delayed");
+  show(byId("watchlist-add"), shouldShowWatchlist(state.hosted) && isNseSource());
   byId("watchlist-status").textContent = "Updated " + (data.checked_at || "") + ".";
+  updateWatchlistButton();
+}
+
+function isNseSource() {
+  return state.source === "nse_delayed" || state.source === "nse_live";
+}
+
+function updateWatchlistButton() {
+  const button = byId("chart-watchlist-toggle");
+  if (!button) {
+    return;
+  }
+  const eligible = shouldShowWatchlist(state.hosted) && state.source !== "demo";
+  show(button, eligible);
+  if (!eligible) {
+    return;
+  }
+  const added = Boolean(state.symbol) && state.watchlistSymbols.indexOf(state.symbol) >= 0;
+  button.textContent = added ? "Remove from Watchlist" : "Add to Watchlist";
+  button.disabled = !state.symbol;
+  button.title = added
+    ? "Remove this chart from the watchlist"
+    : "Add this chart to the watchlist";
+}
+
+async function toggleChartWatchlist() {
+  const button = byId("chart-watchlist-toggle");
+  if (!button || !state.symbol) {
+    return;
+  }
+  const requestedSource = state.source;
+  const symbol = state.symbol;
+  const added = state.watchlistSymbols.indexOf(symbol) >= 0;
+  button.disabled = true;
+  button.textContent = added ? "Removing…" : "Adding…";
+  try {
+    const data = await api("/api/chart/watchlist", {
+      method: added ? "DELETE" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: requestedSource, symbol: symbol }),
+    });
+    if (requestedSource !== state.source) {
+      // The owner switched source mid-request; reload that source's list
+      // instead of rendering this one under the wrong label.
+      await loadWatchlist();
+      return;
+    }
+    renderWatchlist(data);
+    // Adding a watchlist entry also opts that pair into the labelled lane
+    // (and removing it opts out), so refresh the alert toggle with it.
+    await loadAlertPairs();
+    await refreshAlerts();
+  } catch (error) {
+    byId("watchlist-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    updateWatchlistButton();
+  }
 }
 
 async function loadWatchlist() {
@@ -930,6 +995,7 @@ async function loadWatchlist() {
   } catch (error) {
     if (requestedSource === state.source) {
       byId("watchlist-status").textContent = error.message;
+      updateWatchlistButton();
     }
   }
 }
@@ -948,6 +1014,9 @@ async function addWatchlist() {
       body: JSON.stringify({ source: state.source, symbol: symbol }),
     }));
     input.value = "";
+    // The route also opts this pair into the labelled lane.
+    await loadAlertPairs();
+    await refreshAlerts();
   } catch (error) {
     byId("watchlist-status").textContent = error.message;
   }
@@ -960,6 +1029,9 @@ async function removeWatchlist(symbol) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ source: state.source, symbol: symbol }),
     }));
+    // The route also opts this pair out of the labelled lane.
+    await loadAlertPairs();
+    await refreshAlerts();
   } catch (error) {
     byId("watchlist-status").textContent = error.message;
   }
@@ -1347,6 +1419,9 @@ async function loadAlertPairs() {
     /* ignore; keep existing pairs */
   }
   updateCurrentPairEnabled();
+  // Keep the button/label in sync with the authoritative pair list, so a
+  // reload never contradicts what the toggle just showed.
+  updateAlertButton();
 }
 
 // Resolve source to match backend resolution (nse_live -> nse_delayed when no Upstox token)
@@ -1436,8 +1511,7 @@ async function disableChartAlerts() {
 
 async function toggleChartAlerts() {
   const button = byId("chart-alert-enable");
-  const note = byId("chart-alert-enable-note");
-  if (!button) {
+  if (!button || state.alertRequestInFlight) {
     return;
   }
   const enabling = !state.currentPairEnabled;
@@ -1449,23 +1523,10 @@ async function toggleChartAlerts() {
     } else {
       await disableChartAlerts();
     }
-    if (note) {
-      const label = (sourceById(state.source) || {}).label || state.source;
-      if (state.symbol) {
-        note.textContent = enabling
-          ? "Display-only alerts enabled for " + label + " / " + state.symbol + " this session."
-          : "Display-only alerts disabled for " + label + " / " + state.symbol + " this session.";
-      } else {
-        note.textContent = "Choose a symbol first.";
-      }
-    }
     updateAlertButton();
     await refreshAlerts();
   } catch (error) {
-    console.error("❌ [toggleChartAlerts] ERROR:", error);
-    if (note) {
-      note.textContent = "Could not " + (enabling ? "enable" : "disable") + " alerts: " + error.message;
-    }
+    console.error("toggleChartAlerts failed:", error);
   } finally {
     button.disabled = false;
   }
@@ -1476,24 +1537,16 @@ const enableChartAlerts = toggleChartAlerts;
 
 function updateAlertButton() {
   const button = byId("chart-alert-enable");
-  const note = byId("chart-alert-enable-note");
   if (!button) return;
   if (state.currentPairEnabled) {
     button.textContent = "Disable alerts for this chart";
     button.classList.add("is-enabled");
-    if (note && state.symbol) {
-      const label = (sourceById(state.source) || {}).label || state.source;
-      note.textContent = "Display-only alerts enabled for " + label + " / " + state.symbol + " this session.";
-    }
   } else {
     button.textContent = "Enable alerts for this chart";
     button.classList.remove("is-enabled");
-    if (note && state.symbol) {
-      const label = (sourceById(state.source) || {}).label || state.source;
-      note.textContent = "Click to enable display-only alerts for " + label + " / " + state.symbol + ".";
-    }
   }
   updateAlertStatusBadge();
+  updateWatchlistButton();
 }
 
 function updateAlertStatusBadge() {
@@ -1513,6 +1566,10 @@ function bindControls() {
   const enableAlerts = byId("chart-alert-enable");
   if (enableAlerts) {
     enableAlerts.addEventListener("click", toggleChartAlerts);
+  }
+  const watchlistToggle = byId("chart-watchlist-toggle");
+  if (watchlistToggle) {
+    watchlistToggle.addEventListener("click", toggleChartWatchlist);
   }
   byId("chart-source").addEventListener("change", async function (event) {
     state.source = event.target.value;

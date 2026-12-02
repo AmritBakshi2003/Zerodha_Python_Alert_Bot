@@ -282,10 +282,13 @@ MACD" and the exact label "Informational, based on <source> data. No alerts are
 sent from this source." ORB is unavailable for crypto; OI is unavailable for both
 free sources.
 
-**Watchlist.** Configured `SYMBOLS` are mapped per source; user-added NSE symbols
-are stored atomically in `data/chart_watchlist.json` (git-ignored), capped at 10.
-Rows show last price, change %, sparkline and freshness; the click target loads
-the chart. The endpoint caches rows for 15 seconds; provider caches do the rest.
+**Watchlist.** The list is user-curated, not a preloaded copy of `SYMBOLS`:
+**Add to Watchlist** / **Remove from Watchlist** in the Latest alerts panel (or
+a typed `NSE:` symbol in the Watchlist panel) stores only the chosen symbols
+atomically in `data/chart_watchlist.json` (git-ignored), capped at 10. The NSE
+lanes share one list; the Demo replay saves nothing. Rows show last price,
+change %, sparkline and freshness; the click target loads the chart. The
+endpoint caches rows for 15 seconds; provider caches do the rest.
 
 **No alert path.** `chart/` never imports the engine, notifier, `AlertStore` or
 history. Tests statically assert those imports are absent and call every chart

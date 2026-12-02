@@ -375,51 +375,6 @@ function populateMarketSignalSymbols(symbols) {
   marketSignalState.symbol = select.value;
 }
 
-function marketSignalEnableIds(sources) {
-  const active = {};
-  (sources || []).forEach(function (source) {
-    active[source.id] = Boolean(source.active);
-  });
-  const ids = [];
-  // nse_live falls back to delayed NSE on its own, so enabling both would run
-  // the same candles twice under two labels.
-  if (!active.nse_live && !active.nse_delayed) {
-    ids.push("nse_live");
-  }
-  if (!active.forex) {
-    ids.push("forex");
-  }
-  if (!active.crypto_showcase) {
-    ids.push("crypto_showcase");
-  }
-  return ids;
-}
-
-function renderMarketSignalEnable(sources) {
-  const wrap = byId("market-signal-enable");
-  const note = byId("market-signal-enable-note");
-  if (!wrap) {
-    return;
-  }
-  const ids = hostedMode ? [] : marketSignalEnableIds(sources);
-  if (!ids.length) {
-    show(wrap, false);
-    return;
-  }
-  const labels = ids.map(function (id) {
-    const source = (sources || []).filter(function (item) {
-      return item.id === id;
-    })[0];
-    return source ? source.label : id;
-  });
-  if (note) {
-    note.textContent =
-      "Turn on labelled, display-only alerts for " + labels.join(", ") +
-      ". This never sends an external message.";
-  }
-  show(wrap, true);
-}
-
 function renderMarketSignals(data) {
   const feed = byId("market-signal-feed");
   clear(feed);
@@ -435,7 +390,6 @@ function renderMarketSignals(data) {
   marketSignalSources = data.sources || [];
   populateMarketSignalSources(marketSignalSources);
   populateMarketSignalSymbols(data.symbols || []);
-  renderMarketSignalEnable(marketSignalSources);
   const total = Number(data.total || items.length);
   marketSignalPages = Math.max(1, Math.ceil(total / 10));
   marketSignalPage = Math.max(1, Number(data.offset != null ? Math.floor(data.offset / 10) + 1 : marketSignalPage));
@@ -471,33 +425,6 @@ async function refreshMarketSignals() {
     const empty = byId("market-signals-empty");
     show(empty, true);
     empty.textContent = error.message;
-  }
-}
-
-async function enableMarketSignals() {
-  const button = byId("market-signal-enable-button");
-  const ids = marketSignalEnableIds(marketSignalSources);
-  if (!button || !ids.length) {
-    return;
-  }
-  button.disabled = true;
-  button.textContent = "Enabling…";
-  try {
-    for (const source of ids) {
-      await api("/api/alerts/sources", {
-        method: "POST",
-        body: JSON.stringify({ source: source, enabled: true }),
-      });
-    }
-    await refreshMarketSignals();
-  } catch (error) {
-    const note = byId("market-signal-enable-note");
-    if (note) {
-      note.textContent = error.message;
-    }
-  } finally {
-    button.disabled = false;
-    button.textContent = "Enable alerts";
   }
 }
 
@@ -556,10 +483,6 @@ function bindMarketSignalControls() {
       marketSignalPage = 1;
       refreshMarketSignals();
     });
-  }
-  const enable = byId("market-signal-enable-button");
-  if (enable) {
-    enable.addEventListener("click", enableMarketSignals);
   }
   const clearBtn = byId("market-signals-clear");
   if (clearBtn) {
