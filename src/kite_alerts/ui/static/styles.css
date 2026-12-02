@@ -645,6 +645,37 @@ tbody tr:hover { background: var(--chip); }
   #ui-toast { animation: none; }
 }
 
+/* Toast progress bar & exit animation */
+#ui-toast {
+  position: relative;
+  overflow: hidden;
+}
+#ui-toast .ui-toast-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.6;
+  transition: width 0.05s linear, opacity 0.15s ease;
+  width: 100%;
+}
+#ui-toast.is-hiding {
+  animation: toast-out 0.2s ease-in forwards;
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(1.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ui-toast { animation: none; }
+  #ui-toast .ui-toast-progress { display: none; }
+  #ui-toast.is-hiding { animation: none; opacity: 0; }
+}
+#ui-toast:hover .ui-toast-progress {
+  opacity: 1;
+}
+
 /* Chart alert/watchlist icons in the actions row */
 .chart-icon {
   flex-shrink: 0;
