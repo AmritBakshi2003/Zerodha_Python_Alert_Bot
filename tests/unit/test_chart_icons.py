@@ -37,11 +37,14 @@ def test_updateAlertStatusBadge_removed_from_chart_js() -> None:
     assert "dataset.on" in watch_body
 
 
-def test_icons_hide_when_off_via_css() -> None:
+def test_icons_show_muted_when_off_via_css() -> None:
     css = _read("styles.css")
     assert '.chart-icon[data-on="false"]' in css
-    assert "display: none" in css
+    # Icons are shown but muted (gray) when off, not hidden
+    assert "display: inline-block" in css
+    assert "#6B7280" in css  # muted neutral gray
     assert '.chart-icon[data-on="true"]' in css
+    assert "#FBBF24" in css  # amber-yellow for active
 
 
 def test_icons_svg_inline_no_external_asset() -> None:

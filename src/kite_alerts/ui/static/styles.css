@@ -348,6 +348,59 @@ main:focus { outline: none; }
   margin-top: 0.4rem;
 }
 
+/* Diagnostics panel — renders /api/alerts/diagnostics data */
+.diagnostics-area {
+  margin-top: 0.4rem;
+}
+.diagnostics-area .alert-area-head {
+  margin-bottom: 0.6rem;
+}
+.diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.6rem;
+}
+.diagnostics-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.diagnostics-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.diagnostics-value {
+  font-family: var(--mono), monospace;
+  font-size: 0.85rem;
+  color: var(--text);
+  word-break: break-all;
+}
+.diagnostics-reasons {
+  grid-column: 1 / -1;
+}
+.diagnostics-reasons-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.diagnostics-reasons-list li {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 0.85rem;
+}
+
 .badge {
   display: inline-block;
   padding: 0.05rem 0.5rem;
@@ -683,11 +736,11 @@ tbody tr:hover { background: var(--chip); }
   cursor: default;
   transition: color 0.15s ease, filter 0.15s ease;
 }
-.chart-icon[data-on= false] {
+.chart-icon[data-on="false"] {
   display: inline-block;
   color: #6B7280;
 }
-.chart-icon[data-on=true] {
+.chart-icon[data-on="true"] {
   display: inline-block;
   color: #FBBF24; /* clean amber-yellow for active */
   filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.25));
