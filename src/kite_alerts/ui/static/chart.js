@@ -6,6 +6,7 @@
  */
 
 import { api, byId, clear, make, show } from "./dom.js";
+import { notify } from "./toast.js";
 import { alertsForSelection, asChartAlert, istDay } from "./chart_alerts.js";
 import {
   countToday,
@@ -947,6 +948,11 @@ function updateWatchlistButton() {
   button.title = added
     ? "Remove this chart from the watchlist"
     : "Add this chart to the watchlist";
+  const watchIcon = byId("chart-watchlist-icon");
+  if (watchIcon) {
+    watchIcon.dataset.on = added ? "true" : "false";
+    watchIcon.setAttribute("aria-label", added ? "In watchlist" : "Not in watchlist");
+  }
 }
 
 async function toggleChartWatchlist() {
@@ -972,10 +978,11 @@ async function toggleChartWatchlist() {
       return;
     }
     renderWatchlist(data);
-    // Adding a watchlist entry also opts that pair into the labelled lane
-    // (and removing it opts out), so refresh the alert toggle with it.
-    await loadAlertPairs();
-    await refreshAlerts();
+    const label = (sourceById(requestedSource) || {}).label || requestedSource;
+    notify(
+      (added ? "Removed from watchlist: " : "Added to watchlist: ") + label + " / " + symbol,
+      "ok"
+    );
   } catch (error) {
     byId("watchlist-status").textContent = error.message;
   } finally {
@@ -1014,9 +1021,6 @@ async function addWatchlist() {
       body: JSON.stringify({ source: state.source, symbol: symbol }),
     }));
     input.value = "";
-    // The route also opts this pair into the labelled lane.
-    await loadAlertPairs();
-    await refreshAlerts();
   } catch (error) {
     byId("watchlist-status").textContent = error.message;
   }
@@ -1029,9 +1033,6 @@ async function removeWatchlist(symbol) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ source: state.source, symbol: symbol }),
     }));
-    // The route also opts this pair out of the labelled lane.
-    await loadAlertPairs();
-    await refreshAlerts();
   } catch (error) {
     byId("watchlist-status").textContent = error.message;
   }
@@ -1520,8 +1521,12 @@ async function toggleChartAlerts() {
   try {
     if (enabling) {
       await ensureSourceAlerts();
+      const label = (sourceById(state.source) || {}).label || state.source;
+      notify("Alert enabled: " + label + " / " + state.symbol, "ok");
     } else {
       await disableChartAlerts();
+      const label = (sourceById(state.source) || {}).label || state.source;
+      notify("Alert disabled: " + label + " / " + state.symbol, "ok");
     }
     updateAlertButton();
     await refreshAlerts();
@@ -1545,21 +1550,12 @@ function updateAlertButton() {
     button.textContent = "Enable alerts for this chart";
     button.classList.remove("is-enabled");
   }
-  updateAlertStatusBadge();
-  updateWatchlistButton();
-}
-
-function updateAlertStatusBadge() {
-  const badge = byId("chart-alert-status");
-  if (!badge) return;
-  if (state.currentPairEnabled && state.symbol) {
-    const label = (sourceById(state.source) || {}).label || state.source;
-    badge.textContent = "Alert enabled: " + label + " / " + state.symbol;
-    badge.classList.add("is-active");
-  } else {
-    badge.textContent = "";
-    badge.classList.remove("is-active");
+  const alertIcon = byId("chart-alert-icon");
+  if (alertIcon) {
+    alertIcon.dataset.on = state.currentPairEnabled ? "true" : "false";
+    alertIcon.setAttribute("aria-label", state.currentPairEnabled ? "Alerts on" : "Alerts off");
   }
+  updateWatchlistButton();
 }
 
 function bindControls() {
@@ -1752,7 +1748,8 @@ async function initChart() {
   await loadSymbols();
   await loadChart();
   await loadWatchlist();
-  await ensureSourceAlerts();
+  // Opt-ins are explicit: only the alert button may enable a pair. Enabling
+  // here silently re-armed a pair the user had disabled before a reload.
   startLivePolling();
 }
 
@@ -1768,7 +1765,7 @@ export async function onShowChart() {
     await loadChart();
   } else {
     await loadWatchlist();
-    await ensureSourceAlerts();
+    // The opt-in state comes from the server; never re-enable it on a revisit.
     startLivePolling();
   }
 }

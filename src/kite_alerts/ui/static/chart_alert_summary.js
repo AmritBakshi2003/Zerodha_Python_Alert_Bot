@@ -89,7 +89,7 @@ export function formatShortSummary(options) {
   const market = v.marketState || "Market state unknown";
   // Show symbol in parentheses next to source for clarity
   const sourceWithSymbol = symbol ? source + " (" + symbol + ")" : source;
-  return alerts + " alerts today · " + sourceWithSymbol + " · " + market;
+  return alerts + " " + (alerts === 1 ? "alert" : "alerts") + " today · " + sourceWithSymbol + " · " + market;
 }
 
 /**
@@ -131,8 +131,11 @@ export function formatLatestAlertLine(options) {
   const side = String(latest.side || "").toUpperCase();
   const action = side === "BUY" ? "BUY" : side === "SELL" ? "SELL" : "ALERT";
   const timePart = time ? " (" + time + " IST)" : "";
+  const buys = v.buys || 0;
+  const sells = v.sells || 0;
   return (
-    "Today: " + (v.buys || 0) + " buys / " + (v.sells || 0) + " sells · " +
+    "Today: " + buys + " " + (buys === 1 ? "buy" : "buys") + " / " +
+    sells + " " + (sells === 1 ? "sell" : "sells") + " · " +
     "Latest " + action + " @ " + price + timePart + " · " +
     sourceWithSymbol + " · " + market
   );

@@ -684,7 +684,7 @@ CRLF blobs. Both issues were reproduced on CI before the fix.
 | O4 cosmetic `.feed-pager` CSS + pager indentation | **DONE** (M10) | `ui/static/{index.html,styles.css}` |
 | O5 recurring date fragility in news fixtures | **DONE** (M10) | `tests/unit/test_news_*.py` (injected `now`) |
 | O6 active-chart alert not visible (resolved lane + marker epoch) | **DONE** (M10; original owner-side report still UNVERIFIED) | `ui/routes/chart.py`, `ui/static/{chart.js,chart_alerts.js}`, `tests/{js/chart_alerts.test.mjs,unit/test_m10_alert_scope.py}` |
-| O7 alert lanes per source+symbol, watchlist wired to alerts | **DONE** (M10; live browser check UNVERIFIED) | `ui/{app.py,routes/{alerts,chart}.py,static/chart.js}`, `tests/unit/{test_m10_alert_scope,test_multi_source_static}.py` |
+| O7 alert lanes per source+symbol; watchlist later decoupled from alerts | **DONE** (M10; watchlist coupling removed below; live browser check UNVERIFIED) | `ui/{app.py,routes/{alerts,chart}.py,static/chart.js}`, `tests/unit/{test_m10_alert_scope,test_multi_source_static}.py` |
 | M10 source+symbol alert scope + active-chart visibility | **DONE** (M10, this branch) | §5 (M10) |
 | M13 filters before limits + selected-source chart counters | **DONE** (M13, this branch) | `ui/routes/alerts.py`, `ui/static/{chart.js,chart_alert_summary.js}` |
 | O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
@@ -2473,20 +2473,46 @@ The **Latest alerts** panel now carries a second button, **Add to Watchlist**
 (**Remove from Watchlist** once added), beside **Enable alerts for this chart**.
 The watchlist is user-curated: `ChartService.watchlist()` lists only the stored
 entries, so no symbol is downloaded until the owner adds it (previously every
-configured `SYMBOLS` entry was fetched on each reload). `nse_live` and
-`nse_delayed` share one NSE list; the typed `NSE:` box stays NSE-only; the other
-sources accept a symbol from their advertised universe; the Demo replay saves
-nothing.
+configured `SYMBOLS` entry was fetched on each reload). Each named source keeps
+its own list (later refined below); the typed `NSE:` box stays NSE-only; the
+other sources accept a symbol from their advertised universe; the Demo replay
+saves nothing.
 
 Failing-first evidence: on the pre-fix code `watchlist("nse_delayed")` returned
 the whole Settings universe (`assert [{'symbol': 'NSE:TEST', …}] == []`), the
 crypto list fetched every advertised pair, and the new static contract test
 failed on `assert 'id="chart-watchlist-toggle"' in actions`. A live HTTP repro
 left `['nse_live:NSE:NIFTY 50']` behind after a disable; on this branch
-enable → `['nse_delayed:NSE:INFY']`, disable → `[]`, and the NSE lanes see the
-same entry. The new Playwright test drives Add → Remove → hidden-on-demo in a
+enable → `['nse_delayed:NSE:INFY']`, disable → `[]`. The new Playwright test
+drives Add → Remove → hidden-on-demo in a
 real browser. Fresh CI results and any browser flow beyond that test are
 UNVERIFIED until this branch is pushed.
+
+**Chart button persistence and per-source watchlists (owner clarification).**
+The owner confirmed that only a button click may opt a pair in, and that each
+named source keeps its own watchlist (NSE live and Delayed NSE included).
+`initChart()` and `onShowChart()` no longer call `ensureSourceAlerts()`: those
+calls POSTed `enabled:true` on every load and tab revisit, so a disabled pair
+came back enabled after a reload. `ChartService._watchlist_key()` now returns
+the requested source id instead of collapsing both NSE lanes to `nse_delayed`.
+Failing-first: the e2e test `test_toggle_state_survives_a_browser_reload` failed
+on the base with `assert 'Disable alerts for this chart' == 'Enable alerts for
+this chart'` after a disable + reload, and the watchlist test failed with
+`assert [{'symbol': 'NSE:INFY', …}] == []` for Delayed NSE. Both green after the
+fix. Alert opt-in itself still treats the two NSE lanes as one logical market
+for fallback (`_pair_lane_group`), and persists only for the lifetime of the
+dashboard process, by the owner's decision.
+
+**Watchlist and alert opt-in are now independent (owner decision).** The
+watchlist routes used to call `enable_alert_pair()` / `disable_alert_pair()`, so
+adding a chart silently enabled its alert lane and removing it silently turned
+the alert off. Both calls are gone; only the chart's alert button changes
+`runtime_alert_pairs`, and the watchlist functions no longer refresh the alert
+state. Failing-first: `test_watchlist_add_and_remove_leave_the_alert_scope_alone`
+failed on the base with `assert ['nse_delayed:NSE:INFY'] == []` after a watchlist
+add, and `test_watchlist_actions_do_not_touch_alert_pairs` found
+`loadAlertPairs()` inside the watchlist handlers. Both green after the fix; an
+explicit opt-in also survives a watchlist add/remove.
 
 ---
 

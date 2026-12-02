@@ -121,9 +121,8 @@ def chart_router(context: UiContext) -> APIRouter:
             result = context.chart.add_watchlist(payload.source, payload.symbol)
         except ChartError as exc:
             return chart_failure(exc)
-        # The watchlist is the owner's source+symbol shortlist: adding an entry
-        # opts that exact combination into the labelled alert lane too.
-        context.enable_alert_pair(payload.source, payload.symbol)
+        # The watchlist only curates charts. Alert opt-in belongs solely to the
+        # chart's alert button; adding a chart must not silently create alerts.
         return JSONResponse(result)
 
     @router.delete("/api/chart/watchlist", dependencies=[Depends(guard)])
@@ -136,7 +135,7 @@ def chart_router(context: UiContext) -> APIRouter:
             result = context.chart.remove_watchlist(payload.source, payload.symbol)
         except ChartError as exc:
             return chart_failure(exc)
-        context.disable_alert_pair(payload.source, payload.symbol)
+        # Removing a chart must not undo an explicit alert opt-in either.
         return JSONResponse(result)
 
     @router.get("/api/chart/alerts")

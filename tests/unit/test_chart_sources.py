@@ -26,7 +26,7 @@ from kite_alerts.ui.live_feed import (
     STATE_LIVE,
     FeedStatus,
 )
-from unit.ui_support_c3 import make_chart_context, make_frame
+from unit.ui_support_c3 import FakeSource, make_chart_context, make_frame
 
 
 class FakeResponse:
@@ -389,17 +389,33 @@ class TestWatchlist:
         assert ("NSE:INFY", 5) in fake.calls
         assert not any(symbol == "NSE:TEST" for symbol, _interval in fake.calls)
 
-    def test_live_lane_shares_the_nse_watchlist(self, tmp_path: Path) -> None:
-        """``nse_live`` and ``nse_delayed`` are one market, one watchlist."""
+    def test_nse_watchlists_are_separate_per_source(self, tmp_path: Path) -> None:
+        """Each named source keeps its own list, even for the same NSE candles.
+
+        `nse_live` (Upstox) and `nse_delayed` are different sources in the
+        picker. Adding a chart under one must not silently populate the other,
+        and the same rule must scale to any future source.
+        """
         context, _fake = make_chart_context(tmp_path)
         service = context.chart
+        service.sources["nse_live"] = type(
+            "LiveNseTestSource", (FakeSource,), {"id": "nse_live", "label": "NSE live (Upstox)"}
+        )()
 
         service.add_watchlist("nse_live", "NSE:INFY")
 
         assert [item["symbol"] for item in service.watchlist("nse_live")["items"]] == ["NSE:INFY"]
+        assert service.watchlist("nse_delayed")["items"] == []
         path = tmp_path / "data" / "chart_watchlist.json"
         saved = json.loads(path.read_text(encoding="utf-8"))
-        assert saved["symbols"]["nse_delayed"] == ["NSE:INFY"]
+        assert saved["symbols"]["nse_live"] == ["NSE:INFY"]
+        assert saved["symbols"].get("nse_delayed", []) == []
+
+        service.add_watchlist("nse_delayed", "NSE:TITAN")
+        assert [item["symbol"] for item in service.watchlist("nse_delayed")["items"]] == [
+            "NSE:TITAN"
+        ]
+        assert [item["symbol"] for item in service.watchlist("nse_live")["items"]] == ["NSE:INFY"]
 
 
 class TestClock:
@@ -444,7 +460,7 @@ class TestChartService:
         assert payload["candles"][-1]["ema_fast"] is not None
         assert payload["freshness"]["latest_time"] == "14:10"
         assert payload["freshness"]["age_text"] == "10 min old"
-        assert "of 5 agree" in payload["signal"]["summary"]
+        assert "of 4 agree" in payload["signal"]["summary"]  # OI is unavailable here
         assert "No alerts are sent" in payload["signal"]["label"]
         assert payload["oi"]["available"] is False
         assert payload["oi"]["message"] == "No OI data from this source"
