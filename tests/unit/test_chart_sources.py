@@ -318,16 +318,16 @@ class TestWatchlist:
         context, _fake = make_chart_context(tmp_path)
         service = context.chart
         result = service.add_watchlist("nse_delayed", "NSE:INFY")
-        added = next(item for item in result["items"] if item["symbol"] == "NSE:INFY")
-        configured = next(item for item in result["items"] if item["symbol"] == "NSE:TEST")
+        assert [item["symbol"] for item in result["items"]] == ["NSE:INFY"]
+        added = result["items"][0]
         assert added["removable"] is True
-        assert configured["removable"] is False
         path = tmp_path / "data" / "chart_watchlist.json"
         assert path.exists()
         saved = json.loads(path.read_text(encoding="utf-8"))
         assert saved["symbols"]["nse_delayed"] == ["NSE:INFY"]
 
-        service.remove_watchlist("nse_delayed", "NSE:INFY")
+        removed = service.remove_watchlist("nse_delayed", "NSE:INFY")
+        assert removed["items"] == []
         saved = json.loads(path.read_text(encoding="utf-8"))
         assert saved["symbols"]["nse_delayed"] == []
 
@@ -335,17 +335,71 @@ class TestWatchlist:
         context, _fake = make_chart_context(tmp_path)
         service = context.chart
         with pytest.raises(ChartError):
-            service.add_watchlist("crypto_showcase", "BTC")
+            service.add_watchlist("demo", "DEMO:FUT")
         with pytest.raises(ChartError):
             service.add_watchlist("nse_delayed", "NFO:NIFTY26NOVFUT")
         with pytest.raises(ChartError):
             service.remove_watchlist("nse_delayed", "NSE:TEST")
 
-    def test_configured_watchlist_symbols_are_used(self, tmp_path: Path) -> None:
+    def test_crypto_watchlist_is_user_curated(self, tmp_path: Path) -> None:
+        """Every saved source lists only what the owner added, not its universe."""
         context, _fake = make_chart_context(tmp_path)
-        result = context.chart.watchlist("nse_delayed")
-        assert result["items"][0]["symbol"] == "NSE:TEST"
+        service = context.chart
+        service.sources["crypto_showcase"] = CryptoShowcaseSource(
+            http_get=lambda *_, **__: FakeResponse(binance_payload()),
+            cache=ProviderCache(ttl=0.0),
+        )
+
+        assert service.watchlist("crypto_showcase")["items"] == []
+
+        added = service.add_watchlist("crypto_showcase", "BTC")
+        assert [item["symbol"] for item in added["items"]] == ["BTC"]
+        assert added["items"][0]["sparkline"]
+
+        removed = service.remove_watchlist("crypto_showcase", "BTC")
+        assert removed["items"] == []
+
+    def test_demo_watchlist_shows_its_single_symbol_without_saving(self, tmp_path: Path) -> None:
+        """The demo replay saves nothing but still has one usable row."""
+        context, _fake = make_chart_context(tmp_path)
+
+        items = context.chart.watchlist("demo")["items"]
+
+        assert [item["symbol"] for item in items] == ["DEMO:FUT"]
+        assert not (tmp_path / "data" / "chart_watchlist.json").exists()
+
+    def test_watchlist_starts_empty_and_loads_only_added_symbols(self, tmp_path: Path) -> None:
+        """The watchlist is user-curated, not the whole Settings universe.
+
+        Listing every configured symbol made the panel fetch a full candle
+        series per symbol on every reload. Only symbols the owner adds may be
+        listed and fetched.
+        """
+        context, fake = make_chart_context(tmp_path)
+        service = context.chart
+
+        fresh = service.watchlist("nse_delayed")
+        assert fresh["items"] == []
+        assert fake.calls == []
+
+        service.add_watchlist("nse_delayed", "NSE:INFY")
+        result = service.watchlist("nse_delayed")
+        assert [item["symbol"] for item in result["items"]] == ["NSE:INFY"]
         assert result["items"][0]["sparkline"]
+        assert ("NSE:INFY", 5) in fake.calls
+        assert not any(symbol == "NSE:TEST" for symbol, _interval in fake.calls)
+
+    def test_live_lane_shares_the_nse_watchlist(self, tmp_path: Path) -> None:
+        """``nse_live`` and ``nse_delayed`` are one market, one watchlist."""
+        context, _fake = make_chart_context(tmp_path)
+        service = context.chart
+
+        service.add_watchlist("nse_live", "NSE:INFY")
+
+        assert [item["symbol"] for item in service.watchlist("nse_live")["items"]] == ["NSE:INFY"]
+        path = tmp_path / "data" / "chart_watchlist.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        assert saved["symbols"]["nse_delayed"] == ["NSE:INFY"]
 
 
 class TestClock:
