@@ -201,6 +201,7 @@ def build_runtime(
         settings=settings.notify,
         metrics=metrics,
         dlq=DeadLetterLog(log_dir / "dead-letter.jsonl"),
+        on_delivered=store.mark_delivered,
     )
 
     resolver = InstrumentResolver(active_kite, settings.cache_dir, clock=clock, metrics=metrics)
