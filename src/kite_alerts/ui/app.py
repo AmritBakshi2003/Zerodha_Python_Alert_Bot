@@ -2,8 +2,9 @@
 
 API layout:
 
-===========================  ======  ===================================Route                         Method  Purpose
-===============================================  ======  ==========================================
+===========================  ======  ==========================================
+Route                         Method  Purpose
+===========================  ======  ==========================================
 ``/api/status``               GET     bot health + today's buy/sell counters
 ``/api/alerts/recent``        GET     newest alerts for the dashboard feed
 ``/api/alerts/history``       GET     filtered, paginated read-only history
