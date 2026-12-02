@@ -255,9 +255,11 @@ no chart is downloaded until it is asked for. Add or remove the currently
 charted symbol from the **Add to Watchlist** / **Remove from Watchlist** button
 beside **Enable alerts for this chart** in the Latest alerts panel, or type an
 `NSE:` symbol in the Watchlist panel. Entries are stored per source in
-`data/chart_watchlist.json` (git-ignored), atomically, not in `localStorage`;
-`nse_live` and `nse_delayed` share one NSE list. The NSE list accepts any safe
-NSE symbol; the other sources accept a symbol from their advertised universe.
+`data/chart_watchlist.json` (git-ignored), atomically, not in `localStorage`.
+Each source keeps its own list: a chart added under NSE live (Upstox) is not
+shown under Delayed NSE, even though both can serve the same candles. The NSE
+sources accept any safe NSE symbol; other sources accept a symbol from their
+advertised universe.
 The Demo replay saves nothing; its single synthetic row is always shown. The browser
 separately remembers the last source, symbol, timeframe, chart type and
 indicator toggles in `localStorage`; no secret is stored there. Rows show the

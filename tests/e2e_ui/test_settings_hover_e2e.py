@@ -89,3 +89,5 @@ def test_settings_hover_hint_shows_and_hides() -> None:
             thread.join(timeout=5.0)
             if context.ui_alert_store is not None:
                 context.ui_alert_store.close()
+            if context.news_store is not None:
+                context.news_store.close()

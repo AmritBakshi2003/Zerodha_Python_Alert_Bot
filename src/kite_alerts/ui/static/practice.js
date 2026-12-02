@@ -371,7 +371,8 @@ function finishDemo() {
   setPlaying(false);
   const counts = demo.timeline ? demo.timeline.counts : { buys: 0, sells: 0, total: 0 };
   byId("demo-summary").textContent = "Demo finished — " + counts.total +
-    " alert(s): " + counts.sells + " SELL, " + counts.buys + " BUY. " +
+    " " + (counts.total === 1 ? "alert" : "alerts") + ": " +
+    counts.buys + " BUY, " + counts.sells + " SELL. " +
     "Nothing was saved to your alert history.";
   updateProgress();
 }
@@ -495,8 +496,8 @@ function renderPracticeCheck(data) {
     list.appendChild(make(
       "p",
       "notice notice-quiet",
-      "No alert would fire with these thresholds. That can be intentional, or a sign " +
-      "that the rules are too strict.",
+      "No alert would fire with these thresholds. Adjust them in Settings and replay " +
+      "to compare.",
     ));
   }
   panel.appendChild(list);

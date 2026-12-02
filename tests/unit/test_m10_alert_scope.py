@@ -147,25 +147,30 @@ class TestO7SourceSymbolScope:
         assert [row["symbol"] for row in history["items"]] == ["BTC"]
         assert [row["symbol"] for row in labelled["items"]] == ["BTC"]
 
-    def test_watchlist_add_and_remove_sync_the_alert_scope(
+    def test_watchlist_add_and_remove_leave_the_alert_scope_alone(
         self, tmp_path: Path, quiet_worker: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Watching a chart is not consent to alert on it.
+
+        The watchlist routes used to opt the pair in on add and out on remove,
+        so a chart added for convenience silently joined the labelled alert
+        lane. Only the chart's alert button may change alert pairs.
+        """
         context = build_context(env_file=tmp_path / ".env", db_path=tmp_path / "alerts.db")
         monkeypatch.setattr(context.chart, "candles", lambda *a, **k: {"candles": []})
+        add = {"source": "nse_delayed", "symbol": "NSE:INFY"}
 
         with DashboardClient(create_app(context), base_url=BASE_URL) as client:
-            added = client.post(
-                "/api/chart/watchlist", json={"source": "nse_delayed", "symbol": "NSE:INFY"}
-            )
+            added = client.post("/api/chart/watchlist", json=add)
             assert added.status_code == 200, added.text
-            pairs = client.get("/api/alerts/sources").json()["pairs"]
-            removed = client.request(
-                "DELETE",
-                "/api/chart/watchlist",
-                json={"source": "nse_delayed", "symbol": "NSE:INFY"},
-            )
+            assert client.get("/api/alerts/sources").json()["pairs"] == []
+            removed = client.request("DELETE", "/api/chart/watchlist", json=add)
             assert removed.status_code == 200, removed.text
-            after = client.get("/api/alerts/sources").json()["pairs"]
+            assert client.get("/api/alerts/sources").json()["pairs"] == []
 
-        assert "nse_delayed:NSE:INFY" in pairs
-        assert "nse_delayed:NSE:INFY" not in after
+            # An explicit opt-in must survive a watchlist add/remove.
+            context.enable_alert_pair("nse_delayed", "NSE:INFY")
+            assert client.get("/api/alerts/sources").json()["pairs"] == ["nse_delayed:NSE:INFY"]
+            client.post("/api/chart/watchlist", json=add)
+            client.request("DELETE", "/api/chart/watchlist", json=add)
+            assert client.get("/api/alerts/sources").json()["pairs"] == ["nse_delayed:NSE:INFY"]

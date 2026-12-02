@@ -188,8 +188,12 @@ def build_signal(
         side = "mixed"
         agree = max(bullish, bearish)
 
+    # Count only rules that can actually vote. A disabled rule or one without
+    # data must not inflate the denominator: "3 of 5" would imply five active
+    # rules when only two were available.
+    available = sum(1 for row in rows if row["status"] != "unavailable") or len(rows)
     if side == "mixed" and agree:
-        summary = f"{agree} of 5 agree, the rest are split (no clear side yet)"
+        summary = f"{agree} of {available} agree, the rest are split (no clear side yet)"
     elif side == "mixed":
         summary = "No rule has a clear view yet"
     else:
@@ -197,7 +201,7 @@ def build_signal(
             (row["label"] for row in rows if row["status"] != side),
             "",
         )
-        summary = f"{agree} of 5 agree ({side})"
+        summary = f"{agree} of {available} agree ({side})"
         if waiting:
             summary += f", waiting for {waiting}"
     label = f"Informational, based on {source_label} data. No alerts are sent from this source."
@@ -301,13 +305,14 @@ class ChartService:
         return value
 
     def _watchlist_key(self, source_id: str) -> str:
-        """The store key one lane uses for its watchlist.
+        """The store key one named source uses for its watchlist.
 
-        ``nse_live`` and ``nse_delayed`` are two feeds for the same NSE
-        candles, so an NSE chart keeps one watchlist no matter which lane is
-        currently serving. Other sources each keep their own list.
+        Every source in the picker keeps its own list, even when two sources
+        (such as ``nse_live`` and ``nse_delayed``) can serve the same candles.
+        The key is the requested source id, not the fallback lane, so adding a
+        chart under one source never populates another.
         """
-        return "nse_delayed" if str(source_id) in {"nse_live", "nse_delayed"} else str(source_id)
+        return str(source_id)
 
     def _watchlist_info(
         self, source: ChartSource, settings: Settings | None, symbol: str
@@ -320,7 +325,7 @@ class ChartService:
         shown as unsupported (and therefore removable) rather than silently
         dropped.
         """
-        if self._watchlist_key(source.id) == "nse_delayed":
+        if source.id in {"nse_live", "nse_delayed"}:
             return resolve_nse_symbol(symbol)
         normalized = str(symbol or "").strip().upper()
         for info in source.symbols(settings):
@@ -335,13 +340,16 @@ class ChartService:
         )
 
     def _symbols_for(
-        self, source: ChartSource, settings: Settings | None
+        self,
+        source: ChartSource,
+        settings: Settings | None,
+        watchlist_key: str | None = None,
     ) -> tuple[SymbolInfo, ...]:
         symbols = list(source.symbols(settings))
-        watchlist_key = self._watchlist_key(source.id)
-        if watchlist_key == "nse_delayed":
+        key = self._watchlist_key(watchlist_key or source.id)
+        if key in {"nse_live", "nse_delayed"}:
             known = {info.symbol for info in symbols}
-            for extra in self._read_extras().get(watchlist_key, []):
+            for extra in self._read_extras().get(key, []):
                 if extra in known:
                     continue
                 known.add(extra)
@@ -624,7 +632,9 @@ class ChartService:
             "interval": 5,
             "intervals": list(INTERVALS),
             "chart_types": list(CHART_TYPES),
-            "symbols": [info.as_dict() for info in self._symbols_for(source, settings)],
+            "symbols": [
+                info.as_dict() for info in self._symbols_for(source, settings, str(source_id))
+            ],
             "notice": self.source_info(source.id).notice,
             "feed_state": getattr(source, "availability_state", ""),
         }
@@ -723,7 +733,7 @@ class ChartService:
 
     def add_watchlist(self, source_id: str, symbol: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
-        watchlist_key = self._watchlist_key(source.id)
+        watchlist_key = self._watchlist_key(source_id)
         if source.id == "demo":
             raise ChartError(
                 "The demo replay is practice only; it does not save a watchlist.",
@@ -748,7 +758,7 @@ class ChartService:
 
     def remove_watchlist(self, source_id: str, symbol: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
-        watchlist_key = self._watchlist_key(source.id)
+        watchlist_key = self._watchlist_key(source_id)
         if source.id == "demo":
             raise ChartError("The demo replay has no saved watchlist.", code="fixed_watchlist")
         normalized = str(symbol or "").strip().upper()
@@ -768,7 +778,7 @@ class ChartService:
     def watchlist(self, source_id: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
         settings = self.settings_provider()
-        watchlist_key = self._watchlist_key(source.id)
+        watchlist_key = self._watchlist_key(source_id)
         if source.id == "demo":
             # The demo replay has one synthetic symbol and saves nothing. It is
             # shown as-is so the read-only hosted demo still has a usable row.
@@ -782,7 +792,7 @@ class ChartService:
                 self._watchlist_info(source, settings, symbol)
                 for symbol in self._read_extras().get(watchlist_key, [])
             )
-        key = source.id + ":" + ",".join(info.symbol for info in infos)
+        key = watchlist_key + ":" + ",".join(info.symbol for info in infos)
         now_monotonic = time.monotonic()
         if (
             self._watch_cache is not None

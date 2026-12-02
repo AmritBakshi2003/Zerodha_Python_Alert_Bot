@@ -197,11 +197,11 @@ class SettingsStore:
         if self._last_save is not None:
             remaining = self.min_interval - (now - self._last_save)
             if remaining > 0:
+                wait = int(remaining) + 1
+                noun = "second" if wait == 1 else "seconds"
                 return SaveResult(
                     ok=False,
-                    message=(
-                        f"Please wait about {int(remaining) + 1} second(s) before saving again."
-                    ),
+                    message=f"Please wait about {wait} {noun} before saving again.",
                     retry_after=max(0.0, remaining),
                 )
 

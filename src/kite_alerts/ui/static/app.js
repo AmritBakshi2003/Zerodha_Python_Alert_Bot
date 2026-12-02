@@ -5,6 +5,7 @@
  */
 
 import { alertRow, api, byId, clear, formatTimestamp, make, reasonText, show } from "./dom.js";
+import { notify } from "./toast.js";
 import { initConnect, onShowConnect } from "./connect.js";
 import { initPractice, onShowPractice } from "./practice.js";
 import { initSettings, onShowSettings } from "./settings.js";
@@ -238,8 +239,8 @@ function renderStatus(data) {
     const dead = delivery ? Number(delivery.dead_letters || 0) : 0;
     if (failed || dead) {
       warning.textContent =
-        "Some alerts could not be delivered (" + failed + " failed, " + dead +
-        " in the dead-letter log). Check your notification settings and the bot's logs.";
+        "Some alerts could not be delivered: " + failed + " failed, " + dead +
+        " kept for review. Check your notification settings and the bot's logs.";
       show(warning, true);
     } else {
       show(warning, false);
@@ -638,9 +639,13 @@ async function refreshNewsNow() {
     const status = byId("news-cache-dashboard-status");
     if (status) {
       const added = result.stored
-        ? "Added " + result.stored + " new headline(s). "
+        ? "Added " + result.stored + " new " +
+          (result.stored === 1 ? "headline" : "headlines") + ". "
         : "No new headlines. ";
       status.textContent = added + status.textContent;
+      if (result.stored) {
+        notify(added.trim(), "ok");
+      }
     }
   } catch (error) {
     const status = byId("news-cache-dashboard-status");
@@ -760,7 +765,7 @@ function renderHistory(data) {
   }
   byId("history-page").textContent =
     "Page " + historyState.page + " of " + historyState.pages + " · " +
-    (data.total || 0) + " alert(s)";
+    (data.total || 0) + " " + (data.total === 1 ? "alert" : "alerts");
   byId("history-prev").disabled = historyState.page <= 1;
   byId("history-next").disabled = historyState.page >= historyState.pages;
   populateSymbols(data.symbols || []);

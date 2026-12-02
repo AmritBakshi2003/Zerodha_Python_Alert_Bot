@@ -38,6 +38,13 @@ test("collapsed summary is concise and readable", () => {
     alerts: 54,
   });
   assert.equal(short, "54 alerts today · Crypto showcase (BTC) · Market open 24/7");
+  const one = formatShortSummary({
+    sourceLabel: "Delayed NSE",
+    symbol: "NSE:TITAN",
+    marketState: "Closed — weekend",
+    alerts: 1,
+  });
+  assert.equal(one, "1 alert today · Delayed NSE (NSE:TITAN) · Closed — weekend");
 });
 
 test("latest-alert formatting pins IST time and INR prices", () => {
@@ -80,7 +87,7 @@ test("expanded latest-alert line is clear and professional", () => {
   });
   assert.equal(
     nse,
-    "Today: 1 buys / 2 sells · Latest BUY @ ₹100.00 (11:35 IST) · Delayed NSE (NSE:TITAN) · Closed — weekend",
+    "Today: 1 buy / 2 sells · Latest BUY @ ₹100.00 (11:35 IST) · Delayed NSE (NSE:TITAN) · Closed — weekend",
   );
   assert.equal(formatLatestAlertLine({}), "No alerts yet for this chart.");
 });

@@ -542,6 +542,48 @@ tbody tr:hover { background: var(--chip); }
 .test-status.is-warning { color: var(--warning); }
 .test-status.is-error { color: var(--sell); }
 
+/* UI confirmation toast — bottom-right, slides in */
+#ui-toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1000;
+  max-width: 28rem;
+  animation: toast-in 0.2s ease-out;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(1.5rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+#ui-toast.is-ok { border-color: var(--buy); background: var(--ok-bg); color: var(--text); }
+#ui-toast.is-warning { border-color: var(--warning); background: var(--warning-bg); }
+#ui-toast.is-error { border-color: var(--sell); background: transparent; color: var(--sell); }
+@media (prefers-reduced-motion: reduce) {
+  #ui-toast { animation: none; }
+}
+
+/* Chart alert/watchlist icons in the actions row */
+.chart-icon {
+  flex-shrink: 0;
+  color: #6B7280; /* muted neutral gray for inactive */
+  cursor: default;
+  transition: color 0.15s ease, filter 0.15s ease;
+}
+.chart-icon[data-on="false"] {
+  display: inline-block;
+  color: #6B7280;
+}
+.chart-icon[data-on="true"] {
+  display: inline-block;
+  color: #FBBF24; /* clean amber-yellow for active */
+  filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.25));
+}
+.chart-icons {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
 .channel-results, .setup-hints { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.45rem; }
 .channel-results li, .setup-hints li {
   display: flex;
@@ -1004,3 +1046,6 @@ code {
 .news-keyword-pick { margin: 0; }
 .news-keyword-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.7rem; }
 @media (max-width: 760px) { .news-keyword-form { grid-template-columns: 1fr; } }
+
+
+
