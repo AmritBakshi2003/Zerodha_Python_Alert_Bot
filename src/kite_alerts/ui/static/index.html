@@ -138,6 +138,22 @@
                 <div class="chart chart-main" id="chart-main" role="img"
                      aria-label="Price chart with server-computed indicators"></div>
                 <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+                <!-- Skeleton loading state -->
+                <div class="chart-skeleton" id="chart-skeleton" hidden aria-hidden="true">
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-candle"></div>
+                  <div class="skeleton skeleton-indicator" id="skeleton-rsi"></div>
+                  <div class="skeleton skeleton-indicator" id="skeleton-macd"></div>
+                  <div class="skeleton skeleton-indicator" id="skeleton-volume"></div>
+                </div>
               </div>
 
               <div class="chart-freshness">
@@ -515,6 +531,12 @@
 
             <form id="settings-form" novalidate>
               <div id="settings-groups" class="settings-groups"></div>
+
+              <div class="unsaved-banner" id="unsaved-banner" hidden role="status" aria-live="polite">
+                <span class="unsaved-icon" aria-hidden="true">●</span>
+                <span>You have unsaved changes</span>
+                <button type="button" class="button button-quiet button-small" id="unsaved-discard">Discard changes</button>
+              </div>
 
               <div class="save-bar">
                 <button type="submit" id="settings-save" class="button">Save settings</button>
