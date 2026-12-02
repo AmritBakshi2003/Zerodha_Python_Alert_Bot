@@ -84,6 +84,7 @@ function startDashboardTimer() {
       refreshBotAlerts();
       refreshMarketSignals();
       refreshNews();
+      refreshDiagnostics();
     }
   }, 5000);
 }
@@ -680,6 +681,109 @@ async function refreshNewsNow() {
   } finally {
     button.disabled = false;
     button.textContent = "Refresh news";
+  }
+}
+
+/* Diagnostics panel — renders /api/alerts/diagnostics */
+async function refreshDiagnostics() {
+  try {
+    const data = await api("/api/alerts/diagnostics");
+    renderDiagnostics(data);
+  } catch (error) {
+    console.debug("Diagnostics refresh failed:", error);
+  }
+}
+
+function renderDiagnostics(data) {
+  // Bot running
+  const botRunning = byId("diag-bot-running");
+  if (botRunning) {
+    botRunning.textContent = data.bot_running ? "Yes" : "No";
+    botRunning.classList.toggle("is-ok", data.bot_running);
+    botRunning.classList.toggle("is-error", !data.bot_running);
+  }
+  // Worker active
+  const workerActive = byId("diag-worker-active");
+  if (workerActive) {
+    workerActive.textContent = data.source_worker_active ? "Yes" : "No";
+    workerActive.classList.toggle("is-ok", data.source_worker_active);
+    workerActive.classList.toggle("is-warning", !data.source_worker_active);
+  }
+  // Active sources
+  const sourcesActive = byId("diag-sources-active");
+  if (sourcesActive) {
+    sourcesActive.textContent = (data.sources_active || []).join(", ") || "none";
+  }
+  // Runtime sources
+  const runtimeSources = byId("diag-runtime-sources");
+  if (runtimeSources) {
+    runtimeSources.textContent = (data.runtime_alert_sources || []).join(", ") || "none";
+  }
+  // Data source map
+  const dataSourceMap = byId("diag-data-source-map");
+  if (dataSourceMap) {
+    const map = data.data_source || {};
+    dataSourceMap.textContent = Object.keys(map).length
+      ? Object.entries(map).map(function (e) { return e[0] + " → " + e[1]; }).join(", ")
+      : "—";
+  }
+  // Last poll
+  const lastPoll = byId("diag-last-poll");
+  if (lastPoll) {
+    lastPoll.textContent = data.last_poll_ts
+      ? new Date(data.last_poll_ts).toLocaleTimeString()
+      : "—";
+  }
+  // Last candles
+  const lastCandles = byId("diag-last-candles");
+  if (lastCandles) {
+    const candles = data.last_candle_ts || {};
+    lastCandles.textContent = Object.keys(candles).length
+      ? Object.entries(candles).map(function (e) { return e[0] + " @ " + new Date(e[1]).toLocaleTimeString(); }).join(", ")
+      : "—";
+  }
+  // Notify sources
+  const notifySources = byId("diag-notify-sources");
+  if (notifySources) {
+    notifySources.textContent = (data.notify_sources || []).join(", ") || "none";
+  }
+  // Prediction profiles
+  const predictionProfiles = byId("diag-prediction-profiles");
+  if (predictionProfiles) {
+    predictionProfiles.textContent = (data.prediction_profiles || []).join(", ") || "none";
+  }
+  // Bot store
+  const botStore = byId("diag-bot-store");
+  if (botStore) {
+    botStore.textContent = data.bot_store_available ? "Available" : "Unavailable";
+    botStore.classList.toggle("is-ok", data.bot_store_available);
+    botStore.classList.toggle("is-error", !data.bot_store_available);
+  }
+  // UI store
+  const uiStore = byId("diag-ui-store");
+  if (uiStore) {
+    uiStore.textContent = data.ui_store_available ? "Available" : "Unavailable";
+    uiStore.classList.toggle("is-ok", data.ui_store_available);
+    uiStore.classList.toggle("is-error", !data.ui_store_available);
+  }
+  // Reasons
+  const reasonsList = byId("diagnostics-reasons-list");
+  if (reasonsList) {
+    // Clear the list
+    while (reasonsList.firstChild) {
+      reasonsList.removeChild(reasonsList.firstChild);
+    }
+    (data.reasons || []).forEach(function (reason) {
+      const li = document.createElement("li");
+      li.textContent = reason;
+      reasonsList.appendChild(li);
+    });
+    if (!data.reasons || !data.reasons.length) {
+      const li = document.createElement("li");
+      li.textContent = "No issues detected";
+      li.classList.add("is-ok");
+      reasonsList.appendChild(li);
+    }
   }
 }
 
