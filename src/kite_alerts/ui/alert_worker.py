@@ -151,6 +151,10 @@ class SourceAlertWorker:
                         from ..prediction.nse_model import evaluate_nse
 
                         alert = evaluate_nse(symbol, frame)
+                    elif source == "crypto_model":
+                        from ..prediction.crypto_model import evaluate_crypto
+
+                        alert = evaluate_crypto(symbol, frame)
                     else:
                         if badge is None:
                             alert = evaluate_frame(source, symbol, frame, session=self.session)
