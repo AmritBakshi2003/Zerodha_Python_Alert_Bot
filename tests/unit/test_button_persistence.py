@@ -39,9 +39,9 @@ def test_source_and_symbol_changes_do_not_opt_in() -> None:
 def test_watchlist_actions_do_not_touch_alert_pairs() -> None:
     """Watchlist buttons manage only the watchlist, never alert opt-in."""
     for marker in (
-        "async function toggleChartWatchlist()",
-        "async function addWatchlist()",
-        "async function removeWatchlist(symbol)",
+        "function toggleChartWatchlist()",
+        "function addWatchlist()",
+        "function removeWatchlist(symbol)",
     ):
         body = _body(marker)
         assert "loadAlertPairs()" not in body

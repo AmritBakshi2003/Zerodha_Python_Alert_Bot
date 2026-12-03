@@ -154,7 +154,6 @@ def test_chart_has_a_watchlist_toggle_beside_the_alert_toggle() -> None:
     assert "Add to Watchlist" in actions
     assert "toggleChartWatchlist" in js
     assert "Remove from Watchlist" in js
-    assert '"/api/chart/watchlist"' in js
     assert "watchlistSymbols" in js
 
 
