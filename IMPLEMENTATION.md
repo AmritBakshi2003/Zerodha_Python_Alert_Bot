@@ -51,6 +51,17 @@ scope and counter behaviour are unchanged. Full suite coverage **92.64%**;
 ruff/format, black, mypy, alerts-only, npm (48 tests), and the chart-alert
 Playwright test are green.
 
+Extended chart timeframes (this branch, `fix/chart-timeframes`): the chart now
+offers past history plus new intraday bar sizes instead of only 1/3/5/15 minutes.
+A `Timeframe` registry (`1m, 3m, 5m, 15m, 30m, 1D, 7D, 30D, 1Y, 5Y, 10Y, MAX`)
+with `resolve_timeframe()` backing the `/api/chart/candles`, `/api/chart/live` and
+`/api/chart/stream` interval query, legacy integer-minute intervals still
+resolving, long-history bars served by the delayed NSE provider via a provider
+period lookback, daily+ bars resampled into IST day buckets, and `timeVisible`
+hidden for daily+ bars. Alerts and the prediction engine keep the fixed 5m/15m
+paths. Full gate green: full suite passing, coverage **89.85%** (floor 85%),
+ruff/format, black, mypy, alerts-only, node --check clean.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
@@ -2539,6 +2550,36 @@ failed on the base with `assert ['nse_delayed:NSE:INFY'] == []` after a watchlis
 add, and `test_watchlist_actions_do_not_touch_alert_pairs` found
 `loadAlertPairs()` inside the watchlist handlers. Both green after the fix; an
 explicit opt-in also survives a watchlist add/remove.
+
+### Extended chart timeframes — past history and new bar sizes (this branch)
+
+**Status: implemented on `fix/chart-timeframes` (PR open).**
+
+The dashboard chart moved from a 1/3/5/15-minute selector to a full timeframe
+registry: `1 min, 5 min, 15 min, 30 min, 1 day, 7 days, 30 days, 1 year, 5 year,
+10 year, lifetime` (plus the pre-existing `3 min`), with `"ALL"` replaced by the
+`MAX` (lifetime) code. `Timeframe` (code/label/bar_minutes/provider_minutes/
+provider_interval/period/lookback_days) and `TIMEFRAMES` live in
+`ui/chart/sources.py`; `resolve_timeframe()` accepts the codes and legacy
+integer minutes (1→1m, 3→3m, 5→5m, 15→15m). `ChartService.validate_interval()`
+resolves both and raises a `ChartError` (422) for unknown codes; the
+`/api/chart/candles`, `/api/chart/live` and `/api/chart/stream` interval query
+params take the validated code (`max_length=8`).
+
+Long-history bars (bar_minutes ≥ 1440) are served by the delayed NSE provider via
+the provider's period lookback (`yfinance_history(..., period=...)`; lifetime →
+`max`, 1Y → `1y`, …) instead of the intraday-only path. Intraday zoom levels
+(1D bar = 5m, 7D bar = 30m, 30D bar = 1440) come from `resample_bars()`; daily+
+bars group into IST day buckets. The browser hides `timeVisible` for daily+ bars.
+The alerts engine and prediction pipeline keep the fixed 5m/15m paths — no
+signal-rule change.
+
+Failing-first evidence: `tests/unit/test_chart_timeframes.py` added on this
+branch (registry contents, provider intervals/periods, legacy resolution, daily
+resampling, dropdown labels); the pre-existing static contract test
+`test_chart_types_and_timeframes_are_all_offered` failed on the new dropdown
+values until updated. Full gate green: full suite passing, coverage **89.85%**
+(floor 85%), ruff/format, black, mypy, alerts-only, node --check.
 
 ---
 

@@ -26,6 +26,13 @@ import {
   sourceAllowed,
 } from "./hosted.js";
 
+const TIMEFRAME_CODES = ["1m", "3m", "5m", "15m", "30m", "1D", "7D", "30D", "1Y", "5Y", "10Y", "MAX"];
+const TIMEFRAME_LABELS = {
+  "1m": "1 min", "3m": "3 min", "5m": "5 min", "15m": "15 min", "30m": "30 min",
+  "1D": "1 day", "7D": "7 days", "30D": "30 days", "1Y": "1 year",
+  "5Y": "5 year", "10Y": "10 year", "MAX": "lifetime",
+};
+
 const KEYS = {
   source: "kiteAlertsChartSource",
   symbol: "kiteAlertsChartSymbol",
@@ -58,7 +65,7 @@ const state = {
   started: false,
   source: "nse_delayed",
   symbol: "",
-  interval: 5,
+  interval: "5m",
   chartType: "candles",
   indicators: { ema: true, rsi: true, macd: true, volume: true, orb: true, oi: true },
   log: false,
@@ -121,8 +128,8 @@ function loadPreferences() {
   state.source = sourceAllowed(state.hosted, source) && SOURCE_IDS.indexOf(source) >= 0
     ? source : preferredSource(state.hosted);
   state.symbol = stored(KEYS.symbol, "");
-  const interval = Number(stored(KEYS.interval, "5"));
-  state.interval = [1, 3, 5, 15].indexOf(interval) >= 0 ? interval : 5;
+  const interval = String(stored(KEYS.interval, "5m"));
+  state.interval = TIMEFRAME_CODES.indexOf(interval) >= 0 ? interval : "5m";
   const chartType = stored(KEYS.type, "candles");
   state.chartType = ["candles", "hollow", "heikin", "bars", "line", "area", "baseline"].indexOf(chartType) >= 0
     ? chartType : "candles";
@@ -634,7 +641,7 @@ function ensureChart() {
     rightPriceScale: { borderColor: colors.border },
     timeScale: {
       borderColor: colors.border,
-      timeVisible: true,
+      timeVisible: !["30D", "1Y", "5Y", "10Y", "MAX"].includes(state.interval),
       secondsVisible: false,
       tickMarkFormatter: function (time) { return istTime(time); },
     },
@@ -1549,7 +1556,7 @@ function exportPng() {
   context.fillStyle = colors.text;
   context.font = "bold 20px 'Segoe UI', system-ui, sans-serif";
   context.fillText(
-    badge + " · " + state.payload.symbol_label + " · " + state.interval + "m · " +
+    badge + " · " + state.payload.symbol_label + " · " + (TIMEFRAME_LABELS[state.interval] || state.interval) + " · " +
     (state.payload.source_label || ""),
     14, 24,
   );
@@ -1570,7 +1577,7 @@ function exportPng() {
 /* ------------------------------------------------------------------------ init */
 
 function applyPreferencesToControls() {
-  byId("chart-interval").value = String(state.interval);
+  byId("chart-interval").value = state.interval;
   byId("chart-type").value = state.chartType;
   byId("chart-log").checked = state.log;
   document.querySelectorAll("[data-indicator]").forEach(function (input) {
@@ -1775,7 +1782,7 @@ function bindControls() {
     await refreshAlerts();
   });
   byId("chart-interval").addEventListener("change", function (event) {
-    state.interval = Number(event.target.value);
+    state.interval = String(event.target.value);
     savePreferences();
     loadChart();
     startLivePolling();

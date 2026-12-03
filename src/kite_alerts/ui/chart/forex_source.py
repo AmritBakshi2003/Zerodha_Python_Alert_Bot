@@ -269,7 +269,9 @@ class ForexSource:
         return _to_epoch(payload.get("time"), self.now()), value
 
     # --------------------------------------------------------------------- fetch
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
+    def fetch(
+        self, symbol: str, interval: int, settings: Settings | None, timeframe: Any = None
+    ) -> SourceSeries:
         info = resolve_forex_symbol(symbol)
         if not info.supported:
             raise SourceError(info.reason, code="unsupported_symbol")
