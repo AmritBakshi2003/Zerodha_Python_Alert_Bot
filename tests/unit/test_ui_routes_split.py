@@ -112,6 +112,7 @@ def test_about_payload_keeps_its_recorded_shape(tmp_path: Path) -> None:
         "settings_error",
         "kite_configured",
         "token_present",
+        "upstox_available",
         "holidays",
         "simulate_kite",
         "demo",

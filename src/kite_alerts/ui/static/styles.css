@@ -199,6 +199,35 @@ body.is-hosted #watchlist-status {
 .connection-chip[data-state="on"] { color: var(--text); border-color: var(--buy); }
 .connection-chip[data-state="on"] .chip-dot { background: var(--buy); }
 
+/* Kite and Upstox share one slot; the active chip cross-fades every 10s. */
+.connection-chips {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 11rem;
+  height: 1.6rem;
+}
+.connection-chips .connection-chip {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.6s ease, visibility 0.6s ease;
+}
+.connection-chips .connection-chip.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-chips .connection-chip { transition: none; }
+}
+
 main { padding: 1.4rem 2rem 3rem; width: 100%; max-width: 1120px; }
 main:focus { outline: none; }
 

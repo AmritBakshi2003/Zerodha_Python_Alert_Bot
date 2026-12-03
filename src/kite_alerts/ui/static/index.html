@@ -51,12 +51,18 @@
           <p class="topbar-title" id="topbar-title">Dashboard</p>
           <div class="navbar-status-pill" id="navbar-status-pill" role="status">
             <span class="status-pill-dot" aria-hidden="true"></span>
-            <span id="navbar-status-text">Bot: offline · Kite: off</span>
+            <span id="navbar-status-text">Bot: offline</span>
           </div>
-          <p class="connection-chip" id="connection-chip" data-state="off">
-            <span class="chip-dot" aria-hidden="true"></span>
-            <span id="connection-chip-text">Kite: not connected</span>
-          </p>
+          <div class="connection-chips" id="connection-chips" aria-live="polite">
+            <p class="connection-chip is-active" id="connection-chip" data-state="off">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span id="connection-chip-text">Kite: not connected</span>
+            </p>
+            <p class="connection-chip" id="upstox-chip" data-state="off">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span id="upstox-chip-text">Upstox: not connected</span>
+            </p>
+          </div>
         </header>
 
         <main id="main" tabindex="-1">
