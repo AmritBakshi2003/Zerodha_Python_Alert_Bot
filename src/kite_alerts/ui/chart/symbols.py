@@ -301,15 +301,10 @@ def resolve_nse_symbol(raw: str) -> SymbolInfo:
             supported=False,
             reason="That NSE ticker contains characters the delayed source cannot map.",
         )
-    # Not in the bundled master: refuse rather than guess. Run
-    # scripts/refresh_symbols.py to pick up fresh listings.
-    return SymbolInfo(
-        symbol,
-        symbol,
-        "",
-        supported=False,
-        reason="Not in the bundled NSE list. Run scripts/refresh_symbols.py to refresh it.",
-    )
+    # Not in the bundled master (fresh listing or custom ticker): map it to
+    # Yahoo anyway and let the provider decide. The master only drives the
+    # picker; it must not block a symbol the user explicitly chose.
+    return SymbolInfo(symbol, ticker, f"{ticker}.NS")
 
 
 def delayed_symbols(configured: Iterable[str]) -> tuple[SymbolInfo, ...]:

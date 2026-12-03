@@ -37,9 +37,14 @@ class TestNseMaster:
         assert info.supported
         assert info.provider_symbol == "NSE_EQ|INE002A01030"
 
-    def test_unlisted_symbol_is_unsupported(self) -> None:
-        info = resolve_nse_symbol("NSE:THISDOESNOTEXIST")
+    def test_unsafe_symbol_is_unsupported(self) -> None:
+        info = resolve_nse_symbol("NSE:BAD!SYMBOL")
         assert not info.supported
+
+    def test_custom_ticker_still_maps_to_yahoo(self) -> None:
+        info = resolve_nse_symbol("NSE:TEST")
+        assert info.supported
+        assert info.provider_symbol == "TEST.NS"
 
 
 class TestChartSourcesShowFullUniverse:
