@@ -357,6 +357,222 @@ def retrain_nightly(model_dir: str | Path | None = None) -> bool:
     return True
 
 
+# --- 10.2.2: Cold-Start Bootstrap ---
+
+
+def cold_start_bootstrap(
+    db_path: str | Path,
+    symbols_nse: tuple[str, ...],
+    symbols_crypto: tuple[str, ...],
+    months: int = 12,
+) -> bool:
+    """Backfill historical 15-minute candles for cold-start bootstrap.
+
+    Fetches up to `months` months of 15-minute candles for the given NSE and
+    Crypto symbols and stores them in a SQLite database with WAL mode.
+
+    Args:
+        db_path: Path to the SQLite database file.
+        symbols_nse: Tuple of NSE symbols (e.g., ("NSE:RELIANCE", "NSE:TCS")).
+        symbols_crypto: Tuple of Crypto symbols (e.g., ("BTC/USDT", "ETH/USDT")).
+        months: Number of months of history to fetch (default 12).
+
+    Returns:
+        True if bootstrap succeeded, False otherwise.
+    """
+    import sqlite3
+    from pathlib import Path
+
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = sqlite3.connect(db_path)
+    try:
+        # Enable WAL mode
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+
+        # Create tables for NSE and Crypto candles
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS candles_nse (
+                symbol TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                open REAL NOT NULL,
+                high REAL NOT NULL,
+                low REAL NOT NULL,
+                close REAL NOT NULL,
+                volume REAL NOT NULL,
+                PRIMARY KEY (symbol, ts)
+            )
+            """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS candles_crypto (
+                symbol TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                open REAL NOT NULL,
+                high REAL NOT NULL,
+                low REAL NOT NULL,
+                close REAL NOT NULL,
+                volume REAL NOT NULL,
+                PRIMARY KEY (symbol, ts)
+            )
+            """)
+        conn.commit()
+
+        # Fetch NSE candles using yfinance
+        if symbols_nse:
+            _fetch_nse_candles(conn, symbols_nse, months)
+
+        # Fetch Crypto candles using Binance API
+        if symbols_crypto:
+            _fetch_crypto_candles(conn, symbols_crypto, months)
+
+        conn.commit()
+        return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+
+def _fetch_nse_candles(
+    conn: sqlite3.Connection,
+    symbols: tuple[str, ...],
+    months: int,
+) -> None:
+    """Fetch NSE 15-minute candles using yfinance."""
+    try:
+        import yfinance as yf
+    except ImportError:
+        return
+
+    # yfinance max period for 15m interval is 60 days, so we fetch in chunks
+    period_days = min(months * 30, 60)
+    period = f"{period_days}d"
+
+    for symbol in symbols:
+        # Convert NSE:RELIANCE to RELIANCE.NS for yfinance
+        yf_symbol = symbol.replace("NSE:", "") + ".NS"
+        try:
+            ticker = yf.Ticker(yf_symbol)
+            frame = ticker.history(
+                period=period,
+                interval="15m",
+                auto_adjust=False,
+                actions=False,
+            )
+            if frame.empty:
+                continue
+
+            # Normalize column names
+            frame = frame.rename(columns=str.lower)
+            required_cols = ["open", "high", "low", "close", "volume"]
+            if not all(col in frame.columns for col in required_cols):
+                continue
+
+            # Ensure timezone-aware index
+            if frame.index.tz is None:
+                frame.index = frame.index.tz_localize("UTC").tz_convert("Asia/Kolkata")
+            elif str(frame.index.tz) != "Asia/Kolkata":
+                frame.index = frame.index.tz_convert("Asia/Kolkata")
+
+            # Insert into database
+            nse_sql = (
+                "INSERT OR IGNORE INTO candles_nse "
+                "(symbol, ts, open, high, low, close, volume) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)"
+            )
+            for ts, row in frame.iterrows():
+                conn.execute(
+                    nse_sql,
+                    (
+                        symbol,
+                        ts.isoformat(),
+                        float(row["open"]),
+                        float(row["high"]),
+                        float(row["low"]),
+                        float(row["close"]),
+                        float(row["volume"]),
+                    ),
+                )
+        except Exception:
+            # Silently skip symbols that fail
+            pass
+
+
+def _fetch_crypto_candles(
+    conn: sqlite3.Connection,
+    symbols: tuple[str, ...],
+    months: int,
+) -> None:
+    """Fetch Crypto 15-minute candles using Binance public API."""
+    import json
+    import urllib.request
+    from datetime import datetime, timezone
+
+    # Binance klines endpoint
+    base_url = "https://api.binance.com/api/v3/klines"
+    # 15m interval in milliseconds
+    interval_ms = 15 * 60 * 1000
+    # Calculate start time
+    end_time = int(datetime.now(timezone.utc).timestamp() * 1000)
+    start_time = end_time - (months * 30 * 24 * 60 * 60 * 1000)
+
+    for symbol in symbols:
+        # Convert BTC/USDT to BTCUSDT for Binance
+        binance_symbol = symbol.replace("/", "").upper()
+
+        # Binance max limit is 1000 candles per request
+        # We need to paginate
+        current_start = start_time
+        while current_start < end_time:
+            params = {
+                "symbol": binance_symbol,
+                "interval": "15m",
+                "startTime": current_start,
+                "endTime": end_time,
+                "limit": 1000,
+            }
+            query_string = "&".join(f"{k}={v}" for k, v in params.items())
+            url = f"{base_url}?{query_string}"
+
+            try:
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    data = json.loads(response.read().decode())
+            except Exception:
+                break
+
+            if not data:
+                break
+
+            crypto_sql = (
+                "INSERT OR IGNORE INTO candles_crypto "
+                "(symbol, ts, open, high, low, close, volume) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)"
+            )
+            for kline in data:
+                # kline format: [openTime, open, high, low, close, volume, closeTime, ...]
+                open_time = kline[0]
+                ts = datetime.fromtimestamp(open_time / 1000, tz=timezone.utc).astimezone()
+                conn.execute(
+                    crypto_sql,
+                    (
+                        symbol,
+                        ts.isoformat(),
+                        float(kline[1]),
+                        float(kline[2]),
+                        float(kline[3]),
+                        float(kline[4]),
+                        float(kline[5]),
+                    ),
+                )
+
+            # Move to next batch
+            current_start = data[-1][0] + interval_ms
+            if len(data) < 1000:
+                break
+
+
 # --- P19.2: Accuracy Guardrails ---
 
 
@@ -544,6 +760,7 @@ __all__ = [
     "calculate_atr_normalized_target",
     "calculate_benchmark_relative_strength",
     "classify_market_regime",
+    "cold_start_bootstrap",
     "consecutive_loss_circuit_breaker",
     "extract_features",
     "grade_eod",

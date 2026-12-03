@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from kite_alerts.prediction.engine import (
+    cold_start_bootstrap,
     extract_features,
     grade_eod,
     retrain_nightly,
@@ -165,3 +166,154 @@ class TestNightlyRetraining:
         crypto_model = tmp_path / "model_crypto.joblib"
         assert nse_model.exists(), f"NSE model file not created at {nse_model}"
         assert crypto_model.exists(), f"Crypto model file not created at {crypto_model}"
+
+
+class TestColdStartBootstrap:
+    """Cold-start bootstrap: 12 months of historical 15-minute candles."""
+
+    def test_cold_start_bootstrap_creates_database(self, tmp_path: Path) -> None:
+        """cold_start_bootstrap() must create a SQLite database with candle tables."""
+        db_path = tmp_path / "candles.db"
+        result = cold_start_bootstrap(
+            db_path=db_path,
+            symbols_nse=("NSE:RELIANCE", "NSE:TCS"),
+            symbols_crypto=("BTC/USDT", "ETH/USDT"),
+            months=1,  # Use 1 month for faster test
+        )
+        assert result is True
+        assert db_path.exists()
+
+    def test_cold_start_bootstrap_populates_nse_candles(self, tmp_path: Path) -> None:
+        """cold_start_bootstrap() must populate NSE 15-minute candles."""
+        import sqlite3
+
+        db_path = tmp_path / "candles.db"
+        cold_start_bootstrap(
+            db_path=db_path,
+            symbols_nse=("NSE:RELIANCE",),
+            symbols_crypto=(),
+            months=1,
+        )
+
+        conn = sqlite3.connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT COUNT(*) FROM candles_nse WHERE symbol = 'NSE:RELIANCE'"
+            ).fetchone()
+            assert rows[0] > 0, "No NSE candles inserted"
+        finally:
+            conn.close()
+
+    def test_cold_start_bootstrap_populates_crypto_candles(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """cold_start_bootstrap() must populate Crypto 15-minute candles (mocked Binance)."""
+        import json
+        import sqlite3
+        from datetime import datetime, timezone
+        from unittest.mock import MagicMock, patch
+
+        # Build a fake Binance klines response (3 candles)
+        # kline format: [openTime, open, high, low, close, volume, closeTime, ...]
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        interval_ms = 15 * 60 * 1000
+        base = now_ms - 2 * interval_ms
+        fake_klines = [
+            [
+                base,
+                "50000.0",
+                "50100.0",
+                "49900.0",
+                "50050.0",
+                "100.0",
+                base + interval_ms,
+            ],
+            [
+                base + interval_ms,
+                "50050.0",
+                "50150.0",
+                "49950.0",
+                "50100.0",
+                "110.0",
+                base + 2 * interval_ms,
+            ],
+            [
+                base + 2 * interval_ms,
+                "50100.0",
+                "50200.0",
+                "50000.0",
+                "50150.0",
+                "120.0",
+                base + 3 * interval_ms,
+            ],
+        ]
+
+        def mock_urlopen(url, timeout=30):
+            mock_response = MagicMock()
+            mock_response.read.return_value = json.dumps(fake_klines).encode()
+            mock_response.__enter__ = lambda self: self
+            mock_response.__exit__ = lambda self, *args: None
+            return mock_response
+
+        with patch("urllib.request.urlopen", side_effect=mock_urlopen):
+            db_path = tmp_path / "candles.db"
+            cold_start_bootstrap(
+                db_path=db_path,
+                symbols_nse=(),
+                symbols_crypto=("BTC/USDT",),
+                months=1,
+            )
+
+        conn = sqlite3.connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT COUNT(*) FROM candles_crypto WHERE symbol = 'BTC/USDT'"
+            ).fetchone()
+            assert rows[0] >= 3, f"Expected at least 3 Crypto candles, got {rows[0]}"
+        finally:
+            conn.close()
+
+    def test_cold_start_bootstrap_uses_wal_mode(self, tmp_path: Path) -> None:
+        """cold_start_bootstrap() must use SQLite WAL mode."""
+        import sqlite3
+
+        db_path = tmp_path / "candles.db"
+        cold_start_bootstrap(
+            db_path=db_path,
+            symbols_nse=("NSE:RELIANCE",),
+            symbols_crypto=(),
+            months=1,
+        )
+
+        conn = sqlite3.connect(db_path)
+        try:
+            result = conn.execute("PRAGMA journal_mode").fetchone()
+            assert result[0].lower() == "wal"
+        finally:
+            conn.close()
+
+    def test_cold_start_bootstrap_15min_interval(self, tmp_path: Path) -> None:
+        """cold_start_bootstrap() must store candles at 15-minute intervals."""
+        import sqlite3
+
+        db_path = tmp_path / "candles.db"
+        cold_start_bootstrap(
+            db_path=db_path,
+            symbols_nse=("NSE:RELIANCE",),
+            symbols_crypto=(),
+            months=1,
+        )
+
+        conn = sqlite3.connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT ts FROM candles_nse WHERE symbol = 'NSE:RELIANCE' ORDER BY ts LIMIT 2"
+            ).fetchall()
+            assert len(rows) >= 2
+            # Parse timestamps and verify 15-minute interval
+            ts1 = pd.Timestamp(rows[0][0])
+            ts2 = pd.Timestamp(rows[1][0])
+            diff_minutes = (ts2 - ts1).total_seconds() / 60
+            assert abs(diff_minutes - 15) < 1, f"Expected 15-minute interval, got {diff_minutes}"
+        finally:
+            conn.close()
