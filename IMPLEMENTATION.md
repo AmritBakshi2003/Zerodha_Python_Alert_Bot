@@ -2713,6 +2713,211 @@ route through it.
 
 ---
 
+## 10. Unfinished: Dashboard Redesign + Self-Learning Prediction Engine
+
+The following items are recorded as unfinished and not part of any shipped phase.
+They are listed here so they are not lost, and so the next phase branch can
+cherry-pick from this register with failing-first tests per phase.
+
+### 10.1 Dashboard UI & Layout Architecture (mission-control command center)
+
+The current dashboard is a vertical, scroll-heavy feed with two alert areas
+(bot alerts / market signals) and a news section. The dashboard will be
+redesigned into a command center where high-value intelligence sits above the
+fold, laid out side-by-side instead of stacked vertically.
+
+**10.1.1 Top Bar — Minimal Status (replaces "Bot not running" box)**
+
+- The navbar status pill (`● Bot: offline · Kite: off`) already shows bot state.
+- The dashboard top area will NOT duplicate this. It will show a compact header:
+  `Today's Alerts` on the left, `Bot: offline` on the right (small badge).
+- No large status box. No redundant "Bot not running" card.
+
+**10.1.2 Left Side — Today's Alerts (Alert History Section)**
+
+- Replaces the old "Today's market signals" title with `Today's Alerts`.
+- Shows recent alert tokens horizontally (clickable → navigates to chart).
+- Each token: `[BUY/SIDE] SYMBOL @ PRICE · TIME · SOURCE`.
+- Clicking a token jumps to `#/chart?symbol=...` pre-loaded with that symbol.
+- Max 5 tokens visible, scrollable if more.
+
+**10.1.3 Right Side — Bot Alerts**
+
+- Shows bot status and count: `0 buys · 0 sells` with date.
+- Compact card, read-only, no bot controls here (bot runs separately).
+
+**10.1.4 User-Defined Chart Grid (+ Button)**
+
+- Replaces hardcoded chart list (ATOM, UNI, LTC, BCH).
+- Empty grid initially with a `+` button to add charts.
+- Clicking `+` opens a popout dialog:
+  1. Source selector: Delayed NSE, Crypto showcase, Forex, etc.
+  2. Symbol picker (filtered by selected source).
+  3. Quantity picker: "How many charts?" (1-N).
+  4. "Add chart" → renders chart cards in the grid.
+- User can build any combination: 2 Delayed NSE + 4 Crypto + 2 Forex, etc.
+- Each chart card has a remove button.
+
+**10.1.5 Professional Prediction Columns (3 Columns)**
+
+Replaces the generic box panels with professional prediction panels:
+
+- **Sector & Investment Scope Radar:** Ranks sectors by sentiment and source
+  authenticity from RSS feeds. Professional card styling, not generic boxes.
+- **High-Potential Watchlist Picks:** Scores symbols (0–100) using multi-factor
+  confluence across chart indicators (EMA, RSI, MACD, ORB, OI) plus news.
+- **EOD Projected Point Move:** ATR-scaled volatility ranges tagged with
+  `MODEL ESTIMATE` guardrail badge.
+
+**10.1.6 Interactive Question Flow (Prediction Connected)**
+
+When user adds a chart or selects symbols, a popout asks:
+1. "What's your primary goal?" → Scalp trade / Swing hold / Long-term invest / Monitoring
+2. "Risk tolerance?" → Conservative / Moderate / Aggressive
+3. "Timeframe?" → Intraday / Daily / Weekly
+
+Answers feed into prediction model confidence thresholds and indicator weights.
+
+**10.1.5 Full App Awareness**
+
+- Reads `KITE_ALERTS_PREDICTION_PROFILES` setting.
+- Shows which alert sources are opted-in.
+- Displays active model lanes (NSE model, Crypto model).
+- Shows data source status (live vs delayed).
+- Alert history insights: win rate per symbol, avg point move vs projected.
+
+### 10.2 Failing-First Contract (Dashboard Redesign)
+
+- Static test: `index.html` contains `#today-alerts`, `#bot-alerts-panel`,
+  `.alert-token`, `#chart-grid`, `.chart-add-btn`, `#prediction-hero`.
+- JS test: `refreshDashboardHero()` calls `GET /api/dashboard/hero` and renders
+  alert tokens, sectors, picks, projections.
+- JS test: Chart grid `+` button opens dialog with source/symbol/quantity fields.
+- CSS test: `.navbar-status-pill`, `.dashboard-hero`, `.alert-token`,
+  `.chart-grid`, `.chart-card`, `.prediction-column` present in `styles.css`.
+- No `innerHTML` sinks in `app.js`.
+- E2E: Clicking an alert token navigates to `#/chart?symbol=...`.
+- E2E: Clicking `+` opens dialog; selecting source/symbol adds chart card.
+
+### 10.3 Self-Learning Prediction Engine (LightGBM + SQLite)
+
+Instead of relying on static indicator rules, this phase builds a continuous
+4-step daily learning loop on top of the existing 5-signal backend
+(EMA, RSI, MACD, ORB, OI).
+
+**10.2.1 Feature Extraction**
+Combines the 5 existing chart indicators with ATR(14), ADX(14), 1-hour trend
+alignment, Benchmark Relative Strength (Alpha), Session Timing (minutes since
+open), News Sentiment Score, and Recent Alert Momentum into 12 normalized
+numeric features.
+
+**10.2.2 Cold-Start Bootstrap**
+Backfills 12 months of historical 15-minute NSE and Crypto candles so LightGBM
+starts with ~15,000 labeled setups on Day 1.
+
+**10.2.3 Automated EOD Grading (15:35 IST)**
+Compares every intraday snapshot logged earlier that day against actual closing
+prices to record true point movement (`eod_atr_multiple`).
+
+**10.2.4 Nightly Incremental Retraining (16:00 IST)**
+Retrains separate NSE (`model_nse.joblib`) and Crypto (`model_crypto.joblib`)
+models in under 2 seconds on a rolling 90-day window so indicator weights
+automatically adapt to changing market regimes.
+
+**10.2.5 Failing-first contract**
+- Python test: `extract_features()` returns exactly 12 normalized numeric
+  features for a given candle frame.
+- Python test: `grade_eod()` writes `eod_atr_multiple` to SQLite for every
+  intraday snapshot.
+- Python test: `retrain_nightly()` produces `model_nse.joblib` and
+  `model_crypto.joblib` under 2 seconds on a 90-day rolling window.
+- Static test: no `lightgbm`, `sklearn`, `pandas-ta`, `ccxt`, `NeuralForecast`
+  or `freqtrade` is imported at module load (all are optional, opt-in only).
+- Alerts-only scanner: no order/trade/position/holdings/GTT code in any `.py`,
+  `.js` or `.html` file (`tests/test_alerts_only.py` stays green).
+
+### 10.3 Accuracy & Consistency Guardrails
+
+To prioritize accuracy and steady consistency over forced guesses:
+
+- **Market Regime Gatekeeper (ADX Filter):** Automatically skips choppy,
+  sideways symbols (ADX < 18) before running inference, preventing indicator
+  whipsaws.
+- **Multi-Timeframe & Benchmark Context:** Requires 1-hour trend alignment and
+  measures Relative Strength (Alpha) against NIFTY 50 (for NSE) or BTC (for
+  Crypto) to filter out weak laggards.
+- **ATR-Normalized Targets:** Trains the regressor to predict ATR multiples
+  (`actual_points / entry_ATR`) scaled by the square root of remaining session
+  time (`√(Remaining Minutes / 375)`), keeping forecasts consistent across
+  quiet and volatile months.
+- **Isotonic Probability Calibration:** Wraps LightGBM in
+  `CalibratedClassifierCV(method='isotonic')` so a 70% score accurately
+  reflects a ~70% historical win rate.
+- **Consecutive-Loss Circuit Breaker:** Monitors the last 20 graded predictions
+  and automatically raises the minimum confidence threshold if live hit rate
+  dips below 50%.
+
+### 10.4 Hardware-Aware "Auto-Overclock" Controller (psutil)
+
+To find the ideal balance between limited compute power and maximum precision
+— while scaling up when the system has spare capacity — three dynamic compute
+profiles:
+
+- **Eco / Battery Mode:** Triggered on battery power or high CPU (> 75%).
+  Scans Top 10 watchlist symbols every 120s with 60 trees and stricter
+  confidence gates.
+- **Sweet Spot (Balanced Default):** Triggered when plugged in under normal
+  load. Scans Top 25 symbols every 45s with 100 calibrated trees + 100-path
+  ATR simulations.
+- **Overclock Mode (Max Precision):** Triggered when plugged in with low CPU
+  (< 40%) and > 4 GB free RAM (or via a manual UI toggle). Scans 60+ symbols
+  every 15s with 180 trees and 500-path Monte Carlo volatility simulations.
+
+### 10.5 Zero-Bloat Browser Compaction Pipeline
+
+Because the UI runs in the browser, all storage and ML computation remain
+isolated in the Python backend:
+
+- **Compact SQLite (WAL Mode):** Stores only ~120-byte numeric rows (no bulky
+  text or HTML) and purges raw rows older than 90 days (VACUUM), keeping
+  `snapshots.db` permanently under 5 MB.
+- **Featherweight Hero Payload (`/api/dashboard/hero`):** Serves one
+  pre-computed < 5 KB JSON response (hard-capped at 5 alert tokens, 3 sectors,
+  and 3 top picks) and pauses frontend polling automatically when the browser
+  tab is hidden (`document.hidden`).
+- **Alert History Insights:** The alert page (`/api/alerts/history`) surfaces
+  insights from historical alert rows — win rate per symbol, average point
+  move vs projected, best/worst performing sources — so the owner can see what
+  actually worked, not just what fired.
+
+### 10.6 100% Free & Open-Source Tech Stack
+
+Every tool required to build, train, and run the entire system locally on
+`127.0.0.1:8765` is free and open-source:
+- ML & Calibration: `lightgbm`, `scikit-learn`
+- Indicators & Math: `pandas-ta`, `pandas`, `numpy`
+- Free Historical & Delayed Data: `yfinance` (NSE), `ccxt` (Crypto)
+- News Parsing & Sentiment: `feedparser`, `vaderSentiment`
+- Storage, Hardware Scaling & Scheduling: `sqlite3` (built-in), `psutil`,
+  `apscheduler`, `fastapi` / `flask`
+
+All ML libraries are optional dependencies — nothing is imported or run unless
+the owner explicitly opts in via `KITE_ALERTS_PREDICTION_PROFILES` (P16 guardrail
+already enforced).
+
+### 10.7 How this arranges with previous unfinished items
+
+| Previous unfinished item | Status | Notes |
+|---|---|---|
+| `mark_delivered()` unwired to notifier hub | **DONE (U4)** | `on_delivered` callback wired in `hub.py`, called from `cli/run.py` |
+| Stale/ahead `last_candle_ts` silences symbol | **DONE (U4)** | `engine.seed()` now uses actual newest candle, not stored ahead value |
+| `/api/alerts/diagnostics` not rendered as dashboard panel | **DONE (U3)** | Diagnostics panel added to dashboard with 12 fields |
+| P17/P18 prediction profiles metadata-only | **UNCHANGED** | No model imported or run yet; covered by 10.2–10.3 above |
+| H2 live Vercel deployment failing (500) | **UNCHANGED** | Owner must redeploy and read Vercel runtime logs |
+| Section 8 UNVERIFIED checklist | **UNCHANGED** | All UNVERIFIED items remain; new items in §10.1–10.6 added here |
+
+---
+
 ## 9. Definition of done
 
 **Per phase:** failing-then-passing test evidence in the PR; full suite green; `ruff`,

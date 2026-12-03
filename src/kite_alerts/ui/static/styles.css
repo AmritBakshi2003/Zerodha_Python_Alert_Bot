@@ -1218,3 +1218,288 @@ code {
 
 
 
+
+/* ------------------------------------------------------------------ dashboard hero */
+.navbar-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.navbar-status-pill .status-pill-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #6b7280;
+}
+.navbar-status-pill .status-pill-dot.is-live { background: var(--buy); }
+
+.dashboard-hero { margin-top: 0.6rem; }
+.dashboard-hero .hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.6rem;
+}
+.dashboard-hero .hero-subhead {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 0 0 0.45rem;
+}
+
+/* Alert tokens — clickable, tokenized rows */
+.alert-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.alert-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.78rem;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.alert-token:hover { border-color: var(--accent); background: var(--chip); }
+.alert-token .token-side { font-weight: 800; }
+.alert-token .token-side.is-buy { color: var(--buy); }
+.alert-token .token-side.is-sell { color: var(--sell); }
+.alert-token .token-symbol { font-weight: 700; }
+.alert-token .token-price { font-variant-numeric: tabular-nums; color: var(--muted); }
+.alert-token .token-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.72rem; }
+
+/* 3-column hero body */
+.hero-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+/* Sector radar column */
+.sector-radar, .watchlist-picks, .eod-projection {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.85rem 0.9rem;
+  background: var(--panel);
+}
+.sector-items, .picks-items, .projection-items {
+  display: grid;
+  gap: 0.5rem;
+}
+.sector-item, .pick-item, .projection-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  font-size: 0.82rem;
+}
+.sector-item .sector-name, .pick-item .pick-symbol, .projection-item .projection-symbol {
+  font-weight: 650;
+  color: var(--text);
+}
+.sector-item .sector-score, .pick-item .pick-score, .projection-item .projection-value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.sector-item .sector-score { color: var(--buy); }
+.pick-item .pick-score { color: var(--buy); }
+.projection-item .projection-value { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .hero-body { grid-template-columns: 1fr; }
+  .navbar-status-pill { font-size: 0.7rem; padding: 0.1rem 0.45rem; }
+}
+
+/* ------------------------------------------------------------------ dashboard hero & top row */
+.dashboard-top-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 0.6rem;
+}
+@media (max-width: 760px) {
+  .dashboard-top-row { grid-template-columns: 1fr; }
+}
+
+/* Today's Alerts section */
+.today-alerts {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 1rem;
+}
+.today-alerts .alert-section-head {
+  margin-bottom: 0.75rem;
+}
+.today-alerts .alert-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+.today-alerts-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Bot Alerts section */
+.bot-alerts {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.bot-alerts .alert-section-head {
+  margin-bottom: 0.75rem;
+}
+.bot-alerts .counts {
+  display: flex;
+  gap: 1rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.bot-alerts .count-buy { color: var(--buy); }
+.bot-alerts .count-sell { color: var(--sell); }
+.bot-alerts .count-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Chart Grid */
+.chart-grid-section {
+  margin-top: 0.6rem;
+}
+.chart-grid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+.chart-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 0.6rem;
+  font-size: 0.8rem;
+}
+.chart-card .chart-symbol {
+  font-weight: 700;
+  color: var(--text);
+}
+.chart-card .chart-source {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.chart-card .chart-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text);
+}
+.chart-card .chart-remove {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: var(--sell);
+  cursor: pointer;
+  padding: 0.2rem;
+  font-size: 0.8rem;
+}
+.chart-card .chart-remove:hover { color: #b91c1c; }
+
+/* Hero section */
+.dashboard-hero { margin-top: 0.6rem; }
+.dashboard-hero .hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.6rem;
+}
+.dashboard-hero .hero-subhead {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 0 0 0.45rem;
+}
+
+/* Alert tokens */
+.alert-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.alert-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.78rem;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+.alert-token:hover { border-color: var(--accent); background: var(--chip); }
+.alert-token .token-side { font-weight: 800; }
+.alert-token .token-side.is-buy { color: var(--buy); }
+.alert-token .token-side.is-sell { color: var(--sell); }
+.alert-token .token-symbol { font-weight: 700; }
+.alert-token .token-price { font-variant-numeric: tabular-nums; color: var(--muted); }
+.alert-token .token-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.72rem; }
+
+/* Navbar status pill */
+.navbar-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.navbar-status-pill .status-pill-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #6b7280;
+}
+.navbar-status-pill .status-pill-dot.is-live { background: var(--buy); }

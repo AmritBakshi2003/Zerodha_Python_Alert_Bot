@@ -119,50 +119,41 @@ class TestMarketSignalsAreLabelledOnly:
 
 
 class TestDashboardStaticMarkup:
-    def test_two_distinct_areas_exist(self) -> None:
+    def test_dashboard_sections_exist(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert 'id="bot-alerts-area"' in html
-        assert 'id="alert-feed"' in html
-        assert 'id="bot-alerts-state"' in html
-        assert 'id="bot-alerts-stopped"' in html
-        assert 'id="market-signals-area"' in html
-        assert 'id="market-signal-feed"' in html
-        assert 'id="market-signal-source"' in html
-        assert 'id="market-signal-symbol"' in html
-        assert 'id="market-signal-side"' in html
-        # The dashboard "Enable alerts" opt-in control was removed; the chart
-        # page owns per-pair opt-in now.
-        assert 'id="market-signal-enable"' not in html
-        assert 'id="market-signal-enable-button"' not in html
-        assert "Turn on labelled, display-only alerts for" not in html
-        assert 'id="market-signal-enable-note"' not in html
-        assert "marketSignalEnableIds" not in (STATIC / "app.js").read_text(encoding="utf-8")
-        # The market-signals area must not reuse the bot list container.
-        market_area = html.split('id="market-signals-area"', 1)[1]
-        assert 'id="alert-feed"' not in market_area
+        assert 'id="today-alerts"' in html
+        assert 'id="bot-alerts-panel"' in html
+        assert 'id="chart-grid"' in html
+        assert 'id="chart-add-btn"' in html
+        assert 'id="dashboard-hero"' in html
+        assert 'id="dashboard-hero-title"' in html
 
-    def test_area_one_reads_bot_history_and_area_two_reads_labelled_today(self) -> None:
+    def test_today_alerts_is_left_of_bot_alerts(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        today_pos = html.index('id="today-alerts"')
+        bot_pos = html.index('id="bot-alerts-panel"')
+        assert today_pos < bot_pos
+
+    def test_no_today_market_signals_title(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert "Today's market signals" not in html
+
+    def test_no_standalone_bot_not_running_box(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert "Bot not running" not in html
+
+    def test_dashboard_js_has_refresh_dashboard_hero(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
-        bot = js.split("async function loadBotAlerts", 1)[1].split("/* Area 2", 1)[0]
-        market = js.split("/* Area 2", 1)[1].split(
-            "/* ------------------------------------------------------------------ history", 1
-        )[0]
-        assert '"/api/alerts/history?"' in bot
-        assert '"/api/ui-alerts/today?"' in market
-        assert '"/api/ui-alerts/today?"' not in bot
-        assert '"/api/alerts/history?"' not in market
+        assert "async function refreshDashboardHero" in js
+        assert "/api/dashboard/hero" in js
 
-    def test_every_row_has_a_time_even_when_only_ts_is_present(self) -> None:
-        dom = (STATIC / "dom.js").read_text(encoding="utf-8")
-        assert "item.time || formatTimestamp(item.ts).slice(11)" in dom
-
-    def test_the_stale_practice_copy_is_gone(self) -> None:
-        js = (STATIC / "app.js").read_text(encoding="utf-8")
-        assert "No alerts yet. Try the Practice page." not in js
-
-    def test_the_stopped_bot_area_is_greyed_and_market_signals_stay_visible(self) -> None:
+    def test_dashboard_css_has_hero_styles(self) -> None:
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        assert ".dashboard-hero" in css or "#dashboard-hero" in css
+        assert ".alert-token" in css
+        assert ".chart-grid" in css or "#chart-grid" in css
+        assert ".navbar-status-pill" in css
+
+    def test_no_innerHTML_in_app_js(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
-        assert ".alert-area.is-off" in css
-        assert 'classList.toggle("is-off"' in js
-        assert 'id="market-signals-area"' in (STATIC / "index.html").read_text(encoding="utf-8")
+        assert "innerHTML" not in js
