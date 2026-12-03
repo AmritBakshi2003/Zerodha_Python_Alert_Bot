@@ -263,6 +263,8 @@
                 <button type="button" id="status-refresh" class="button button-quiet">Refresh status</button>
               </article>
 
+            <p class="notice" id="notification-warning" role="status" hidden></p>
+
             <div class="dashboard-top-row">
               <!-- Left side: Today's Alerts -->
               <section id="today-alerts" class="alert-section today-alerts">
@@ -287,6 +289,7 @@
                     <span class="count-label">sells</span></span>
                 </p>
                 <p class="small muted" id="counts-date"></p>
+                <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
               </section>
             </div>
 

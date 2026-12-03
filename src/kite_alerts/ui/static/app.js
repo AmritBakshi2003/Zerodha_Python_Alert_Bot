@@ -130,7 +130,7 @@ function showPage(route, focus) {
   });
   
   byId("topbar-title").textContent = TITLES[route];
-  document.title = "Kite Alerts â€” " + TITLES[route];
+  document.title = "Kite Alerts — " + TITLES[route];
   
   // Restore scroll position or scroll to top
   if (savedScroll) {
