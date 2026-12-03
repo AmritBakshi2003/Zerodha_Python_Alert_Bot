@@ -263,8 +263,23 @@
                 <button type="button" id="status-refresh" class="button button-quiet">Refresh status</button>
               </article>
 
-              <article class="card counts-card">
-                <h2>Today's alerts</h2>
+            <div class="dashboard-top-row">
+              <!-- Left side: Today's Alerts -->
+              <section id="today-alerts" class="alert-section today-alerts">
+                <div class="alert-section-head">
+                  <h2 class="subhead" id="today-alerts-title">Today's Alerts</h2>
+                </div>
+                <div class="alert-tokens" id="alert-tokens" role="region" aria-label="Latest alert tokens">
+                  <!-- Token rows injected by refreshDashboardHero() -->
+                </div>
+                <p class="muted small" id="today-alerts-empty" hidden>No alerts today.</p>
+              </section>
+
+              <!-- Right side: Bot Alerts -->
+              <section id="bot-alerts-panel" class="alert-section bot-alerts">
+                <div class="alert-section-head">
+                  <h2 class="subhead" id="bot-alerts-title">Bot Alerts</h2>
+                </div>
                 <p class="counts">
                   <span class="count count-buy"><span id="count-buys">0</span>
                     <span class="count-label">buys</span></span>
@@ -272,58 +287,46 @@
                     <span class="count-label">sells</span></span>
                 </p>
                 <p class="small muted" id="counts-date"></p>
-              </article>
+              </section>
             </div>
 
-            <p class="notice" id="notification-warning" role="status" hidden></p>
-
-            <section class="alert-area" id="bot-alerts-area" aria-labelledby="bot-alerts-title">
-              <div class="alert-area-head">
-                <h2 class="subhead" id="bot-alerts-title">Bot alerts
-                  <span class="badge badge-bot">BOT</span></h2>
-                <p class="muted small" id="bot-alerts-state" role="status">Checking the bot…</p>
+            <!-- Chart Grid with + Button -->
+            <section id="chart-grid-section" class="chart-grid-section">
+              <div class="chart-grid-header">
+                <h2 class="subhead">Chart Watchlist</h2>
+                <button type="button" id="chart-add-btn" class="button button-quiet button-small">+</button>
               </div>
-              <p class="notice notice-quiet" id="bot-alerts-stopped" hidden>
-                The bot is not running, so no new bot alerts will arrive. Start
-                <code>kite-alerts run</code> to produce live alerts; the history below is read-only.
-              </p>
-              <p class="muted" id="feed-empty">No bot alerts yet. Start <code>kite-alerts run</code> for live alerts.</p>
-              <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
-              <div class="feed-pager" id="bot-alerts-pager">
-                <button type="button" id="bot-alerts-prev" class="button button-quiet button-small" disabled>Prev</button>
-                <span class="muted small" id="bot-alerts-page">Page 1 of 1</span>
-                <button type="button" id="bot-alerts-next" class="button button-quiet button-small" disabled>Next</button>
+              <div class="chart-grid" id="chart-grid">
+                <!-- Chart cards injected by refreshDashboardHero() -->
               </div>
             </section>
 
+            <!-- Prediction Hero -->
             <section class="dashboard-hero" id="dashboard-hero" aria-labelledby="dashboard-hero-title">
               <div class="hero-head">
-                <h2 class="subhead" id="dashboard-hero-title">Today's market signals</h2>
-              </div>
-              <div class="alert-tokens" id="alert-tokens" role="region" aria-label="Latest alert tokens">
-                <!-- Token rows injected by refreshDashboardHero() -->
+                <h2 class="subhead" id="dashboard-hero-title">Prediction Signals</h2>
               </div>
               <div class="hero-body">
                 <div class="sector-radar" id="sector-radar">
-                  <h3 class="hero-subhead">Sector &amp; investment scope</h3>
+                  <h3 class="hero-subhead">Sector &amp; Investment Scope</h3>
                   <div class="sector-items" id="sector-items">
                     <!-- Sector cards injected by renderDashboardHero() -->
                   </div>
                 </div>
                 <div class="watchlist-picks" id="watchlist-picks">
-                  <h3 class="hero-subhead">High-potential watchlist picks</h3>
+                  <h3 class="hero-subhead">High-Potential Watchlist Picks</h3>
                   <div class="picks-items" id="picks-items">
                     <!-- Pick cards injected by renderDashboardHero() -->
                   </div>
                 </div>
                 <div class="eod-projection" id="eod-projection">
-                  <h3 class="hero-subhead">EOD projected point move</h3>
+                  <h3 class="hero-subhead">EOD Projected Point Move</h3>
                   <div class="projection-items" id="projection-items">
                     <!-- Projection cards injected by renderDashboardHero() -->
                   </div>
                 </div>
               </div>
-            </section>
+            </section>            </section>
 
             <section class="alert-area" id="market-signals-area" aria-labelledby="market-signals-title">
               <div class="alert-area-head">

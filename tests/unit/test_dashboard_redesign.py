@@ -3,6 +3,13 @@
 Section 10.1 of IMPLEMENTATION.md — the dashboard is redesigned from a vertical
 scroll-heavy feed into a command center where all high-value intelligence sits
 above the fold.
+
+Layout:
+- Left side: Today's Alerts (alert tokens, clickable → chart)
+- Right side: Bot Alerts (bot status, buy/sell counts)
+- User-defined chart grid with "+" button (popout dialog to add charts)
+- Professional prediction columns (sector radar, watchlist picks, EOD projection)
+- Interactive Q&A flow for prediction configuration
 """
 
 from __future__ import annotations
@@ -14,47 +21,40 @@ import kite_alerts
 STATIC = Path(kite_alerts.__file__).parent / "ui" / "static"
 
 
-class TestDashboardHeroStaticMarkup:
-    """Static contract for the hero section added in §10.1.2."""
+class TestDashboardLayout:
+    """Static contract for the dashboard layout."""
 
-    def test_dashboard_hero_section_exists(self) -> None:
-        """The dashboard page has a hero section above the fold."""
+    def test_today_alerts_section_exists(self) -> None:
+        """The dashboard has a Today's Alerts section on the left."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert 'id="dashboard-hero"' in html
-        assert 'id="dashboard-hero-title"' in html
+        assert 'id="today-alerts"' in html
 
-    def test_hero_section_is_between_status_and_market_signals(self) -> None:
-        """The hero section appears between the bot-alerts area and market-signals area."""
+    def test_bot_alerts_section_exists(self) -> None:
+        """The dashboard has a Bot Alerts section on the right."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        bot_end = html.index('id="bot-alerts-area"')
-        hero_pos = html.index('id="dashboard-hero"')
-        market_start = html.index('id="market-signals-area"')
-        assert bot_end < hero_pos < market_start
+        assert 'id="bot-alerts-panel"' in html
 
-    def test_hero_section_has_alert_tokens(self) -> None:
-        """The hero section contains clickable alert tokens."""
+    def test_today_alerts_is_left_of_bot_alerts(self) -> None:
+        """Today's Alerts section appears before Bot Alerts section in HTML."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        hero = html.split('id="dashboard-hero"', 1)[1].split('id="market-signals-area"', 1)[0]
-        assert "alert-token" in hero
+        today_pos = html.index('id="today-alerts"')
+        bot_pos = html.index('id="bot-alerts-panel"')
+        assert today_pos < bot_pos
 
-    def test_hero_section_has_3_columns(self) -> None:
-        """The hero body has 3 columns: sector radar, watchlist picks, EOD projection."""
+    def test_no_today_market_signals_title(self) -> None:
+        """The 'Today's market signals' title is removed (renamed for prediction system)."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        hero = html.split('id="dashboard-hero"', 1)[1].split('id="market-signals-area"', 1)[0]
-        assert "sector-radar" in hero
-        assert "watchlist-picks" in hero
-        assert "eod-projection" in hero
+        assert "Today's market signals" not in html
 
-    def test_hero_alert_tokens_are_clickable(self) -> None:
-        """Alert tokens in the hero section link to the chart page."""
-        js = (STATIC / "app.js").read_text(encoding="utf-8")
-        fn = js.split("function renderDashboardHero", 1)[1].split("\n}", 1)[0]
-        assert 'href = "#/chart?symbol="' in fn
-        assert "alert-token" in fn
+    def test_no_standalone_bot_not_running_box(self) -> None:
+        """The large standalone 'Bot not running' box is removed from dashboard."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert "Bot not running" not in html
+        assert 'id="bot-status-card"' not in html
 
 
-class TestDashboardNavbarStatusPillStaticMarkup:
-    """Static contract for the navbar status pill added in §10.1.1."""
+class TestNavbarStatusPill:
+    """Static contract for the navbar status pill."""
 
     def test_navbar_status_pill_exists(self) -> None:
         """The topbar has a compact status pill badge."""
@@ -68,8 +68,32 @@ class TestDashboardNavbarStatusPillStaticMarkup:
         assert "kite" in html.lower()
 
 
+class TestChartGrid:
+    """Static contract for the user-defined chart grid."""
+
+    def test_chart_grid_exists(self) -> None:
+        """The dashboard has a chart grid container."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="chart-grid"' in html
+
+    def test_chart_add_button_exists(self) -> None:
+        """The dashboard has a + button to add charts."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="chart-add-btn"' in html
+        assert "+" in html.split('id="chart-add-btn"', 1)[1].split(">", 1)[1].split("<", 1)[0]
+
+    def test_chart_grid_has_no_hardcoded_charts(self) -> None:
+        """The chart grid starts empty (no hardcoded ATOM, UNI, LTC, BCH)."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        grid = html.split('id="chart-grid"', 1)[1].split("</div>", 1)[0]
+        assert "ATOM" not in grid
+        assert "UNI" not in grid
+        assert "LTC" not in grid
+        assert "BCH" not in grid
+
+
 class TestDashboardHeroJavaScript:
-    """JavaScript contract for the hero section."""
+    """JavaScript contract for the dashboard hero/alert tokens."""
 
     def test_refresh_dashboard_hero_exists(self) -> None:
         """app.js has a refreshDashboardHero function."""
@@ -82,18 +106,11 @@ class TestDashboardHeroJavaScript:
         fn = js.split("async function refreshDashboardHero", 1)[1].split("\n}", 1)[0]
         assert "/api/dashboard/hero" in fn
 
-    def test_refresh_dashboard_hero_in_dashboard_timer(self) -> None:
+    def test_refresh_dashboard_hero_in_timer(self) -> None:
         """The dashboard timer calls refreshDashboardHero."""
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         timer = js.split("function startDashboardTimer", 1)[1].split("\n}", 1)[0]
         assert "refreshDashboardHero" in timer
-
-    def test_render_dashboard_hero_populates_tokens(self) -> None:
-        """renderDashboardHero populates alert token elements."""
-        js = (STATIC / "app.js").read_text(encoding="utf-8")
-        assert "function renderDashboardHero" in js
-        render = js.split("function renderDashboardHero", 1)[1].split("\n}", 1)[0]
-        assert "alert-token" in render
 
     def test_no_innerHTML_sinks_in_app_js(self) -> None:
         """app.js must not use innerHTML (alerts-only enforcement)."""
@@ -102,7 +119,7 @@ class TestDashboardHeroJavaScript:
 
 
 class TestDashboardHeroCSS:
-    """CSS contract for the hero section."""
+    """CSS contract for the dashboard hero."""
 
     def test_dashboard_hero_css_exists(self) -> None:
         """styles.css has dashboard-hero styles."""
@@ -118,6 +135,16 @@ class TestDashboardHeroCSS:
         """styles.css has navbar status pill styles."""
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
         assert "status-pill" in css or "navbar-status-pill" in css
+
+    def test_chart_grid_css_exists(self) -> None:
+        """styles.css has chart-grid styles."""
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        assert ".chart-grid" in css or "#chart-grid" in css
+
+    def test_chart_card_css_exists(self) -> None:
+        """styles.css has chart-card styles."""
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        assert ".chart-card" in css
 
     def test_sector_radar_css_exists(self) -> None:
         """styles.css has sector-radar styles."""

@@ -888,6 +888,37 @@ function renderDashboardHero(data) {
       projectionItems.appendChild(el);
     });
   }
+
+  // Chart grid
+  const chartGrid = byId("chart-grid");
+  if (chartGrid) {
+    clear(chartGrid);
+    (data.chartGrid || []).forEach(function (chart) {
+      const el = document.createElement("div");
+      el.className = "chart-card";
+      const symSpan = document.createElement("span");
+      symSpan.className = "chart-symbol";
+      symSpan.textContent = chart.symbol || "";
+      el.appendChild(symSpan);
+      const srcSpan = document.createElement("span");
+      srcSpan.className = "chart-source";
+      srcSpan.textContent = chart.source || "";
+      el.appendChild(srcSpan);
+      const priceSpan = document.createElement("span");
+      priceSpan.className = "chart-price";
+      priceSpan.textContent = Number(chart.price || 0).toFixed(2);
+      el.appendChild(priceSpan);
+      const removeBtn = document.createElement("button");
+      removeBtn.className = "chart-remove";
+      removeBtn.type = "button";
+      removeBtn.textContent = "×";
+      removeBtn.onclick = function () {
+        el.remove();
+      };
+      el.appendChild(removeBtn);
+      chartGrid.appendChild(el);
+    });
+  }
 }
 
 function escapeHtml(text) {
@@ -936,6 +967,116 @@ function bindNewsTabs() {
       presets.appendChild(button);
     });
   }
+}
+
+function bindChartGrid() {
+  const btn = byId("chart-add-btn");
+  if (!btn) {
+    return;
+  }
+  btn.addEventListener("click", function () {
+    openChartAddDialog();
+  });
+}
+
+function openChartAddDialog() {
+  const dialog = document.createElement("div");
+  dialog.className = "chart-add-dialog";
+  // Will be built with DOM methods below
+  const overlay = document.createElement("div");
+  overlay.className = "dialog-overlay";
+  const panel = document.createElement("div");
+  panel.className = "dialog-panel";
+
+  const h3 = document.createElement("h3");
+  h3.textContent = "Add Chart";
+  panel.appendChild(h3);
+
+  const form = document.createElement("div");
+  form.className = "dialog-form";
+
+  // Source select
+  const sourceLabel = document.createElement("label");
+  sourceLabel.textContent = "Source";
+  const sourceSelect = document.createElement("select");
+  sourceSelect.className = "dialog-select";
+  ["delayed", "crypto_showcase", "forex"].forEach(function (s) {
+    const opt = document.createElement("option");
+    opt.value = s;
+    opt.textContent = s.replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    sourceSelect.appendChild(opt);
+  });
+  form.appendChild(sourceLabel);
+  form.appendChild(sourceSelect);
+
+  // Symbol input
+  const symLabel = document.createElement("label");
+  symLabel.textContent = "Symbol";
+  const symInput = document.createElement("input");
+  symInput.type = "text";
+  symInput.className = "dialog-input";
+  symInput.placeholder = "e.g. RELIANCE";
+  form.appendChild(symLabel);
+  form.appendChild(symInput);
+
+  // Quantity input
+  const qtyLabel = document.createElement("label");
+  qtyLabel.textContent = "Quantity";
+  const qtyInput = document.createElement("input");
+  qtyInput.type = "number";
+  qtyInput.className = "dialog-input";
+  qtyInput.value = 1;
+  qtyInput.min = 1;
+  qtyInput.max = 10;
+  form.appendChild(qtyLabel);
+  form.appendChild(qtyInput);
+
+  // Buttons
+  const btnBar = document.createElement("div");
+  btnBar.className = "dialog-buttons";
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "button";
+  addBtn.textContent = "Add Chart";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "button button-quiet";
+  cancelBtn.textContent = "Cancel";
+  btnBar.appendChild(addBtn);
+  btnBar.appendChild(cancelBtn);
+  form.appendChild(btnBar);
+
+  panel.appendChild(h3);
+  panel.appendChild(form);
+  overlay.appendChild(panel);
+  dialog.appendChild(overlay);
+  document.body.appendChild(dialog);
+
+  addBtn.onclick = function () {
+    const source = sourceSelect.value;
+    const symbol = symInput.value.trim();
+    const qty = parseInt(qtyInput.value, 10) || 1;
+    if (!symbol) {
+      return;
+    }
+    // Emit event for chart grid to pick up
+    const ev = new CustomEvent("chart-add", {
+      detail: { source: source, symbol: symbol, qty: qty },
+      bubbles: true,
+    });
+    document.dispatchEvent(ev);
+    document.body.removeChild(dialog);
+  };
+
+  cancelBtn.onclick = function () {
+    document.body.removeChild(dialog);
+  };
+
+  overlay.onclick = function (e) {
+    if (e.target === overlay) {
+      document.body.removeChild(dialog);
+    }
+  };
 }
 
 /* ------------------------------------------------------------------ history */
@@ -1117,7 +1258,38 @@ function init() {
   newsCache = cachedNews(newsRegion);
   bindHistoryControls();
   bindNewsTabs();
+  bindChartGrid();
   bindMarketSignalControls();
+  document.addEventListener("chart-add", function (ev) {
+    const d = ev.detail;
+    const chartGrid = byId("chart-grid");
+    if (!chartGrid) {
+      return;
+    }
+    const el = document.createElement("div");
+    el.className = "chart-card";
+    const symSpan = document.createElement("span");
+    symSpan.className = "chart-symbol";
+    symSpan.textContent = d.symbol || "";
+    el.appendChild(symSpan);
+    const srcSpan = document.createElement("span");
+    srcSpan.className = "chart-source";
+    srcSpan.textContent = d.source || "";
+    el.appendChild(srcSpan);
+    const priceSpan = document.createElement("span");
+    priceSpan.className = "chart-price";
+    priceSpan.textContent = "--.--";
+    el.appendChild(priceSpan);
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "chart-remove";
+    removeBtn.type = "button";
+    removeBtn.textContent = "×";
+    removeBtn.onclick = function () {
+      el.remove();
+    };
+    el.appendChild(removeBtn);
+    chartGrid.appendChild(el);
+  });
   const botPrev = byId("bot-alerts-prev");
   const botNext = byId("bot-alerts-next");
   if (botPrev) { botPrev.addEventListener("click", function () { if (botAlertsPage > 1) { loadBotAlerts(botAlertsPage - 1); } }); }

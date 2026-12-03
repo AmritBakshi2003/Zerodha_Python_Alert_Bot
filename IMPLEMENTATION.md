@@ -2722,50 +2722,84 @@ cherry-pick from this register with failing-first tests per phase.
 ### 10.1 Dashboard UI & Layout Architecture (mission-control command center)
 
 The current dashboard is a vertical, scroll-heavy feed with two alert areas
-(bot alerts / market signals) and a news section. The goal of this phase is to
-redesign it into a command center where all high-value intelligence sits above
-the fold.
+(bot alerts / market signals) and a news section. The dashboard will be
+redesigned into a command center where high-value intelligence sits above the
+fold, laid out side-by-side instead of stacked vertically.
 
-**10.1.1 Global Top Navbar (Status Pill)**
-- Replace the large standalone "Bot not running" box with a compact status badge
-  in the top navigation bar:
-  `● Bot: offline · Kite: off` (or `● Bot: live · Telegram + Slack alongside
-  Today: X Buys / Y Sells` when active).
-- Clicking the badge opens quick controls: 1-click copy for `kite-alerts run`,
-  connection status, notification channel indicators.
+**10.1.1 Top Bar — Minimal Status (replaces "Bot not running" box)**
 
-**10.1.2 Tier 1 — Unified Hero Section (Above the Fold)**
-- **Top Strip (Tokenized Alert Rows):** Compact horizontal bar displaying
-  4–5 clickable alert tokens without scrolling:
-  `[BUY] BANKNIFTY · 51,420 · 14:10`, `[SELL] ETH · 1,678.89 · 19:20`.
-  Clicking any token jumps straight to `#/chart` pre-loaded with that symbol.
-- **Main Hero Body (3-Column Prediction Engine):**
-  1. **Sector & Investment Scope Radar:** Ranks sectors (Banking/RBI, Auto,
-     Energy, Crypto) by aggregating sentiment and source authenticity weights
-     from India & World RSS feeds.
-  2. **High-Potential Watchlist Picks:** Scores symbols (0–100) using multi-factor
-     confluence across chart indicators (EMA, RSI, MACD, ORB, OI) plus matched
-     news catalysts.
-  3. **EOD Projected Point Move:** Displays ATR-scaled volatility ranges
-     (e.g., MARUTI: +65 to +110 pts) rather than fragile single-number targets,
-     tagged with a `MODEL ESTIMATE` guardrail badge.
+- The navbar status pill (`● Bot: offline · Kite: off`) already shows bot state.
+- The dashboard top area will NOT duplicate this. It will show a compact header:
+  `Today's Alerts` on the left, `Bot: offline` on the right (small badge).
+- No large status box. No redundant "Bot not running" card.
 
-**10.1.3 Tier 2 — Lower Page Verification Feeds (unchanged in scope)**
-- Market Signals (Delayed NSE / Crypto showcase) and Market & Industry News
-  (India / World) remain directly below the Hero section as the raw data layer,
-  with pagination retained (M8).
+**10.1.2 Left Side — Today's Alerts (Alert History Section)**
 
-**10.1.4 Failing-first contract**
-- Static test: `index.html` contains `#dashboard-hero`, `.alert-token`, `.hero-hero`
-  (3 columns), `.sector-radar`, `.watchlist-picks`, `.eod-projection`.
+- Replaces the old "Today's market signals" title with `Today's Alerts`.
+- Shows recent alert tokens horizontally (clickable → navigates to chart).
+- Each token: `[BUY/SIDE] SYMBOL @ PRICE · TIME · SOURCE`.
+- Clicking a token jumps to `#/chart?symbol=...` pre-loaded with that symbol.
+- Max 5 tokens visible, scrollable if more.
+
+**10.1.3 Right Side — Bot Alerts**
+
+- Shows bot status and count: `0 buys · 0 sells` with date.
+- Compact card, read-only, no bot controls here (bot runs separately).
+
+**10.1.4 User-Defined Chart Grid (+ Button)**
+
+- Replaces hardcoded chart list (ATOM, UNI, LTC, BCH).
+- Empty grid initially with a `+` button to add charts.
+- Clicking `+` opens a popout dialog:
+  1. Source selector: Delayed NSE, Crypto showcase, Forex, etc.
+  2. Symbol picker (filtered by selected source).
+  3. Quantity picker: "How many charts?" (1-N).
+  4. "Add chart" → renders chart cards in the grid.
+- User can build any combination: 2 Delayed NSE + 4 Crypto + 2 Forex, etc.
+- Each chart card has a remove button.
+
+**10.1.5 Professional Prediction Columns (3 Columns)**
+
+Replaces the generic box panels with professional prediction panels:
+
+- **Sector & Investment Scope Radar:** Ranks sectors by sentiment and source
+  authenticity from RSS feeds. Professional card styling, not generic boxes.
+- **High-Potential Watchlist Picks:** Scores symbols (0–100) using multi-factor
+  confluence across chart indicators (EMA, RSI, MACD, ORB, OI) plus news.
+- **EOD Projected Point Move:** ATR-scaled volatility ranges tagged with
+  `MODEL ESTIMATE` guardrail badge.
+
+**10.1.6 Interactive Question Flow (Prediction Connected)**
+
+When user adds a chart or selects symbols, a popout asks:
+1. "What's your primary goal?" → Scalp trade / Swing hold / Long-term invest / Monitoring
+2. "Risk tolerance?" → Conservative / Moderate / Aggressive
+3. "Timeframe?" → Intraday / Daily / Weekly
+
+Answers feed into prediction model confidence thresholds and indicator weights.
+
+**10.1.5 Full App Awareness**
+
+- Reads `KITE_ALERTS_PREDICTION_PROFILES` setting.
+- Shows which alert sources are opted-in.
+- Displays active model lanes (NSE model, Crypto model).
+- Shows data source status (live vs delayed).
+- Alert history insights: win rate per symbol, avg point move vs projected.
+
+### 10.2 Failing-First Contract (Dashboard Redesign)
+
+- Static test: `index.html` contains `#today-alerts`, `#bot-alerts-panel`,
+  `.alert-token`, `#chart-grid`, `.chart-add-btn`, `#prediction-hero`.
 - JS test: `refreshDashboardHero()` calls `GET /api/dashboard/hero` and renders
-  5 alert tokens max, 3 sectors max, 3 picks max.
-- CSS test: `.navbar-status-pill`, `.dashboard-hero`, `.alert-token` present in
-  `styles.css`; no `innerHTML` sinks in `app.js` (alerts-only scanner stays
-  green).
-- E2E: Clicking an alert token navigates to `#/chart` with symbol pre-loaded.
+  alert tokens, sectors, picks, projections.
+- JS test: Chart grid `+` button opens dialog with source/symbol/quantity fields.
+- CSS test: `.navbar-status-pill`, `.dashboard-hero`, `.alert-token`,
+  `.chart-grid`, `.chart-card`, `.prediction-column` present in `styles.css`.
+- No `innerHTML` sinks in `app.js`.
+- E2E: Clicking an alert token navigates to `#/chart?symbol=...`.
+- E2E: Clicking `+` opens dialog; selecting source/symbol adds chart card.
 
-### 10.2 Self-Learning Prediction Engine (LightGBM + SQLite)
+### 10.3 Self-Learning Prediction Engine (LightGBM + SQLite)
 
 Instead of relying on static indicator rules, this phase builds a continuous
 4-step daily learning loop on top of the existing 5-signal backend
