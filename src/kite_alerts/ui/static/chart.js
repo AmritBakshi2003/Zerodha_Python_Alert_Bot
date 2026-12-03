@@ -40,6 +40,7 @@ const KEYS = {
   type: "kiteAlertsChartType",
   indicators: "kiteAlertsChartIndicators",
   log: "kiteAlertsChartLog",
+  watchlist: "kiteAlertsWatchlist",
 };
 
 const SOURCE_IDS = ["nse_live", "nse_delayed", "forex", "crypto_showcase", "demo", "kite_live"];
@@ -121,6 +122,23 @@ function store(key, value) {
   } catch (error) {
     /* Private mode still works; remembering is a convenience, not a requirement. */
   }
+}
+
+function watchlistStorageKey(sourceId) {
+  return KEYS.watchlist + "_" + sourceId;
+}
+
+function loadWatchlistFromStorage(sourceId) {
+  try {
+    const raw = window.localStorage.getItem(watchlistStorageKey(sourceId));
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+function saveWatchlistToStorage(sourceId, symbols) {
+  try {
+    window.localStorage.setItem(watchlistStorageKey(sourceId), JSON.stringify(symbols));
+  } catch { /* private mode */ }
 }
 
 function loadPreferences() {
@@ -1101,6 +1119,8 @@ async function toggleChartWatchlist() {
   } else {
     state.watchlistSymbols.push(symbol);
   }
+  // Persist to localStorage immediately
+  saveWatchlistToStorage(requestedSource, state.watchlistSymbols);
   updateWatchlistButton();
   
   button.disabled = true;
@@ -1141,18 +1161,23 @@ async function toggleChartWatchlist() {
 
 async function loadWatchlist() {
   const requestedSource = state.source;
+  // Local-first: immediate render from localStorage
+  state.watchlistSymbols = loadWatchlistFromStorage(requestedSource);
+  renderWatchlist({ items: state.watchlistSymbols.map(function (s) { return { symbol: s }; }) });
+  // Best-effort server sync (for local deployments with writable filesystem)
   try {
     const data = await api("/api/chart/watchlist?source=" + encodeURIComponent(requestedSource));
     if (requestedSource !== state.source) {
       return;
     }
-    renderWatchlist(data);
-  } catch (error) {
-    if (requestedSource === state.source) {
-      byId("watchlist-status").textContent = error.message;
-      updateWatchlistButton();
+    const serverSymbols = (data.items || []).map(function (r) { return r.symbol; });
+    const merged = [...new Set([...state.watchlistSymbols, ...serverSymbols])];
+    if (merged.length !== state.watchlistSymbols.length) {
+      state.watchlistSymbols = merged;
+      saveWatchlistToStorage(requestedSource, merged);
+      renderWatchlist(data);
     }
-  }
+  } catch { /* ignore server errors on Vercel / read-only deployments */ }
 }
 
 async function addWatchlist() {
@@ -1162,28 +1187,38 @@ async function addWatchlist() {
     byId("watchlist-status").textContent = "Type an NSE symbol such as NSE:INFY.";
     return;
   }
+  // Optimistic local update
+  if (state.watchlistSymbols.indexOf(symbol) === -1) {
+    state.watchlistSymbols.push(symbol);
+    saveWatchlistToStorage(state.source, state.watchlistSymbols);
+    renderWatchlist({ items: state.watchlistSymbols.map(function (s) { return { symbol: s }; }) });
+  }
+  input.value = "";
+  // Best-effort server sync
   try {
-    renderWatchlist(await api("/api/chart/watchlist", {
+    const data = await api("/api/chart/watchlist", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ source: state.source, symbol: symbol }),
-    }));
-    input.value = "";
-  } catch (error) {
-    byId("watchlist-status").textContent = error.message;
-  }
+    });
+    renderWatchlist(data);
+  } catch { /* ignore server errors on Vercel */ }
 }
 
 async function removeWatchlist(symbol) {
+  // Optimistic local update
+  state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s !== symbol; });
+  saveWatchlistToStorage(state.source, state.watchlistSymbols);
+  renderWatchlist({ items: state.watchlistSymbols.map(function (s) { return { symbol: s }; }) });
+  // Best-effort server sync
   try {
-    renderWatchlist(await api("/api/chart/watchlist", {
+    const data = await api("/api/chart/watchlist", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ source: state.source, symbol: symbol }),
-    }));
-  } catch (error) {
-    byId("watchlist-status").textContent = error.message;
-  }
+    });
+    renderWatchlist(data);
+  } catch { /* ignore server errors on Vercel */ }
 }
 
 /* ---------------------------------------------------------------------- clock */
