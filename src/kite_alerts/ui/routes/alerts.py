@@ -336,6 +336,14 @@ def alerts_router(context: UiContext) -> APIRouter:
             "available": page_result.available,
         }
 
+    @router.get("/api/alerts/insights")
+    def alert_insights() -> dict[str, Any]:
+        """Alert history insights: win rate per symbol, avg move vs projected.
+
+        Returns graded alert statistics for symbols with eod_atr_multiple data.
+        """
+        return context.history.alert_insights()
+
     @router.get("/api/ui-alerts")
     def ui_alerts(
         source: Annotated[str | None, Query(max_length=32)] = None,

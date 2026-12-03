@@ -597,6 +597,44 @@
               <span id="history-page" class="muted small"></span>
               <button type="button" id="history-next" class="button button-quiet" disabled>Next</button>
             </div>
+
+            <section class="alert-insights" id="alert-insights" aria-labelledby="insights-title">
+              <div class="alert-area-head">
+                <h2 class="subhead" id="insights-title">Alert History Insights</h2>
+                <p class="muted small" id="insights-note">
+                  Win rates and projected vs actual moves for graded alerts (EOD ATR multiple).
+                </p>
+              </div>
+              <div class="insights-summary" id="insights-summary">
+                <div class="insight-card">
+                  <span class="insight-label">Overall Win Rate</span>
+                  <span class="insight-value" id="insight-win-rate">—</span>
+                </div>
+                <div class="insight-card">
+                  <span class="insight-label">Total Graded Alerts</span>
+                  <span class="insight-value" id="insight-graded">—</span>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <caption>Per-symbol alert performance (graded alerts only)</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Symbol</th>
+                      <th scope="col">Total</th>
+                      <th scope="col">Wins</th>
+                      <th scope="col">Losses</th>
+                      <th scope="col">Win Rate</th>
+                      <th scope="col">Avg ATR Multiple</th>
+                      <th scope="col">Avg Projected Move</th>
+                      <th scope="col">Avg Actual Move</th>
+                    </tr>
+                  </thead>
+                  <tbody id="insights-body"></tbody>
+                </table>
+              </div>
+              <p class="muted" id="insights-empty">No graded alerts yet.</p>
+            </section>
           </section>
 
           <!-- ----------------------------------------------------------- settings -->
