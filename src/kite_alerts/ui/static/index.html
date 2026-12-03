@@ -109,6 +109,14 @@
                 <label class="control" for="chart-source">Source
                   <select id="chart-source"></select>
                 </label>
+                <div class="symbol-suggest-wrap">
+                  <label class="control" for="chart-symbol-search">Find symbol
+                    <input type="search" id="chart-symbol-search" maxlength="60"
+                           placeholder="Type e.g. MA or M&amp;M" autocomplete="off">
+                  </label>
+                  <ul class="symbol-suggestions" id="chart-symbol-suggestions"
+                      role="listbox" aria-label="Symbol suggestions" hidden></ul>
+                </div>
                 <label class="control" for="chart-symbol">Symbol
                   <select id="chart-symbol"></select>
                 </label>

@@ -463,9 +463,36 @@ async function loadSymbols() {
     return;
   }
   state.symbolRetries = 0;
-  clear(select);
   state.symbols = data.symbols || [];
-  state.symbols.forEach(function (info) {
+  renderSymbolOptions();
+  renderSuggestions();
+  const chosen = state.symbols.filter(function (info) {
+    return info.symbol === state.symbol && info.supported;
+  })[0] || state.symbols.filter(function (info) { return info.supported; })[0];
+  state.symbol = chosen ? chosen.symbol : "";
+  byId("chart-symbol").value = state.symbol;
+  savePreferences();
+}
+
+/* Filter the full NSE universe by symbol, company name or ISIN. */
+function symbolMatches(info, query) {
+  if (!query) {
+    return true;
+  }
+  return (info.symbol + " " + info.label + " " + (info.provider_symbol || ""))
+    .toLowerCase()
+    .indexOf(query) >= 0;
+}
+
+function renderSymbolOptions() {
+  const select = byId("chart-symbol");
+  const search = byId("chart-symbol-search");
+  const query = search ? search.value.trim().toLowerCase() : "";
+  const keep = state.symbol;
+  clear(select);
+  state.symbols.filter(function (info) {
+    return symbolMatches(info, query);
+  }).forEach(function (info) {
     const option = document.createElement("option");
     option.value = info.symbol;
     option.textContent = info.supported ? info.label : info.label + " (unavailable)";
@@ -475,12 +502,108 @@ async function loadSymbols() {
     }
     select.appendChild(option);
   });
-  const chosen = state.symbols.filter(function (info) {
-    return info.symbol === state.symbol && info.supported;
-  })[0] || state.symbols.filter(function (info) { return info.supported; })[0];
-  state.symbol = chosen ? chosen.symbol : "";
-  select.value = state.symbol;
+  if (keep && Array.prototype.some.call(select.options, function (option) {
+    return option.value === keep;
+  })) {
+    select.value = keep;
+  }
+}
+
+/* Type-ahead box: suggestions appear while typing, one match at a time. */
+const SUGGESTION_LIMIT = 12;
+let suggestionIndex = -1;
+
+function suggestionMatches() {
+  const input = byId("chart-symbol-search");
+  const query = input ? input.value.trim().toLowerCase() : "";
+  if (!query) {
+    return [];
+  }
+  return state.symbols.filter(function (info) {
+    return symbolMatches(info, query);
+  }).slice(0, SUGGESTION_LIMIT);
+}
+
+function renderSuggestions() {
+  const box = byId("chart-symbol-suggestions");
+  if (!box) {
+    return;
+  }
+  clear(box);
+  const matches = suggestionMatches();
+  if (!matches.length) {
+    show(box, false);
+    return;
+  }
+  matches.forEach(function (info, index) {
+    const item = document.createElement("li");
+    item.className = "symbol-suggestion" + (index === suggestionIndex ? " is-active" : "");
+    item.setAttribute("role", "option");
+    item.appendChild(make("span", "suggest-symbol", info.symbol));
+    item.appendChild(make("span", "suggest-name", info.label));
+    item.addEventListener("mousedown", function (event) {
+      event.preventDefault();
+      chooseSuggestion(info);
+    });
+    box.appendChild(item);
+  });
+  show(box, true);
+}
+
+function chooseSuggestion(info) {
+  const input = byId("chart-symbol-search");
+  const select = byId("chart-symbol");
+  const box = byId("chart-symbol-suggestions");
+  if (!info.supported || !select) {
+    return;
+  }
+  if (input) {
+    input.value = info.symbol;
+  }
+  if (box) {
+    show(box, false);
+  }
+  suggestionIndex = -1;
+  state.symbol = info.symbol;
+  select.value = info.symbol;
   savePreferences();
+  loadChart();
+}
+
+function bindSymbolSuggestions() {
+  const input = byId("chart-symbol-search");
+  const box = byId("chart-symbol-suggestions");
+  if (!input || !box) {
+    return;
+  }
+  input.addEventListener("input", function () {
+    suggestionIndex = -1;
+    renderSymbolOptions();
+    renderSuggestions();
+  });
+  input.addEventListener("keydown", function (event) {
+    const matches = suggestionMatches();
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      suggestionIndex = Math.min(suggestionIndex + 1, matches.length - 1);
+      renderSuggestions();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      suggestionIndex = Math.max(suggestionIndex - 1, 0);
+      renderSuggestions();
+    } else if (event.key === "Enter" && matches.length) {
+      event.preventDefault();
+      chooseSuggestion(matches[suggestionIndex >= 0 ? suggestionIndex : 0]);
+    } else if (event.key === "Escape") {
+      show(box, false);
+      suggestionIndex = -1;
+    }
+  });
+  input.addEventListener("blur", function () {
+    window.setTimeout(function () {
+      show(box, false);
+    }, 150);
+  });
 }
 
 /* -------------------------------------------------------------------- chart */
@@ -1620,6 +1743,7 @@ function updateAlertButton() {
 }
 
 function bindControls() {
+  bindSymbolSuggestions();
   const enableAlerts = byId("chart-alert-enable");
   if (enableAlerts) {
     enableAlerts.addEventListener("click", toggleChartAlerts);
