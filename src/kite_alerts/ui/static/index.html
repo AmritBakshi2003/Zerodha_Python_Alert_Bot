@@ -252,46 +252,34 @@
               <p class="page-note">Refreshes every few seconds while this page is open.</p>
             </div>
 
-            <div class="status-grid">
-              <article class="card status-card" id="status-card">
+            <!-- Unified Bot Alerts tile: status + delivered alerts + counter -->
+            <section id="bot-alerts-tile" class="bot-alerts-tile" aria-labelledby="bot-alerts-title">
+              <div class="bot-alerts-header">
+                <h2 class="subhead" id="bot-alerts-title">Bot Alerts</h2>
+                <button type="button" id="status-refresh" class="button button-quiet button-small bot-alerts-refresh">Refresh status</button>
+              </div>
+              <div class="bot-status-row" aria-live="polite">
                 <p class="status-dot" id="bot-status-dot" data-state="stopped" aria-hidden="true"></p>
-                <div aria-live="polite">
-                  <h2 id="bot-status-label">Checking…</h2>
-                  <p class="muted" id="bot-status-detail">Looking for the bot's health check.</p>
-                  <p class="small muted" id="bot-status-checked"></p>
-                </div>
-                <button type="button" id="status-refresh" class="button button-quiet">Refresh status</button>
-              </article>
-
-            <p class="notice" id="notification-warning" role="status" hidden></p>
-
-            <div class="dashboard-top-row">
-              <!-- Left side: Today's Alerts -->
-              <section id="today-alerts" class="alert-section today-alerts">
-                <div class="alert-section-head">
-                  <h2 class="subhead" id="today-alerts-title">Today's Alerts</h2>
-                </div>
-                <div class="alert-tokens" id="alert-tokens" role="region" aria-label="Latest alert tokens">
-                  <!-- Token rows injected by refreshDashboardHero() -->
-                </div>
-                <p class="muted small" id="today-alerts-empty" hidden>No alerts today.</p>
-              </section>
-
-              <!-- Right side: Bot Alerts -->
-              <section id="bot-alerts-panel" class="alert-section bot-alerts">
-                <div class="alert-section-head">
-                  <h2 class="subhead" id="bot-alerts-title">Bot Alerts</h2>
-                </div>
-                <p class="counts">
+                <p class="bot-status-line">
+                  <strong id="bot-status-label">Checking…</strong>
+                  <span class="muted" id="bot-status-detail">Looking for the bot's health check.</span>
+                  <span class="small muted" id="bot-status-checked"></span>
+                </p>
+                <p class="counts bot-alerts-counts">
                   <span class="count count-buy"><span id="count-buys">0</span>
                     <span class="count-label">buys</span></span>
                   <span class="count count-sell"><span id="count-sells">0</span>
                     <span class="count-label">sells</span></span>
+                  <span class="small muted" id="counts-date"></span>
                 </p>
-                <p class="small muted" id="counts-date"></p>
-                <ul class="alert-feed" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
-              </section>
-            </div>
+              </div>
+
+              <ul class="bot-alerts-list" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts">
+                <li class="bot-alerts-empty muted small" id="feed-empty" hidden></li>
+              </ul>
+            </section>
+
+            <p class="notice" id="notification-warning" role="status" hidden></p>
 
             <!-- Chart Grid with + Button -->
             <section id="chart-grid-section" class="chart-grid-section">

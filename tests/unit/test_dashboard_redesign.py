@@ -14,6 +14,7 @@ Layout:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import kite_alerts
@@ -24,33 +25,65 @@ STATIC = Path(kite_alerts.__file__).parent / "ui" / "static"
 class TestDashboardLayout:
     """Static contract for the dashboard layout."""
 
-    def test_today_alerts_section_exists(self) -> None:
-        """The dashboard has a Today's Alerts section on the left."""
+    def test_bot_alerts_tile_exists(self) -> None:
+        """The dashboard has a single full-width Bot Alerts tile."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert 'id="today-alerts"' in html
+        assert 'id="bot-alerts-tile"' in html
+        assert 'class="bot-alerts-tile' in html
 
-    def test_bot_alerts_section_exists(self) -> None:
-        """The dashboard has a Bot Alerts section on the right."""
+    def test_no_today_alerts_section(self) -> None:
+        """Today's Alerts (labelled crypto tokens) is removed from the top area."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert 'id="bot-alerts-panel"' in html
+        assert 'id="today-alerts"' not in html
+        assert 'id="alert-tokens"' not in html
 
-    def test_today_alerts_is_left_of_bot_alerts(self) -> None:
-        """Today's Alerts section appears before Bot Alerts section in HTML."""
+    def test_bot_alerts_tile_has_status_refresh_button(self) -> None:
+        """Refresh status button exists inside the tile."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        today_pos = html.index('id="today-alerts"')
-        bot_pos = html.index('id="bot-alerts-panel"')
-        assert today_pos < bot_pos
+        assert 'id="status-refresh"' in html
 
-    def test_no_today_market_signals_title(self) -> None:
-        """The 'Today's market signals' title is removed (renamed for prediction system)."""
+    def test_refresh_button_is_on_bot_alerts_title_line(self) -> None:
+        """Refresh status is on the Bot Alerts title row (top-right)."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert "Today's market signals" not in html
+        header = html.split('class="bot-alerts-header"', 1)[1].split("</div>", 1)[0]
+        assert 'id="bot-alerts-title"' in header
+        assert 'id="status-refresh"' in header
+
+    def test_status_dot_is_on_bot_not_running_line(self) -> None:
+        """The status dot shares the status line with the bot status label."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        row = html.split('class="bot-status-row"', 1)[1].split("</div>", 1)[0]
+        assert 'id="bot-status-dot"' in row
+        assert 'id="bot-status-label"' in row
+
+    def test_counts_are_on_status_line(self) -> None:
+        """Buy/sell counts sit right-aligned on the bot status line."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        row = html.split('class="bot-status-row"', 1)[1].split("</div>", 1)[0]
+        assert 'id="count-buys"' in row
+        assert 'id="count-sells"' in row
+        assert 'id="counts-date"' in row
+
+    def test_alert_feed_reserves_space_for_five(self) -> None:
+        """CSS reserves visible space for up to five compact alert boxes."""
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        assert re.search(r"\.bot-alerts-list\s*\{[^}]*min-height", css)
+        assert ".bot-alert-row" in css
+
+    def test_bot_alerts_tile_has_feed_and_counts(self) -> None:
+        """The tile contains an alert feed and buy/sell counters."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="alert-feed"' in html
+        assert 'id="count-buys"' in html
+        assert 'id="count-sells"' in html
+        assert 'id="counts-date"' in html
 
     def test_no_standalone_bot_not_running_box(self) -> None:
-        """The large standalone 'Bot not running' box is removed from dashboard."""
+        """The old standalone 'Checking…' status card is folded into the tile."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert "Bot not running" not in html
         assert 'id="bot-status-card"' not in html
+        assert 'class="status-grid"' not in html
+        assert 'class="dashboard-top-row"' not in html
 
 
 class TestNavbarStatusPill:

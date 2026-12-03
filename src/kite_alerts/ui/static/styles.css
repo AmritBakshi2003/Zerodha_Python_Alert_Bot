@@ -1503,3 +1503,93 @@ code {
   background: #6b7280;
 }
 .navbar-status-pill .status-pill-dot.is-live { background: var(--buy); }
+\
+
+
+/* ---------------------------------------------------------------------------
+ * Unified Bot Alerts tile - full-width, compact, single glance.
+ * Header: status + Refresh on the right. Body: <=5 delivered alerts.
+ * Footer: buys/sells counter + date, left aligned.
+ * ------------------------------------------------------------------------- */
+.bot-alerts-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.45rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.bot-alerts-tile.is-stopped { border-left: 4px solid var(--sell); }
+.bot-alerts-tile.is-running { border-left: 4px solid var(--buy); }
+
+.bot-alerts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.bot-alerts-header h2 { margin: 0; font-size: 1.05rem; }
+.bot-alerts-refresh { margin-left: auto; flex: 0 0 auto; }
+
+/* Status dot sits on the SAME line as "Bot not running". */
+.bot-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bot-status-row .status-dot { margin-top: 0; flex: 0 0 auto; }
+.bot-status-line {
+  margin: 0;
+  font-size: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Counters on the status line, right-aligned against the tile's right edge. */
+.bot-alerts-counts {
+  margin: 0 0 0 auto;
+  gap: 0.9rem;
+  align-items: baseline;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.bot-alerts-counts .count { font-size: 1rem; }
+.bot-alerts-counts .count-label { font-size: 0.75rem; }
+
+/* Always reserve room for five compact alert boxes (left aligned). */
+.bot-alerts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  min-height: 8rem;
+}
+.bot-alert-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.bot-alert-time { color: var(--muted); }
+.bot-alert-symbol { font-weight: 700; letter-spacing: 0.01em; }
+.bot-alert-price { color: var(--text); }
+.bot-alerts-empty { margin: 0; }
+
+@media (max-width: 720px) {
+  .bot-alerts-header { flex-wrap: wrap; }
+  .bot-alerts-refresh { margin-left: 0; }
+}
