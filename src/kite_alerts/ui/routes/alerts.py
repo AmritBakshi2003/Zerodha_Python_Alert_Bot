@@ -21,6 +21,29 @@ if TYPE_CHECKING:
     from ..app import UiContext
 
 
+def _pair_symbol_supported(source: str, symbol: str, default_symbols: set[str]) -> bool:
+    """Whether a source:symbol pair may be opted into from the Chart page.
+
+    NSE lanes use the full bundled universe (via the same resolver the chart
+    uses); crypto/forex keep their fixed universes. Other sources fall back to
+    the configured set. This never decides alert *delivery* — it only validates
+    the opt-in.
+    """
+    if source in {"nse_delayed", "nse_live", "nse_model"}:
+        from ..chart.symbols import is_safe_symbol, resolve_nse_symbol
+
+        return is_safe_symbol(symbol) and bool(resolve_nse_symbol(symbol).supported)
+    if source in {"crypto_showcase", "crypto_model"}:
+        from ..chart.symbols import crypto_symbols
+
+        return symbol in {info.symbol for info in crypto_symbols()}
+    if source == "forex":
+        from ..chart.symbols import resolve_forex_symbol
+
+        return bool(resolve_forex_symbol(symbol).supported)
+    return symbol in default_symbols
+
+
 def _compute_sector_radar(news_store: Any) -> list[dict[str, Any]]:
     """Compute sector scores from news sentiment and ticker mentions."""
     if news_store is None:
@@ -234,7 +257,7 @@ def alerts_router(context: UiContext) -> APIRouter:
         if source not in SOURCE_PROFILES or source == "kite_live":
             raise HTTPException(status_code=422, detail="labelled source required")
         if symbol:
-            if symbol not in set(context._source_symbols(source)):
+            if not _pair_symbol_supported(source, symbol, set(context._source_symbols(source))):
                 raise HTTPException(status_code=422, detail="unsupported symbol for this source")
             if enabled:
                 context.enable_alert_pair(source, symbol)
