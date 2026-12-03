@@ -88,6 +88,9 @@ dev = [
   "playwright>=1.40,<2",
   # TOML parsing for the Vercel config tests; `tomllib` is Python 3.11+.
   "tomli>=2.0; python_version < '3.11'",
+  # Optional ML deps for type checking (retrain_nightly uses LightGBM)
+  "lightgbm>=4.0,<5",
+  "scikit-learn>=1.3,<2",
 ]
 
 [project.scripts]
