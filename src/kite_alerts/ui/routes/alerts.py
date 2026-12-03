@@ -322,6 +322,71 @@ def alerts_router(context: UiContext) -> APIRouter:
             "offset": offset,
         }
 
+    @router.get("/api/dashboard/hero")
+    def dashboard_hero() -> dict[str, Any]:
+        """Hero dashboard data: alert tokens, sector radar, watchlist picks, EOD projection."""
+        store = context.ui_alert_store
+        rows: list[dict[str, Any]] = store.recent(limit=50) if store is not None else []
+
+        # Alert tokens - newest first, limited to 5
+        alert_tokens = []
+        for row in rows[:5]:
+            alert_tokens.append(
+                {
+                    "source": str(row.get("source", "")),
+                    "symbol": str(row.get("symbol", "")),
+                    "side": str(row.get("side", "")),
+                    "price": float(row.get("price", 0) or 0),
+                    "ts": str(row.get("ts", ""))[:16],
+                    "badge": str(row.get("badge", "")),
+                }
+            )
+
+        # Sector radar - aggregate by source/market
+        sector_map: dict[str, int] = {}
+        for row in rows:
+            source = str(row.get("source", ""))
+            market = str(row.get("market", ""))
+            key = source if source else market
+            if key:
+                sector_map[key] = sector_map.get(key, 0) + 1
+        sectors = [
+            {"name": name, "score": score}
+            for name, score in sorted(sector_map.items(), key=lambda x: -x[1])[:3]
+        ]
+
+        # Watchlist picks - top symbols by alert count
+        symbol_map: dict[str, int] = {}
+        for row in rows:
+            sym = str(row.get("symbol", ""))
+            if sym:
+                symbol_map[sym] = symbol_map.get(sym, 0) + 1
+        picks = [
+            {"symbol": sym, "score": score}
+            for sym, score in sorted(symbol_map.items(), key=lambda x: -x[1])[:3]
+        ]
+
+        # EOD projection - ATR-scaled ranges (placeholder using price ± ATR estimate)
+        projections = []
+        for row in rows[:3]:
+            sym = str(row.get("symbol", ""))
+            price = float(row.get("price", 0) or 0)
+            if price > 0:
+                atr_multiple = price * 0.02  # 2% ATR estimate
+                projections.append(
+                    {
+                        "symbol": sym,
+                        "range": f"{price - atr_multiple:.0f} to {price + atr_multiple:.0f}",
+                    }
+                )
+
+        return {
+            "alert_tokens": alert_tokens,
+            "sectors": sectors,
+            "picks": picks,
+            "projections": projections,
+        }
+
     @router.delete("/api/ui-alerts/market-signals", dependencies=[Depends(guard)])
     def clear_market_signals(
         request: Request,

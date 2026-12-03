@@ -85,6 +85,7 @@ function startDashboardTimer() {
       refreshMarketSignals();
       refreshNews();
       refreshDiagnostics();
+      refreshDashboardHero();
     }
   }, 5000);
 }
@@ -129,7 +130,7 @@ function showPage(route, focus) {
   });
   
   byId("topbar-title").textContent = TITLES[route];
-  document.title = "Kite Alerts — " + TITLES[route];
+  document.title = "Kite Alerts â€” " + TITLES[route];
   
   // Restore scroll position or scroll to top
   if (savedScroll) {
@@ -143,6 +144,8 @@ function showPage(route, focus) {
     refreshBotAlerts();
     refreshMarketSignals();
     refreshNews();
+    refreshDiagnostics();
+    refreshDashboardHero();
     startDashboardTimer();
   } else {
     stopDashboardTimer();
@@ -441,7 +444,7 @@ async function refreshMarketSignals() {
       if (notifySources.indexOf(item.source) >= 0 && !seenAlertKeys.has(item.dedup_key)) {
         const toast = byId("alert-toast");
         if (toast) {
-          toast.textContent = item.message || (item.side + " " + item.symbol + " — " + item.badge);
+          toast.textContent = item.message || (item.side + " " + item.symbol + " â€” " + item.badge);
           show(toast, true);
         }
       }
@@ -464,7 +467,7 @@ async function clearMarketSignals() {
     return;
   }
   button.disabled = true;
-  button.textContent = "Clearing…";
+  button.textContent = "Clearingâ€¦";
   try {
     const params = new URLSearchParams();
     if (marketSignalState.source) params.set("source", marketSignalState.source);
@@ -560,7 +563,7 @@ function renderNews(items) {
     status.textContent =
       shown.length + " of " + total + " headlines" +
       (newsQuery ? ' matching "' + newsQuery + '"' : "") +
-      " · cached in this browser only";
+      " Â· cached in this browser only";
   }
   if (!shown.length) {
     feed.appendChild(make(
@@ -684,7 +687,7 @@ async function refreshNewsNow() {
   }
 }
 
-/* Diagnostics panel — renders /api/alerts/diagnostics */
+/* Diagnostics panel â€” renders /api/alerts/diagnostics */
 async function refreshDiagnostics() {
   try {
     const data = await api("/api/alerts/diagnostics");
@@ -724,15 +727,15 @@ function renderDiagnostics(data) {
   if (dataSourceMap) {
     const map = data.data_source || {};
     dataSourceMap.textContent = Object.keys(map).length
-      ? Object.entries(map).map(function (e) { return e[0] + " → " + e[1]; }).join(", ")
-      : "—";
+      ? Object.entries(map).map(function (e) { return e[0] + " â†’ " + e[1]; }).join(", ")
+      : "â€”";
   }
   // Last poll
   const lastPoll = byId("diag-last-poll");
   if (lastPoll) {
     lastPoll.textContent = data.last_poll_ts
       ? new Date(data.last_poll_ts).toLocaleTimeString()
-      : "—";
+      : "â€”";
   }
   // Last candles
   const lastCandles = byId("diag-last-candles");
@@ -740,7 +743,7 @@ function renderDiagnostics(data) {
     const candles = data.last_candle_ts || {};
     lastCandles.textContent = Object.keys(candles).length
       ? Object.entries(candles).map(function (e) { return e[0] + " @ " + new Date(e[1]).toLocaleTimeString(); }).join(", ")
-      : "—";
+      : "â€”";
   }
   // Notify sources
   const notifySources = byId("diag-notify-sources");
@@ -785,6 +788,112 @@ function renderDiagnostics(data) {
       reasonsList.appendChild(li);
     }
   }
+}
+
+
+/* Dashboard hero â€” renders /api/dashboard/hero */
+async function refreshDashboardHero() {
+  try {
+    const data = await api("/api/dashboard/hero");
+    renderDashboardHero(data);
+  } catch (error) {
+    console.debug("Dashboard hero refresh failed:", error);
+  }
+}
+
+function renderDashboardHero(data) {
+  // Alert tokens
+  const tokens = byId("alert-tokens");
+  if (tokens) {
+    clear(tokens);
+    const items = (data.alert_tokens || []).slice(0, 5);
+    items.forEach(function (item) {
+      const el = document.createElement("a");
+      el.className = "alert-token";
+      el.href = "#/chart?symbol=" + encodeURIComponent(item.symbol || "");
+      el.title = item.side + " " + item.symbol + " @" + item.price + " " + item.badge;
+      const sideSpan = document.createElement("span");
+      sideSpan.className = "token-side is-" + (item.side || "").toLowerCase();
+      sideSpan.textContent = item.side || "";
+      el.appendChild(sideSpan);
+      const symSpan = document.createElement("span");
+      symSpan.className = "token-symbol";
+      symSpan.textContent = item.symbol || "";
+      el.appendChild(symSpan);
+      const priceSpan = document.createElement("span");
+      priceSpan.className = "token-price";
+      priceSpan.textContent = "@ " + Number(item.price || 0).toFixed(2);
+      el.appendChild(priceSpan);
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "token-time";
+      timeSpan.textContent = item.ts || "";
+      el.appendChild(timeSpan);
+      tokens.appendChild(el);
+    });
+  }
+
+  // Sector radar
+  const sectorItems = byId("sector-items");
+  if (sectorItems) {
+    clear(sectorItems);
+    (data.sectors || []).slice(0, 3).forEach(function (sector) {
+      const el = document.createElement("div");
+      el.className = "sector-item";
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "sector-name";
+      nameSpan.textContent = sector.name || "";
+      el.appendChild(nameSpan);
+      const scoreSpan = document.createElement("span");
+      scoreSpan.className = "sector-score";
+      scoreSpan.textContent = sector.score || 0;
+      el.appendChild(scoreSpan);
+      sectorItems.appendChild(el);
+    });
+  }
+
+  // Watchlist picks
+  const picksItems = byId("picks-items");
+  if (picksItems) {
+    clear(picksItems);
+    (data.picks || []).slice(0, 3).forEach(function (pick) {
+      const el = document.createElement("div");
+      el.className = "pick-item";
+      const symSpan = document.createElement("span");
+      symSpan.className = "pick-symbol";
+      symSpan.textContent = pick.symbol || "";
+      el.appendChild(symSpan);
+      const scoreSpan = document.createElement("span");
+      scoreSpan.className = "pick-score";
+      scoreSpan.textContent = pick.score || 0;
+      el.appendChild(scoreSpan);
+      picksItems.appendChild(el);
+    });
+  }
+
+  // EOD projection
+  const projectionItems = byId("projection-items");
+  if (projectionItems) {
+    clear(projectionItems);
+    (data.projections || []).slice(0, 3).forEach(function (proj) {
+      const el = document.createElement("div");
+      el.className = "projection-item";
+      const symSpan = document.createElement("span");
+      symSpan.className = "projection-symbol";
+      symSpan.textContent = proj.symbol || "";
+      el.appendChild(symSpan);
+      const valSpan = document.createElement("span");
+      valSpan.className = "projection-value";
+      valSpan.textContent = proj.range || "";
+      el.appendChild(valSpan);
+      projectionItems.appendChild(el);
+    });
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.textContent;
 }
 
 function bindNewsTabs() {
@@ -884,7 +993,7 @@ function renderHistory(data) {
       badge.title = item.market || item.source || "";
       sourceCell.appendChild(badge);
     } else {
-      sourceCell.textContent = "—";
+      sourceCell.textContent = "â€”";
     }
     row.appendChild(sourceCell);
     body.appendChild(row);
@@ -895,7 +1004,7 @@ function renderHistory(data) {
     empty.textContent = data.message || "No alert history yet. Bot alerts and labelled market signals appear here after they fire.";
   }
   byId("history-page").textContent =
-    "Page " + historyState.page + " of " + historyState.pages + " · " +
+    "Page " + historyState.page + " of " + historyState.pages + " Â· " +
     (data.total || 0) + " " + (data.total === 1 ? "alert" : "alerts");
   byId("history-prev").disabled = historyState.page <= 1;
   byId("history-next").disabled = historyState.page >= historyState.pages;
