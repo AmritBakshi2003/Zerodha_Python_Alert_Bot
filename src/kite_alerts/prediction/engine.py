@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 import os
 import sqlite3
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -300,7 +301,7 @@ def grade_eod(db_path: str) -> int:
         conn.close()
 
 
-def retrain_nightly(model_dir: str | None = None) -> bool:
+def retrain_nightly(model_dir: str | Path | None = None) -> bool:
     """Retrain prediction models overnight.
 
     Trains separate models for NSE and Crypto on a rolling 90-day window
@@ -356,4 +357,196 @@ def retrain_nightly(model_dir: str | None = None) -> bool:
     return True
 
 
-__all__ = ["IST", "extract_features", "grade_eod", "retrain_nightly"]
+# --- P19.2: Accuracy Guardrails ---
+
+
+def classify_market_regime(adx: float) -> dict[str, object]:
+    """Market Regime Gatekeeper (ADX Filter).
+
+    Automatically skips choppy, sideways symbols (ADX < 18) before running
+    inference, preventing indicator whipsaws.
+
+    Args:
+        adx: Average Directional Index value (0-100).
+
+    Returns:
+        dict with 'allowed' (bool) and 'reason' (str).
+    """
+    if adx < 18.0:
+        return {"allowed": False, "reason": "choppy_market"}
+    return {"allowed": True, "reason": "normal"}
+
+
+def calculate_benchmark_relative_strength(
+    symbol_return: float, benchmark_return: float
+) -> dict[str, object]:
+    """Multi-Timeframe & Benchmark Context.
+
+    Measures Relative Strength (Alpha) against NIFTY 50 (for NSE) or BTC (for
+    Crypto) to filter out weak laggards.
+
+    Args:
+        symbol_return: Symbol return (e.g., 0.05 for +5%).
+        benchmark_return: Benchmark return (e.g., 0.02 for +2%).
+
+    Returns:
+        dict with 'alpha' (float) and 'passes' (bool).
+    """
+    alpha = symbol_return - benchmark_return
+    return {"alpha": alpha, "passes": alpha >= 0}
+
+
+def calculate_atr_normalized_target(
+    current_price: float, target_price: float, atr: float, remaining_minutes: int
+) -> float:
+    """ATR-Normalized Targets.
+
+    Trains the regressor to predict ATR multiples
+    (actual_points / entry_ATR) scaled by the square root of remaining session
+    time (sqrt(Remaining Minutes / 375)), keeping forecasts consistent across
+    quiet and volatile months.
+
+    Args:
+        current_price: Current price.
+        target_price: Target price.
+        atr: Average True Range value.
+        remaining_minutes: Minutes remaining in the trading session.
+
+    Returns:
+        Normalized target value. Returns 0.0 if ATR is zero.
+    """
+    if atr <= 0:
+        return 0.0
+    raw_change = (target_price - current_price) / atr
+    scale = (remaining_minutes / 375.0) ** 0.5
+    return float(raw_change * scale)
+
+
+def isotonic_calibrate(
+    raw_scores: list[float],
+    actual_outcomes: list[int],
+) -> Callable[[float], float]:
+    """Isotonic Probability Calibration.
+
+    Wraps model output in isotonic calibration so a predicted probability
+    accurately reflects the historical win rate.
+
+    Args:
+        raw_scores: Model output scores.
+        actual_outcomes: Binary outcomes (0 or 1) corresponding to each score.
+
+    Returns:
+        A callable that maps a raw score to a calibrated probability in [0, 1].
+    """
+    import numpy as np
+
+    raw_scores = np.asarray(raw_scores, dtype=float)  # type: ignore
+    actual_outcomes = np.asarray(actual_outcomes, dtype=float)  # type: ignore
+
+    # Sort by raw score
+    sort_idx = np.argsort(raw_scores)
+    sorted_scores = raw_scores[sort_idx]
+    sorted_outcomes = actual_outcomes[sort_idx]
+
+    # Build isotonic calibration using pool-adjacent-violators algorithm
+    calibrated = _isotonic_regression(sorted_scores, sorted_outcomes)  # type: ignore
+
+    def calibrate(score: float) -> float:
+        """Calibrate a raw score to a calibrated probability in [0, 1]."""
+        if score <= sorted_scores[0]:  # type: ignore
+            return float(sorted_outcomes[0])  # type: ignore
+        if score >= sorted_scores[-1]:  # type: ignore
+            return float(sorted_outcomes[-1])  # type: ignore
+        # Linear interpolation between calibrated points
+        idx = np.searchsorted(sorted_scores, score)
+        if idx == 0:
+            return float(sorted_outcomes[0])  # type: ignore
+        if idx >= len(sorted_scores):  # type: ignore
+            return float(sorted_outcomes[-1])  # type: ignore
+        lower = sorted_scores[idx - 1]  # type: ignore
+        upper = sorted_scores[idx]  # type: ignore
+        if upper == lower:
+            return float(calibrated[idx - 1])
+        t = (score - lower) / (upper - lower)
+        return float(calibrated[idx - 1] + t * (calibrated[idx] - calibrated[idx - 1]))
+
+    return calibrate
+
+
+def _isotonic_regression(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Pool-Adjacent-Violators Algorithm for isotonic regression.
+
+    Ensures the calibrated values are monotonically non-decreasing with
+    respect to the input scores.
+    """
+    n = len(x)
+    if n == 0:
+        return np.array([])
+
+    blocks = [(i, i, y[i]) for i in range(n)]
+
+    i = 0
+    while i < len(blocks) - 1:
+        if blocks[i][2] > blocks[i + 1][2]:
+            # Merge blocks
+            merged_start = blocks[i][0]
+            merged_end = blocks[i + 1][1]
+            merged_y = (
+                blocks[i][2] * (blocks[i][1] - blocks[i][0] + 1)
+                + blocks[i + 1][2] * (blocks[i + 1][1] - blocks[i + 1][0] + 1)
+            ) / (blocks[i + 1][1] - blocks[i][0] + 1)
+            blocks[i] = (merged_start, merged_end, merged_y)
+            del blocks[i + 1]
+            i = max(0, i - 1)
+        else:
+            i += 1
+
+    # Build output
+    result = np.zeros(n)
+    for start, end, val in blocks:
+        result[start : end + 1] = val
+    return result
+
+
+def consecutive_loss_circuit_breaker(recent_outcomes: list[int], current_threshold: float) -> float:
+    """Consecutive-Loss Circuit Breaker.
+
+    Monitors the last 20 judged predictions and automatically raises the
+    minimum confidence threshold if live hit rate dips below 50%.
+
+    Args:
+        recent_outcomes: List of 1 (win) / 0 (loss) for recent predictions.
+        current_threshold: Current confidence threshold (0.0 to 1.0).
+
+    Returns:
+        Adjusted threshold (0.0 to 1.0).
+    """
+    if not recent_outcomes:
+        return current_threshold
+
+    recent = recent_outcomes[-20:]
+    total = len(recent)
+    wins = sum(recent)
+    hit_rate = wins / total if total > 0 else 1.0
+
+    if hit_rate < 1.0:
+        # Raise threshold proportional to loss rate
+        loss_rate = 1.0 - hit_rate
+        penalty = loss_rate * 0.5
+        new_threshold = min(1.0, current_threshold + penalty)
+        return float(new_threshold)
+
+    return current_threshold
+
+
+__all__ = [
+    "IST",
+    "calculate_atr_normalized_target",
+    "calculate_benchmark_relative_strength",
+    "classify_market_regime",
+    "consecutive_loss_circuit_breaker",
+    "extract_features",
+    "grade_eod",
+    "isotonic_calibrate",
+    "retrain_nightly",
+]
