@@ -8,11 +8,81 @@ are shown as unsupported instead of being silently remapped.
 from __future__ import annotations
 
 import calendar
+import csv
+import functools
 import re
 from collections.abc import Iterable
 from datetime import date
+from pathlib import Path
 
 from .types import SymbolInfo
+
+#: Bundled full NSE master (symbol, name, ISIN, series). Generated offline by
+#: scripts/refresh_symbols.py from the free public NSE CSV — no runtime network.
+NSE_MASTER_PATH = Path(__file__).resolve().parents[4] / "config" / "nse_symbols.csv"
+
+
+@functools.lru_cache(maxsize=1)
+def load_nse_master() -> tuple[dict[str, str], ...]:
+    """Return the bundled NSE symbol master; empty when not installed/bundled."""
+    try:
+        with NSE_MASTER_PATH.open(encoding="utf-8", newline="") as handle:
+            return tuple(
+                {
+                    "symbol": str(row.get("symbol") or "").strip().upper(),
+                    "name": " ".join(str(row.get("name") or "").split()),
+                    "isin": str(row.get("isin") or "").strip().upper(),
+                    "series": str(row.get("series") or "").strip().upper(),
+                }
+                for row in csv.DictReader(handle)
+                if str(row.get("symbol") or "").strip()
+                and str(row.get("isin") or "").startswith("INE")
+            )
+    except (OSError, csv.Error):
+        return ()
+
+
+@functools.lru_cache(maxsize=1)
+def _master_by_symbol() -> dict[str, dict[str, str]]:
+    return {row["symbol"]: row for row in load_nse_master()}
+
+
+def all_nse_symbols() -> tuple[SymbolInfo, ...]:
+    """Every listed NSE company plus the supported indices (chart picker only)."""
+    seen: set[str] = set()
+    result: list[SymbolInfo] = []
+    for row in load_nse_master():
+        symbol = row["symbol"]
+        if symbol in seen:
+            continue
+        seen.add(symbol)
+        result.append(SymbolInfo(f"NSE:{symbol}", row["name"] or symbol, f"{symbol}.NS"))
+    for symbol, (provider, label) in NSE_INDEX_MAP.items():
+        if symbol in seen:
+            continue
+        seen.add(symbol)
+        result.append(SymbolInfo(symbol, label, provider))
+    return tuple(result)
+
+
+def all_upstox_symbols(reference: date | None = None) -> tuple[SymbolInfo, ...]:
+    """Every listed NSE company with its Upstox key, plus indices/ETFs/MCX."""
+    seen: set[str] = set()
+    result: list[SymbolInfo] = []
+    for info in all_nse_symbols():
+        mapped = resolve_upstox_symbol(info.symbol, reference)
+        if mapped.symbol in seen:
+            continue
+        seen.add(mapped.symbol)
+        result.append(mapped)
+    for extra in (*UPSTOX_ETF_SYMBOLS, *MCX_INSTRUMENTS):
+        mapped = resolve_upstox_symbol(extra, reference)
+        if mapped.symbol in seen:
+            continue
+        seen.add(mapped.symbol)
+        result.append(mapped)
+    return tuple(result)
+
 
 NSE_INDEX_MAP: dict[str, tuple[str, str]] = {
     "NSE:NIFTY 50": ("^NSEI", "NIFTY 50"),
@@ -147,6 +217,13 @@ def resolve_upstox_symbol(raw: str, reference: date | None = None) -> SymbolInfo
     if key is not None:
         label = symbol.split(":", 1)[1] if ":" in symbol else symbol
         return SymbolInfo(symbol, label, key)
+    # Any listed NSE equity has an ISIN in the bundled master; Upstox keys
+    # equities as NSE_EQ|<ISIN>. This makes the whole universe live-capable
+    # when an Upstox token is configured.
+    if symbol.startswith("NSE:"):
+        row = _master_by_symbol().get(symbol.split(":", 1)[1])
+        if row is not None:
+            return SymbolInfo(symbol, row["name"] or row["symbol"], f"NSE_EQ|{row['isin']}")
     mcx = _upstox_mcx_name(symbol)
     if mcx is not None:
         return SymbolInfo(mcx, mcx, upstox_mcx_key(mcx, reference))
@@ -213,6 +290,9 @@ def resolve_nse_symbol(raw: str) -> SymbolInfo:
             ),
         )
     ticker = symbol.split(":", 1)[1]
+    row = _master_by_symbol().get(ticker)
+    if row is not None:
+        return SymbolInfo(symbol, row["name"] or ticker, f"{ticker}.NS")
     if not _TICKER_RE.match(ticker):
         return SymbolInfo(
             symbol,
@@ -221,7 +301,15 @@ def resolve_nse_symbol(raw: str) -> SymbolInfo:
             supported=False,
             reason="That NSE ticker contains characters the delayed source cannot map.",
         )
-    return SymbolInfo(symbol, ticker, f"{ticker}.NS")
+    # Not in the bundled master: refuse rather than guess. Run
+    # scripts/refresh_symbols.py to pick up fresh listings.
+    return SymbolInfo(
+        symbol,
+        symbol,
+        "",
+        supported=False,
+        reason="Not in the bundled NSE list. Run scripts/refresh_symbols.py to refresh it.",
+    )
 
 
 def delayed_symbols(configured: Iterable[str]) -> tuple[SymbolInfo, ...]:
@@ -268,6 +356,14 @@ def is_safe_symbol(symbol: str) -> bool:
 
 def lookup_nse(configured: Iterable[str], symbol: str) -> SymbolInfo:
     normalized = " ".join(str(symbol).strip().upper().split())
+    # Explicitly configured symbols are trusted even when they are not in the
+    # bundled master (custom tickers, test fixtures).
+    for raw in configured:
+        candidate = " ".join(str(raw).strip().upper().split())
+        if candidate == normalized and normalized.startswith("NSE:"):
+            ticker = normalized.split(":", 1)[1]
+            if _TICKER_RE.match(ticker):
+                return SymbolInfo(normalized, ticker, f"{ticker}.NS")
     for info in delayed_symbols(configured):
         if info.symbol == normalized:
             return info

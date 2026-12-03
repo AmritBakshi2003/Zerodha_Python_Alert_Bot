@@ -29,8 +29,8 @@ from .resilience import (
 )
 from .symbols import (
     DEMO_SYMBOL,
+    all_nse_symbols,
     crypto_symbols,
-    delayed_symbols,
     lookup_nse,
 )
 from .transforms import from_frame, resample_candles
@@ -155,8 +155,9 @@ class DelayedNSESource:
     now: Callable[[], float] = lambda: time.time()
 
     def symbols(self, settings: Settings | None) -> tuple[SymbolInfo, ...]:
-        configured = settings.symbols if settings is not None else ()
-        return delayed_symbols(configured)
+        # The chart picker lists every listed NSE company. Alert scope is
+        # separately driven by UiContext._source_symbols(), not by this list.
+        return all_nse_symbols()
 
     def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
         configured = settings.symbols if settings is not None else ()

@@ -23,7 +23,7 @@ import requests
 
 from ...config.settings import Settings
 from .resilience import ProviderCache
-from .symbols import upstox_symbols
+from .symbols import all_upstox_symbols
 from .transforms import resample_candles
 from .types import Candle, RawSeries, SourceError, SourceSeries, SymbolInfo
 
@@ -208,8 +208,9 @@ class UpstoxSource:
         return self.unavailable_reason
 
     def symbols(self, settings: Settings | None) -> tuple[SymbolInfo, ...]:
-        configured = settings.symbols if settings is not None else ()
-        return upstox_symbols(configured)
+        # Every listed NSE company is present. Without a token the source
+        # resolver falls back to nse_delayed (badge DELAYED), as before.
+        return all_upstox_symbols()
 
     # -------------------------------------------------------------------- fetch
     def _interval_code(self, interval: int) -> str:

@@ -463,9 +463,31 @@ async function loadSymbols() {
     return;
   }
   state.symbolRetries = 0;
-  clear(select);
   state.symbols = data.symbols || [];
-  state.symbols.forEach(function (info) {
+  renderSymbolOptions();
+  const chosen = state.symbols.filter(function (info) {
+    return info.symbol === state.symbol && info.supported;
+  })[0] || state.symbols.filter(function (info) { return info.supported; })[0];
+  state.symbol = chosen ? chosen.symbol : "";
+  byId("chart-symbol").value = state.symbol;
+  savePreferences();
+}
+
+/* Filter the full NSE universe by symbol, company name or ISIN. */
+function renderSymbolOptions() {
+  const select = byId("chart-symbol");
+  const search = byId("chart-symbol-search");
+  const query = search ? search.value.trim().toLowerCase() : "";
+  const keep = state.symbol;
+  clear(select);
+  state.symbols.filter(function (info) {
+    if (!query) {
+      return true;
+    }
+    return (info.symbol + " " + info.label + " " + (info.provider_symbol || ""))
+      .toLowerCase()
+      .indexOf(query) >= 0;
+  }).forEach(function (info) {
     const option = document.createElement("option");
     option.value = info.symbol;
     option.textContent = info.supported ? info.label : info.label + " (unavailable)";
@@ -475,12 +497,11 @@ async function loadSymbols() {
     }
     select.appendChild(option);
   });
-  const chosen = state.symbols.filter(function (info) {
-    return info.symbol === state.symbol && info.supported;
-  })[0] || state.symbols.filter(function (info) { return info.supported; })[0];
-  state.symbol = chosen ? chosen.symbol : "";
-  select.value = state.symbol;
-  savePreferences();
+  if (keep && Array.prototype.some.call(select.options, function (option) {
+    return option.value === keep;
+  })) {
+    select.value = keep;
+  }
 }
 
 /* -------------------------------------------------------------------- chart */
@@ -1620,6 +1641,12 @@ function updateAlertButton() {
 }
 
 function bindControls() {
+  const symbolSearch = byId("chart-symbol-search");
+  if (symbolSearch) {
+    symbolSearch.addEventListener("input", function () {
+      renderSymbolOptions();
+    });
+  }
   const enableAlerts = byId("chart-alert-enable");
   if (enableAlerts) {
     enableAlerts.addEventListener("click", toggleChartAlerts);
