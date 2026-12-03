@@ -74,3 +74,26 @@ class TestSearchablePicker:
         )
         assert "function renderSymbolOptions" in js
         assert "provider_symbol" in js
+
+    def test_typeahead_suggestion_box_exists(self) -> None:
+        html = (Path(kite_alerts.__file__).parent / "ui" / "static" / "index.html").read_text(
+            encoding="utf-8"
+        )
+        assert 'id="chart-symbol-suggestions"' in html
+        assert 'class="symbol-suggestions"' in html
+
+    def test_typeahead_js_and_keyboard_nav(self) -> None:
+        js = (Path(kite_alerts.__file__).parent / "ui" / "static" / "chart.js").read_text(
+            encoding="utf-8"
+        )
+        assert "function renderSuggestions" in js
+        assert "function chooseSuggestion" in js
+        assert 'event.key === "ArrowDown"' in js
+        assert 'event.key === "Enter"' in js
+
+    def test_typeahead_css_exists(self) -> None:
+        css = (Path(kite_alerts.__file__).parent / "ui" / "static" / "styles.css").read_text(
+            encoding="utf-8"
+        )
+        assert ".symbol-suggestions" in css
+        assert ".symbol-suggestion" in css
