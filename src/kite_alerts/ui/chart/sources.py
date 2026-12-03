@@ -147,14 +147,19 @@ def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _prepare_yfinance_cache(yf: Any) -> None:
-    """Point yfinance's timezone cache at a writable directory when hosted.
+    """Point yfinance's timezone cache at a writable directory on Vercel/hosted.
 
     yfinance stores a ``tz`` cache next to its package (or in the user's home).
     A hosted bundle is read-only apart from ``/tmp``, so the first request would
     fail with ``PermissionError`` (H1). Locally this is a no-op: the default
     location is writable and keeps its cache across runs.
     """
-    if not is_hosted():
+    # Detect Vercel (read-only FS) even when KITE_ALERTS_HOSTED is not set.
+    # Vercel sets VERCEL=1 and VERCEL_ENV=production.
+    import os
+
+    on_vercel = os.environ.get("VERCEL") == "1"
+    if not is_hosted() and not on_vercel:
         return
     setter = getattr(yf, "set_tz_cache_location", None)
     if setter is None:  # pragma: no cover - very old yfinance

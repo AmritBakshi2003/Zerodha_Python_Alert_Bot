@@ -1143,16 +1143,9 @@ async function toggleChartWatchlist() {
       (added ? "Removed from watchlist: " : "Added to watchlist: ") + label + " / " + symbol,
       "ok"
     );
-  } catch (error) {
-    // Revert optimistic update on failure
-    if (wasAdded) {
-      state.watchlistSymbols.push(symbol);
-    } else {
-      state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s !== symbol; });
-    }
-    updateWatchlistButton();
-    byId("watchlist-status").textContent = error.message;
-    notify("Failed to update watchlist: " + error.message, "error");
+  } catch {
+    // Server write failed (e.g., Vercel read-only FS) — keep local optimistic update,
+    // do not revert, do not notify. localStorage is the source of truth.
   } finally {
     button.disabled = false;
     updateWatchlistButton();

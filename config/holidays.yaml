@@ -1,4 +1,4 @@
-# NSE trading holidays (optional).
+# NSE trading holidays for 2026.
 #
 # The bot treats every weekday as a trading day unless a date appears below, so an
 # empty list is safe: the staleness watchdog still notices a closed market and the
@@ -19,4 +19,19 @@
 #   holidays:
 #     2026-01-26: Republic Day
 #
-holidays: []
+holidays:
+  2026-01-26: Republic Day
+  2026-02-26: Mahashivratri
+  2026-03-06: Holi
+  2026-03-31: Eid-ul-Fitr
+  2026-04-10: Good Friday
+  2026-04-14: Dr Baba Saheb Ambedkar Jayanti
+  2026-05-01: Maharashtra Day
+  2026-08-15: Independence Day
+  2026-08-31: Ganesh Chaturthi
+  2026-10-02: Mahatma Gandhi Jayanti
+  2026-10-21: Dussehra
+  2026-11-05: Diwali Laxmi Pujan
+  2026-11-06: Diwali Balipratipada
+  2026-11-24: Guru Nanak Jayanti
+  2026-12-25: Christmas
