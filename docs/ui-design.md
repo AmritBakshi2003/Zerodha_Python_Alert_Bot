@@ -3,7 +3,8 @@
 C1 shipped a local, read-only dashboard with an offline demo player. C2 adds the
 sidebar layout, the settings form, guided notifications, and the
 "bring your own Kite key" connection flow. C3 adds the Chart landing page:
-seven chart types, 1/3/5/15-minute timeframes, server-computed indicators, two
+seven chart types, intraday (1/3/5/15/30 minute) plus past-history
+(1 day … lifetime) timeframes, server-computed indicators, two
 free honest data sources (delayed NSE and a crypto showcase), the Demo replay,
 a watchlist, a five-rule signal meter, an IST market clock and PNG export.
 C4 adds the live Kite feed via WebSocket KiteTicker and SSE streaming, with

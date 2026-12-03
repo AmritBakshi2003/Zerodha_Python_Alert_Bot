@@ -187,7 +187,10 @@ class SSEClient:
     """One browser SSE connection."""
 
     def __init__(
-        self, symbol: str = "", interval: int = 1, max_queue: int = _MAX_SSE_QUEUE
+        self,
+        symbol: str = "",
+        interval: str | int = "5m",
+        max_queue: int = _MAX_SSE_QUEUE,
     ) -> None:
         self.symbol = symbol.upper()
         self.interval = interval

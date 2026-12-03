@@ -50,6 +50,51 @@ BINANCE_PAIRS: dict[str, str] = {info.symbol: info.provider_symbol for info in c
 INTERVALS: tuple[int, ...] = (1, 3, 5, 15)
 
 
+@dataclass(frozen=True, slots=True)
+class Timeframe:
+    """One chart zoom level: bar size plus how far back to fetch."""
+
+    code: str
+    label: str
+    bar_minutes: int
+    provider_minutes: int
+    provider_interval: str
+    period: str
+    lookback_days: int
+
+
+TIMEFRAMES: dict[str, Timeframe] = {
+    "1m": Timeframe("1m", "1 min", 1, 1, "1m", "5d", 5),
+    "3m": Timeframe("3m", "3 min", 3, 1, "1m", "1mo", 30),
+    "5m": Timeframe("5m", "5 min", 5, 5, "5m", "1mo", 30),
+    "15m": Timeframe("15m", "15 min", 15, 15, "15m", "1mo", 30),
+    "30m": Timeframe("30m", "30 min", 30, 30, "30m", "60d", 60),
+    "1D": Timeframe("1D", "1 day", 5, 5, "5m", "1d", 1),
+    "7D": Timeframe("7D", "7 days", 30, 30, "30m", "7d", 7),
+    "30D": Timeframe("30D", "30 days", 1440, 1440, "1d", "1mo", 30),
+    "1Y": Timeframe("1Y", "1 year", 1440, 1440, "1d", "1y", 365),
+    "5Y": Timeframe("5Y", "5 year", 10080, 10080, "1wk", "5y", 1826),
+    "10Y": Timeframe("10Y", "10 year", 10080, 10080, "1wk", "10y", 3652),
+    "MAX": Timeframe("MAX", "lifetime", 43200, 43200, "1mo", "max", 36500),
+    "ALL": Timeframe("ALL", "lifetime", 43200, 43200, "1mo", "max", 36500),
+}
+
+_LEGACY_INTERVAL_CODES = {1: "1m", 3: "3m", 5: "5m", 15: "15m"}
+
+
+def resolve_timeframe(value: str | int) -> Timeframe:
+    """Resolve a UI code or a legacy integer minute interval."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = _LEGACY_INTERVAL_CODES.get(value, str(value))
+    raw = str(value).strip()
+    if raw.isdigit() and int(raw) in _LEGACY_INTERVAL_CODES:
+        raw = _LEGACY_INTERVAL_CODES[int(raw)]
+    timeframe = TIMEFRAMES.get(raw) or TIMEFRAMES.get(raw.upper()) or TIMEFRAMES.get(raw.lower())
+    if timeframe is None:
+        raise ValueError(f"Unknown chart timeframe {value!r}")
+    return timeframe
+
+
 def to_binance_symbol(pair: str) -> str:
     """Convert an internal pair label (``BTC/USDT``) to a Binance symbol.
 
@@ -77,7 +122,9 @@ class ChartSource(Protocol):
 
     def symbols(self, settings: Settings | None) -> tuple[SymbolInfo, ...]: ...
 
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries: ...
+    def fetch(
+        self, symbol: str, interval: int, settings: Settings | None, timeframe: Any = None
+    ) -> SourceSeries: ...
 
 
 def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -121,15 +168,19 @@ def _prepare_yfinance_cache(yf: Any) -> None:
         log.info("yfinance timezone cache could not be redirected")
 
 
-def yfinance_history(provider_symbol: str, interval: int) -> pd.DataFrame:
+def yfinance_history(
+    provider_symbol: str, interval: int, period: str | None = None
+) -> pd.DataFrame:
     """Default delayed-NSE fetch. Imported lazily so the bot never needs yfinance."""
     import yfinance as yf
 
     _prepare_yfinance_cache(yf)
-    period = "5d" if interval == 1 else "1mo"
+    if period is None:
+        period = "5d" if interval == 1 else "1mo"
+    native = {1440: "1d", 10080: "1wk", 43200: "1mo"}.get(interval, f"{interval}m")
     frame = yf.Ticker(provider_symbol).history(
         period=period,
-        interval=f"{interval}m",
+        interval=native,
         auto_adjust=False,
         actions=False,
     )
@@ -150,7 +201,7 @@ class DelayedNSESource:
     supports_oi: bool = False
     enabled: bool = True
     session_based: bool = True
-    history: Callable[[str, int], pd.DataFrame] = yfinance_history
+    history: Callable[..., pd.DataFrame] = yfinance_history
     cache: ProviderCache = field(default_factory=lambda: ProviderCache(ttl=8.0))
     now: Callable[[], float] = lambda: time.time()
 
@@ -159,16 +210,26 @@ class DelayedNSESource:
         # separately driven by UiContext._source_symbols(), not by this list.
         return all_nse_symbols()
 
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
+    def fetch(
+        self,
+        symbol: str,
+        interval: int,
+        settings: Settings | None,
+        timeframe: Timeframe | None = None,
+    ) -> SourceSeries:
         configured = settings.symbols if settings is not None else ()
         info = lookup_nse(configured, symbol)
         if not info.supported:
             raise SourceError(info.reason, code="unsupported_symbol")
-        provider_interval = 1 if interval in (1, 3) else interval
-        key = f"nse:{info.provider_symbol}:{provider_interval}"
+        tf = timeframe or resolve_timeframe(interval)
+        provider_interval = tf.provider_minutes
+        key = f"nse:{info.provider_symbol}:{provider_interval}:{tf.code}"
 
         def load() -> RawSeries:
             try:
+                frame = self.history(info.provider_symbol, provider_interval, tf.period)
+            except TypeError:
+                # Older injected history doubles accept only (symbol, interval).
                 frame = self.history(info.provider_symbol, provider_interval)
             except Exception as exc:
                 log.warning("delayed NSE fetch failed (%s)", type(exc).__name__)
@@ -190,7 +251,11 @@ class DelayedNSESource:
 
         result = self.cache.get(key, load)
         raw: RawSeries = result.value
-        candles = resample_candles(raw.candles, interval) if interval == 3 else raw.candles
+        candles = (
+            resample_candles(raw.candles, tf.bar_minutes)
+            if provider_interval != tf.bar_minutes
+            else raw.candles
+        )
         return SourceSeries(
             candles=candles,
             provider_interval=raw.provider_interval,
@@ -235,20 +300,35 @@ class CryptoShowcaseSource:
             )
         return to_binance_symbol(BINANCE_PAIRS[normalized])
 
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
+    def fetch(
+        self, symbol: str, interval: int, settings: Settings | None, timeframe: Any = None
+    ) -> SourceSeries:
         pair = self._pair(symbol)
-        provider_interval = 1 if interval in (1, 3) else interval
-        key = f"binance:{pair}:{provider_interval}"
+        tf = timeframe or resolve_timeframe(interval)
+        provider_interval = tf.provider_minutes
+        binance_interval = {
+            1440: "1d",
+            10080: "1w",
+            43200: "1M",
+        }.get(provider_interval, f"{provider_interval}m")
+        key = f"binance:{pair}:{binance_interval}:{tf.code}"
 
         def load() -> RawSeries:
+            params: dict[str, Any] = {
+                "symbol": pair,
+                "interval": binance_interval,
+                "limit": (
+                    min(1000, max(self.limit, tf.lookback_days))
+                    if tf.bar_minutes >= 1440
+                    else self.limit
+                ),
+            }
+            if tf.bar_minutes >= 1440:
+                params["startTime"] = int((self.now() - min(tf.lookback_days, 3650) * 86400) * 1000)
             try:
                 response = self.http_get(
                     BINANCE_KLINES_URL,
-                    params={
-                        "symbol": pair,
-                        "interval": f"{provider_interval}m",
-                        "limit": self.limit,
-                    },
+                    params=params,
                     timeout=self.timeout,
                     headers={"User-Agent": "kite-alerts/1.0 (local dashboard)"},
                 )
@@ -294,7 +374,11 @@ class CryptoShowcaseSource:
 
         result = self.cache.get(key, load)
         raw: RawSeries = result.value
-        candles = resample_candles(raw.candles, interval) if interval == 3 else raw.candles
+        candles = (
+            resample_candles(raw.candles, tf.bar_minutes)
+            if provider_interval != tf.bar_minutes
+            else raw.candles
+        )
         return SourceSeries(
             candles=candles,
             provider_interval=raw.provider_interval,
@@ -347,7 +431,9 @@ class DemoSource:
     def symbols(self, settings: Settings | None) -> tuple[SymbolInfo, ...]:
         return (DEMO_SYMBOL,)
 
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
+    def fetch(
+        self, symbol: str, interval: int, settings: Settings | None, timeframe: Any = None
+    ) -> SourceSeries:
         if str(symbol).strip().upper() != DEMO_SYMBOL.symbol:
             raise SourceError(
                 "The demo replay has one synthetic symbol: DEMO:FUT.",
@@ -486,7 +572,9 @@ class KiteLiveSource:
             res.append(SymbolInfo(sym, label, sym))
         return tuple(res)
 
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
+    def fetch(
+        self, symbol: str, interval: int, settings: Settings | None, timeframe: Any = None
+    ) -> SourceSeries:
         feed = self.feed_provider() if self.feed_provider else None
         if feed is None:
             raise SourceError(
@@ -584,14 +672,17 @@ __all__ = [
     "BINANCE_KLINES_URL",
     "BINANCE_PAIRS",
     "INTERVALS",
+    "TIMEFRAMES",
     "ChartSource",
     "CryptoShowcaseSource",
     "DelayedNSESource",
     "DemoSource",
     "ForexSource",
     "KiteLiveSource",
+    "Timeframe",
     "UpstoxSource",
     "default_sources",
+    "resolve_timeframe",
     "to_binance_symbol",
     "yfinance_history",
 ]

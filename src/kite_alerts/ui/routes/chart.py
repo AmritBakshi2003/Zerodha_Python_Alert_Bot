@@ -62,7 +62,7 @@ def chart_router(context: UiContext) -> APIRouter:
     def chart_candles(
         source: Annotated[str, Query(max_length=32)] = "nse_delayed",
         symbol: Annotated[str, Query(max_length=80)] = "NSE:RELIANCE",
-        interval: Annotated[int, Query(ge=1, le=15)] = 5,
+        interval: Annotated[str, Query(max_length=8)] = "5m",
         limit: Annotated[int, Query(ge=10, le=600)] = 300,
     ) -> JSONResponse:
         chart_guard()
@@ -84,7 +84,7 @@ def chart_router(context: UiContext) -> APIRouter:
     def chart_live(
         source: Annotated[str, Query(max_length=32)] = "nse_delayed",
         symbol: Annotated[str, Query(max_length=80)] = "NSE:RELIANCE",
-        interval: Annotated[int, Query(ge=1, le=15)] = 1,
+        interval: Annotated[str, Query(max_length=8)] = "1m",
     ) -> JSONResponse:
         chart_guard()
         assert context.chart is not None
@@ -167,7 +167,7 @@ def chart_router(context: UiContext) -> APIRouter:
         request: Request,
         source: Annotated[str, Query(max_length=32)] = "kite_live",
         symbol: Annotated[str, Query(max_length=80)] = "",
-        interval: Annotated[int, Query(ge=1, le=15)] = 1,
+        interval: Annotated[str, Query(max_length=8)] = "1m",
     ) -> StreamingResponse:
         chart_guard()
         if source != "kite_live":

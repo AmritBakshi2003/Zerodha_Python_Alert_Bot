@@ -230,7 +230,9 @@ class UpstoxSource:
             reason="That symbol is not in the Upstox instrument list.",
         )
 
-    def fetch(self, symbol: str, interval: int, settings: Settings | None) -> SourceSeries:
+    def fetch(
+        self, symbol: str, interval: int, settings: Settings | None, timeframe: Any = None
+    ) -> SourceSeries:
         if not self.is_available():
             raise SourceError(self.unavailable_reason, code="token_unavailable")
         info = self._resolve(symbol, settings)

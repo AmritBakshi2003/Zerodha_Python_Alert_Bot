@@ -122,6 +122,25 @@ def resample_candles(candles: tuple[Candle, ...], minutes: int) -> tuple[Candle,
     return from_frame(result, provider_interval=minutes)
 
 
+def resample_bars(candles: tuple[Candle, ...], rule: str) -> tuple[Candle, ...]:
+    """Aggregate candles with a pandas offset rule (e.g. 1D, 1W, 1ME)."""
+    if not candles:
+        return tuple(candles)
+    frame = to_frame(candles)
+    aggregation: dict[str, str] = {
+        "open": "first",
+        "high": "max",
+        "low": "min",
+        "close": "last",
+        "volume": "sum",
+    }
+    if "oi" in frame.columns:
+        aggregation["oi"] = "last"
+    result = frame.resample(rule, closed="left", label="left").agg(aggregation)
+    result = result.dropna(subset=["open", "high", "low", "close"])
+    return from_frame(result, provider_interval=0)
+
+
 def heikin_ashi(candles: tuple[Candle, ...] | list[Candle]) -> tuple[dict[str, float], ...]:
     """Heikin-Ashi values, with the conventional first-candle seed."""
     rows: list[dict[str, float]] = []

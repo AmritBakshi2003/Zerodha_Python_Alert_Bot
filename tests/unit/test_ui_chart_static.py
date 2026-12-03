@@ -59,7 +59,20 @@ class TestChartPage:
         html = read("index.html")
         for option in ("candles", "hollow", "heikin", "bars", "line", "area", "baseline"):
             assert f'value="{option}"' in html
-        for interval in ("1", "3", "5", "15"):
+        for interval in (
+            "1m",
+            "3m",
+            "5m",
+            "15m",
+            "30m",
+            "1D",
+            "7D",
+            "30D",
+            "1Y",
+            "5Y",
+            "10Y",
+            "MAX",
+        ):
             assert f'value="{interval}"' in html
 
     def test_freshness_and_signal_copy(self) -> None:

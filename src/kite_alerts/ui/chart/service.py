@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import inspect
 import json
 import logging
 import math
@@ -30,7 +31,14 @@ from ...core.calendar import TradingCalendar, calendar_from_config
 from ...core.clock import IST, SystemClock, to_ist
 from ...indicators import ema, macd, opening_range, rsi
 from ...strategy.evaluator import evaluate
-from .sources import INTERVALS, ChartSource, default_sources
+from .sources import (
+    INTERVALS,
+    TIMEFRAMES,
+    ChartSource,
+    Timeframe,
+    default_sources,
+    resolve_timeframe,
+)
 from .symbols import is_safe_symbol, resolve_nse_symbol
 from .transforms import (
     age_text,
@@ -62,7 +70,7 @@ CHART_TYPES: tuple[str, ...] = (
     "baseline",
 )
 
-MAX_CANDLES = 600
+MAX_CANDLES = 5000
 DEFAULT_CANDLES = 300
 WATCHLIST_LIMIT = 10
 
@@ -286,14 +294,14 @@ class ChartService:
             supports_oi=source.supports_oi,
         )
 
-    def validate_interval(self, interval: int) -> int:
+    def validate_interval(self, interval: str | int) -> Timeframe:
+        """Accept UI timeframe codes and legacy integer minute intervals."""
         try:
-            value = int(interval)
-        except (TypeError, ValueError):
-            raise ChartError("Choose a timeframe of 1, 3, 5 or 15 minutes.") from None
-        if value not in INTERVALS:
-            raise ChartError("Choose a timeframe of 1, 3, 5 or 15 minutes.")
-        return value
+            return resolve_timeframe(interval)
+        except ValueError:
+            raise ChartError(
+                "Choose a valid timeframe (1m, 5m, 15m, 30m, 1 day … lifetime)."
+            ) from None
 
     def validate_limit(self, limit: int) -> int:
         try:
@@ -383,11 +391,22 @@ class ChartService:
 
     # ------------------------------------------------------------------- series
     def _series(
-        self, source: ChartSource, symbol: str, interval: int, settings: Settings | None
+        self,
+        source: ChartSource,
+        symbol: str,
+        interval: int,
+        settings: Settings | None,
+        timeframe: Timeframe | None = None,
     ) -> tuple[SymbolInfo, SourceSeries]:
         info = self.resolve_symbol(source, symbol, settings)
         try:
-            series = source.fetch(info.symbol, interval, settings)
+            # Test doubles and third-party sources may still use the old 3-arg
+            # fetch signature; only pass the timeframe when it is accepted.
+            accepts_timeframe = "timeframe" in inspect.signature(source.fetch).parameters
+            if accepts_timeframe:
+                series = source.fetch(info.symbol, interval, settings, timeframe=timeframe)
+            else:
+                series = source.fetch(info.symbol, interval, settings)
         except SourceError as exc:
             raise ChartError(exc.message, status=503, code=exc.code) from None
         except ChartError:
@@ -461,10 +480,15 @@ class ChartService:
         self,
         source_id: str,
         symbol: str,
-        interval: int = 5,
+        interval: str | int = "5m",
         limit: int = DEFAULT_CANDLES,
     ) -> dict[str, Any]:
         source = self.resolve_source(source_id)
+        timeframe = self.validate_interval(interval)
+        # Long-history bars are served by the delayed provider even when an
+        # Upstox token is present; its intraday API has no day/week/month bars.
+        if timeframe.bar_minutes >= 1440 and source.id == "nse_live":
+            source = self.resolve_source("nse_delayed")
         if not source.enabled:
             disabled = self.source_info(source.id)
             reason = disabled.reason or disabled.notice
@@ -476,10 +500,11 @@ class ChartService:
                 status=422,
                 code="source_disabled",
             )
-        interval = self.validate_interval(interval)
         limit = self.validate_limit(limit)
         settings = self.settings_provider()
-        info, series = self._series(source, symbol, interval, settings)
+        info, series = self._series(
+            source, symbol, timeframe.bar_minutes, settings, timeframe=timeframe
+        )
         params = self._params(settings)
 
         frame = to_frame(series.candles)
@@ -613,7 +638,7 @@ class ChartService:
             "feed_state": getattr(source, "availability_state", ""),
         }
 
-    def live(self, source_id: str, symbol: str, interval: int = 1) -> dict[str, Any]:
+    def live(self, source_id: str, symbol: str, interval: str | int = "1m") -> dict[str, Any]:
         payload = self.candles(source_id, symbol, interval=interval, limit=10)
         payload["candles"] = payload["candles"][-2:]
         return payload
@@ -631,6 +656,10 @@ class ChartService:
             "supports_oi": source.supports_oi,
             "interval": 5,
             "intervals": list(INTERVALS),
+            "timeframes": [
+                {"code": tf.code, "label": tf.label, "bar_minutes": tf.bar_minutes}
+                for tf in TIMEFRAMES.values()
+            ],
             "chart_types": list(CHART_TYPES),
             "symbols": [
                 info.as_dict() for info in self._symbols_for(source, settings, str(source_id))

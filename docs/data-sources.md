@@ -116,12 +116,14 @@ NFO is refused with a plain-language reason rather than silently remapped. The
 OI panel is hidden because this source has no open interest; the page says "No
 OI data from this source".
 
-**Limits.** Yahoo caps intraday history: 1-minute data goes back about five
+**Limits.** Yahoo caps history per interval: 1-minute data goes back about five
 trading days (the adapter requests `5d`), while 5- and 15-minute data use `1mo`.
-The chart asks for at most 600 candles. A 3-minute timeframe is always resampled
-from 1-minute candles so it matches the 1-minute series. The adapter never
-requests a date range that the provider does not support; the latest session is
-what the page shows.
+The chart asks for at most 5000 candles (roughly 13 years of daily bars). A 3-minute
+timeframe is always resampled from 1-minute candles so it matches the 1-minute
+series; daily, weekly and monthly bars are native Yahoo intervals; longer zoom
+levels (7 days, 30 days, 1 year, 5 year, 10 year, lifetime) use the longest
+supported period. The adapter never requests a date range that the provider does
+not support; the latest session is what the page shows.
 
 **Freshness.** For every payload the backend compares the last candle's true UTC
 epoch with the current clock and reports `age_seconds`, `N min old`, and the
@@ -152,7 +154,9 @@ well below Binance's ~6000 request-weight/minute budget (a klines call weighs 2)
 `ATOM -> ATOMUSDT`. The internal pair label (`BTC/USDT`) is converted to the
 concatenated Binance symbol (`BTCUSDT`) only at the fetch call.
 
-**Timeframes.** 1, 5 and 15 minute are native; 3 minute is resampled from 1 minute.
+**Timeframes.** 1, 5 and 15 minute are native; 3 minute is resampled from 1 minute;
+1 day, 1 week and 1 month are native provider intervals; longer zoom levels
+(7 days … lifetime) use the provider's longest lookback.
 Binance klines return up to 100 requested candles with an `openTime` in
 milliseconds, which the adapter divides by 1000 to get the UTC epoch seconds
 every other source uses. The forming candle is polled by the backend and pushed
