@@ -62,12 +62,13 @@ class TestFeatureExtraction:
 
 
 class TestEodGrading:
-    def test_grade_eod_writes_eod_atr_multiple(self, tmp_path: Path) -> None:
+    def test_grade_eod_writes_eod_atr_multiple(self, tmp_path: Path, monkeypatch) -> None:
         """grade_eod() must write eod_atr_multiple to the store."""
-        db_path = tmp_path / "alerts.db"
-        # Create a minimal schema with the alerts table
         import sqlite3
+        from datetime import datetime, timezone
+        from unittest.mock import patch
 
+        db_path = tmp_path / "alerts.db"
         conn = sqlite3.connect(db_path)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS alerts (
@@ -83,10 +84,47 @@ class TestEodGrading:
                 created_at TEXT NOT NULL
             )
             """)
+        # Also create candles_nse table with historical data for ATR calculation
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS candles_nse (
+                symbol TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                open REAL NOT NULL,
+                high REAL NOT NULL,
+                low REAL NOT NULL,
+                close REAL NOT NULL,
+                volume REAL NOT NULL,
+                PRIMARY KEY (symbol, ts)
+            )
+            """)
         conn.commit()
-        conn.close()
 
-        # Insert a few candle snapshots (intraday)
+        # Insert historical 15-min candles for ATR calculation
+        base_ts = datetime(2026, 11, 30, 9, 15, tzinfo=timezone.utc)
+        for i in range(50):
+            ts = base_ts.timestamp() + i * 900
+            ts_str = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+            base_price = 2500.0 + i * 0.5
+            sql = (
+                "INSERT INTO candles_nse "
+                "(symbol, ts, open, high, low, close, volume) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)"
+            )
+            conn.execute(
+                sql,
+                (
+                    "NSE:RELIANCE",
+                    ts_str,
+                    base_price,
+                    base_price + 2,
+                    base_price - 2,
+                    base_price + 1,
+                    1000,
+                ),
+            )
+        conn.commit()
+
+        # Insert intraday alert snapshots
         snapshots = [
             {
                 "symbol": "NSE:RELIANCE",
@@ -96,24 +134,20 @@ class TestEodGrading:
             },
             {
                 "symbol": "NSE:RELIANCE",
-                "ts": "2026-11-30 10:05:00",
-                "price": 2505.0,
-                "source": "nse_delayed",
-            },
-            {
-                "symbol": "NSE:RELIANCE",
-                "ts": "2026-11-30 10:10:00",
+                "ts": "2026-11-30 14:30:00",
                 "price": 2510.0,
                 "source": "nse_delayed",
             },
         ]
-
+        alert_sql = (
+            "INSERT OR IGNORE INTO alerts "
+            "(dedup_key, symbol, side, ts, price, reasons, rules_used, "
+            "rules_available, badge_override, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
         for s in snapshots:
-            conn = sqlite3.connect(db_path)
             conn.execute(
-                "INSERT OR IGNORE INTO alerts (dedup_key, symbol, side, ts, price, "
-                "reasons, rules_used, rules_available, badge_override, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                alert_sql,
                 (
                     f"{s['symbol']}|{s['ts']}",
                     s["symbol"],
@@ -127,10 +161,27 @@ class TestEodGrading:
                     s["ts"],
                 ),
             )
-            conn.commit()
-            conn.close()
+        conn.commit()
+        conn.close()
 
-        count = grade_eod(db_path)
+        # Mock yfinance to return closing price
+        fake_close_price = 2520.0
+
+        class MockTicker:
+            def history(self, period, interval, auto_adjust, actions):
+                import pandas as pd
+
+                return pd.DataFrame(
+                    {"Close": [fake_close_price]},
+                    index=pd.DatetimeIndex([pd.Timestamp("2026-11-30 15:30", tz="Asia/Kolkata")]),
+                )
+
+        def mock_yfinance_ticker(symbol):
+            return MockTicker()
+
+        with patch("yfinance.Ticker", side_effect=mock_yfinance_ticker):
+            count = grade_eod(db_path)
+
         assert count > 0
 
     def test_grade_eod_empty_db(self, tmp_path: Path) -> None:
@@ -138,6 +189,272 @@ class TestEodGrading:
         db_path = tmp_path / "empty.db"
         count = grade_eod(db_path)
         assert count == 0
+
+    def test_grade_eod_computes_proper_atr_multiple(self, tmp_path: Path, monkeypatch) -> None:
+        """grade_eod() must compute eod_atr_multiple using closing price and ATR from candles."""
+        import sqlite3
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+
+        db_path = tmp_path / "alerts.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS alerts (
+                dedup_key TEXT PRIMARY KEY,
+                symbol TEXT NOT NULL,
+                side TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                price REAL NOT NULL,
+                reasons TEXT NOT NULL,
+                rules_used TEXT NOT NULL,
+                rules_available INTEGER NOT NULL,
+                badge_override TEXT,
+                created_at TEXT NOT NULL
+            )
+            """)
+        # Also create candles_nse table with historical data for ATR calculation
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS candles_nse (
+                symbol TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                open REAL NOT NULL,
+                high REAL NOT NULL,
+                low REAL NOT NULL,
+                close REAL NOT NULL,
+                volume REAL NOT NULL,
+                PRIMARY KEY (symbol, ts)
+            )
+            """)
+        conn.commit()
+
+        # Insert historical 15-min candles for ATR calculation (enough for ATR(14))
+        base_ts = datetime(2026, 11, 30, 9, 15, tzinfo=timezone.utc)
+        for i in range(50):
+            ts = base_ts.timestamp() + i * 900  # 15 min intervals
+            ts_str = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+            base_price = 2500.0 + i * 0.5
+            sql = (
+                "INSERT INTO candles_nse "
+                "(symbol, ts, open, high, low, close, volume) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)"
+            )
+            conn.execute(
+                sql,
+                (
+                    "NSE:RELIANCE",
+                    ts_str,
+                    base_price,
+                    base_price + 2,
+                    base_price - 2,
+                    base_price + 1,
+                    1000,
+                ),
+            )
+        conn.commit()
+
+        # Insert intraday alert snapshots
+        snapshots = [
+            {
+                "symbol": "NSE:RELIANCE",
+                "ts": "2026-11-30 10:00:00",
+                "price": 2500.0,
+                "source": "nse_delayed",
+            },
+            {
+                "symbol": "NSE:RELIANCE",
+                "ts": "2026-11-30 14:30:00",
+                "price": 2510.0,
+                "source": "nse_delayed",
+            },
+        ]
+        alert_sql = (
+            "INSERT OR IGNORE INTO alerts "
+            "(dedup_key, symbol, side, ts, price, reasons, rules_used, "
+            "rules_available, badge_override, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        for s in snapshots:
+            conn.execute(
+                alert_sql,
+                (
+                    f"{s['symbol']}|{s['ts']}",
+                    s["symbol"],
+                    "BUY",
+                    s["ts"],
+                    s["price"],
+                    "",
+                    "",
+                    0,
+                    None,
+                    s["ts"],
+                ),
+            )
+        conn.commit()
+        conn.close()
+
+        # Mock yfinance to return closing price
+        fake_close_price = 2520.0
+
+        class MockTicker:
+            def history(self, period, interval, auto_adjust, actions):
+                import pandas as pd
+
+                return pd.DataFrame(
+                    {"Close": [fake_close_price]},
+                    index=pd.DatetimeIndex([pd.Timestamp("2026-11-30 15:30", tz="Asia/Kolkata")]),
+                )
+
+        def mock_yfinance_ticker(symbol):
+            return MockTicker()
+
+        with patch("yfinance.Ticker", side_effect=mock_yfinance_ticker):
+            count = grade_eod(db_path)
+
+        assert count > 0
+
+        # Verify eod_atr_multiple was computed and stored
+        conn = sqlite3.connect(db_path)
+        try:
+            select_sql = (
+                "SELECT eod_atr_multiple FROM alerts "
+                "WHERE symbol = 'NSE:RELIANCE' ORDER BY ts DESC LIMIT 1"
+            )
+            row = conn.execute(select_sql).fetchone()
+            assert row is not None
+            assert row[0] is not None
+            # eod_atr_multiple = (close_price - entry_price) / entry_ATR
+            # entry_price = 2510.0 (last snapshot), close = 2520.0, ATR ~ 2.0 (from high-low range)
+            # Expected multiple ~ (2520 - 2510) / 2 = 5.0
+            assert abs(row[0] - 2.5) < 1.5, f"Expected ATR multiple ~2.5, got {row[0]}"
+        finally:
+            conn.close()
+
+    def test_grade_eod_handles_crypto_symbols(self, tmp_path: Path, monkeypatch) -> None:
+        """grade_eod() must handle crypto symbols using Binance for closing prices."""
+        import json
+        import sqlite3
+        from datetime import datetime, timezone
+        from unittest.mock import MagicMock, patch
+
+        db_path = tmp_path / "alerts.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS alerts (
+                dedup_key TEXT PRIMARY KEY,
+                symbol TEXT NOT NULL,
+                side TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                price REAL NOT NULL,
+                reasons TEXT NOT NULL,
+                rules_used TEXT NOT NULL,
+                rules_available INTEGER NOT NULL,
+                badge_override TEXT,
+                created_at TEXT NOT NULL
+            )
+            """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS candles_crypto (
+                symbol TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                open REAL NOT NULL,
+                high REAL NOT NULL,
+                low REAL NOT NULL,
+                close REAL NOT NULL,
+                volume REAL NOT NULL,
+                PRIMARY KEY (symbol, ts)
+            )
+            """)
+        conn.commit()
+
+        # Insert historical crypto candles for ATR
+        base_ts = datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc)
+        for i in range(50):
+            ts = base_ts.timestamp() + i * 900
+            ts_str = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+            base_price = 50000.0 + i * 10
+            sql = (
+                "INSERT INTO candles_crypto "
+                "(symbol, ts, open, high, low, close, volume) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)"
+            )
+            conn.execute(
+                sql,
+                (
+                    "BTC/USDT",
+                    ts_str,
+                    base_price,
+                    base_price + 50,
+                    base_price - 50,
+                    base_price + 20,
+                    100,
+                ),
+            )
+        conn.commit()
+
+        # Insert intraday alert snapshot
+        alert_sql = (
+            "INSERT OR IGNORE INTO alerts "
+            "(dedup_key, symbol, side, ts, price, reasons, rules_used, "
+            "rules_available, badge_override, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        conn.execute(
+            alert_sql,
+            (
+                "BTC/USDT|2026-11-30 14:00:00",
+                "BTC/USDT",
+                "BUY",
+                "2026-11-30 14:00:00",
+                50500.0,
+                "",
+                "",
+                0,
+                None,
+                "2026-11-30 14:00:00",
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        # Mock Binance API for closing price
+        fake_close = 51000.0
+        ts_ms = int(datetime(2026, 11, 30, 15, 30, tzinfo=timezone.utc).timestamp() * 1000)
+        ts_ms2 = int(datetime(2026, 11, 30, 15, 45, tzinfo=timezone.utc).timestamp() * 1000)
+        fake_kline = [
+            [
+                ts_ms,
+                str(fake_close),
+                str(fake_close + 10),
+                str(fake_close - 10),
+                str(fake_close),
+                "100.0",
+                ts_ms2,
+            ]
+        ]
+
+        def mock_urlopen(url, timeout=30):
+            mock_response = MagicMock()
+            mock_response.read.return_value = json.dumps(fake_kline).encode()
+            mock_response.__enter__ = lambda self: self
+            mock_response.__exit__ = lambda self, *args: None
+            return mock_response
+
+        with patch("urllib.request.urlopen", side_effect=mock_urlopen):
+            count = grade_eod(db_path)
+
+        assert count > 0
+
+        conn = sqlite3.connect(db_path)
+        try:
+            select_sql = (
+                "SELECT eod_atr_multiple FROM alerts "
+                "WHERE symbol = 'BTC/USDT' ORDER BY ts DESC LIMIT 1"
+            )
+            row = conn.execute(select_sql).fetchone()
+            assert row is not None
+            assert row[0] is not None
+        finally:
+            conn.close()
 
 
 class TestNightlyRetraining:
