@@ -21,6 +21,112 @@ if TYPE_CHECKING:
     from ..app import UiContext
 
 
+def _compute_sector_radar(news_store: Any) -> list[dict[str, Any]]:
+    """Compute sector scores from news sentiment and ticker mentions."""
+    if news_store is None:
+        return []
+
+    try:
+        # Get recent news items (current month)
+        news_items = news_store.recent(region="india", limit=200)
+        if not news_items:
+            return []
+
+        # Aggregate sentiment by ticker/sector
+        # Map tickers to sectors (simplified: use ticker as sector key)
+        sector_scores: dict[str, list[str]] = {}
+        for item in news_items:
+            tickers = item.get("matched_tickers", [])
+            sentiment = item.get("sentiment", "NEUTRAL")
+            for ticker in tickers:
+                if ticker:
+                    sector_scores.setdefault(ticker, []).append(sentiment)
+
+        # Score: BULLISH=+1, NEUTRAL=0, BEARISH=-1, normalized to 0-100
+        scored: list[dict[str, str | int]] = []
+        for sector, sentiments in sector_scores.items():
+            bullish = sum(1 for s in sentiments if s == "BULLISH")
+            bearish = sum(1 for s in sentiments if s == "BEARISH")
+            score_sum = bullish - bearish
+            # Normalize: max possible is len(sentiments), min is -len(sentiments)
+            # Map to 0-100: (score_sum + n) / (2*n) * 100
+            n = len(sentiments)
+            if n > 0:
+                normalized = int(((score_sum + n) / (2 * n)) * 100)
+                scored.append({"name": sector, "score": max(0, min(100, normalized))})
+
+        # Top 3 sectors by score
+        scored.sort(key=lambda x: -int(x["score"]))
+        return scored[:3]
+    except Exception:
+        return []
+
+
+def _compute_watchlist_picks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compute watchlist picks from model prediction alerts."""
+    # Filter for model prediction sources
+    model_sources = {"nse_model", "crypto_model"}
+    model_rows = [r for r in rows if r.get("source") in model_sources]
+
+    # Score by frequency and recency (newer = higher)
+    symbol_scores: dict[str, float] = {}
+    for i, row in enumerate(model_rows):
+        sym = str(row.get("symbol", ""))
+        if not sym:
+            continue
+        # Base score from frequency, boost for recency
+        freq = sum(1 for r in model_rows if r.get("symbol") == sym)
+        recency_boost = (len(model_rows) - i) / len(model_rows) * 10 if model_rows else 0
+        symbol_scores[sym] = freq * 20 + recency_boost
+
+    # Top 3 picks
+    picks = [
+        {"symbol": sym, "score": int(min(100, score))}
+        for sym, score in sorted(symbol_scores.items(), key=lambda x: -x[1])[:3]
+    ]
+    return picks
+
+
+def _compute_eod_projections(history_path: Any) -> list[dict[str, Any]]:
+    """Compute EOD projections from eod_atr_multiple in alerts database."""
+    import os
+    import sqlite3
+
+    db_path = str(history_path)
+    if not os.path.exists(db_path):
+        return []
+
+    try:
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT symbol, eod_atr_multiple, price FROM alerts "
+            "WHERE eod_atr_multiple IS NOT NULL "
+            "ORDER BY ts DESC LIMIT 10"
+        ).fetchall()
+        conn.close()
+
+        projections = []
+        for row in rows:
+            sym = row["symbol"]
+            atr_multiple = row["eod_atr_multiple"]
+            price = row["price"]
+            if atr_multiple is not None and price and price > 0:
+                # Project: entry_price ± (atr_multiple * entry_ATR)
+                # entry_ATR ≈ price * 0.02 (2% ATR estimate)
+                entry_atr = price * 0.02
+                move = atr_multiple * entry_atr
+                projections.append(
+                    {
+                        "symbol": sym,
+                        "range": f"{price - move:.0f} to {price + move:.0f}",
+                    }
+                )
+        return projections[:3]
+    except Exception:
+        return []
+
+
 def alerts_router(context: UiContext) -> APIRouter:
     """Build the router for alert reads, the demo replay and the test alert."""
     router = APIRouter()
@@ -324,11 +430,17 @@ def alerts_router(context: UiContext) -> APIRouter:
 
     @router.get("/api/dashboard/hero")
     def dashboard_hero() -> dict[str, Any]:
-        """Hero dashboard data: alert tokens, sector radar, watchlist picks, EOD projection."""
+        """Hero dashboard data: alert tokens, sector radar, watchlist picks, EOD projection.
+
+        Returns real data from:
+        - UI alert store (alert tokens, model predictions)
+        - News store (sector sentiment from RSS feeds)
+        - Alert database (EOD projections from grade_eod)
+        """
+        # Alert tokens - newest 5 from UI alert store
         store = context.ui_alert_store
         rows: list[dict[str, Any]] = store.recent(limit=50) if store is not None else []
 
-        # Alert tokens - newest first, limited to 5
         alert_tokens = []
         for row in rows[:5]:
             alert_tokens.append(
@@ -342,43 +454,14 @@ def alerts_router(context: UiContext) -> APIRouter:
                 }
             )
 
-        # Sector radar - aggregate by source/market
-        sector_map: dict[str, int] = {}
-        for row in rows:
-            source = str(row.get("source", ""))
-            market = str(row.get("market", ""))
-            key = source if source else market
-            if key:
-                sector_map[key] = sector_map.get(key, 0) + 1
-        sectors = [
-            {"name": name, "score": score}
-            for name, score in sorted(sector_map.items(), key=lambda x: -x[1])[:3]
-        ]
+        # Sector radar - from news sentiment (BULLISH/BEARISH/NEUTRAL per ticker)
+        sectors = _compute_sector_radar(context.news_store)
 
-        # Watchlist picks - top symbols by alert count
-        symbol_map: dict[str, int] = {}
-        for row in rows:
-            sym = str(row.get("symbol", ""))
-            if sym:
-                symbol_map[sym] = symbol_map.get(sym, 0) + 1
-        picks = [
-            {"symbol": sym, "score": score}
-            for sym, score in sorted(symbol_map.items(), key=lambda x: -x[1])[:3]
-        ]
+        # Watchlist picks - from model prediction alerts (nse_model, crypto_model)
+        picks = _compute_watchlist_picks(rows)
 
-        # EOD projection - ATR-scaled ranges (placeholder using price ± ATR estimate)
-        projections = []
-        for row in rows[:3]:
-            sym = str(row.get("symbol", ""))
-            price = float(row.get("price", 0) or 0)
-            if price > 0:
-                atr_multiple = price * 0.02  # 2% ATR estimate
-                projections.append(
-                    {
-                        "symbol": sym,
-                        "range": f"{price - atr_multiple:.0f} to {price + atr_multiple:.0f}",
-                    }
-                )
+        # EOD projections - from eod_atr_multiple in alerts DB (grade_eod output)
+        projections = _compute_eod_projections(context.history.path)
 
         return {
             "alert_tokens": alert_tokens,
