@@ -255,14 +255,16 @@
             <!-- Unified Bot Alerts tile: status + delivered alerts + counter -->
             <section id="bot-alerts-tile" class="bot-alerts-tile" aria-labelledby="bot-alerts-title">
               <div class="bot-alerts-header">
-                <p class="status-dot" id="bot-status-dot" data-state="stopped" aria-hidden="true"></p>
-                <div class="bot-alerts-heading" aria-live="polite">
-                  <h2 class="subhead" id="bot-alerts-title">Bot Alerts</h2>
-                  <p class="bot-status-line"><strong id="bot-status-label">Checking…</strong>
-                    <span class="muted" id="bot-status-detail">Looking for the bot's health check.</span></p>
-                  <p class="small muted bot-status-checked" id="bot-status-checked"></p>
-                </div>
+                <h2 class="subhead" id="bot-alerts-title">Bot Alerts</h2>
                 <button type="button" id="status-refresh" class="button button-quiet button-small bot-alerts-refresh">Refresh status</button>
+              </div>
+              <div class="bot-status-row" aria-live="polite">
+                <p class="status-dot" id="bot-status-dot" data-state="stopped" aria-hidden="true"></p>
+                <p class="bot-status-line">
+                  <strong id="bot-status-label">Checking…</strong>
+                  <span class="muted" id="bot-status-detail">Looking for the bot's health check.</span>
+                  <span class="small muted" id="bot-status-checked"></span>
+                </p>
               </div>
 
               <ul class="bot-alerts-list" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>

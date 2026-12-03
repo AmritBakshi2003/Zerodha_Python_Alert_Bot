@@ -229,7 +229,11 @@ function setStatus(running, label, detail, checked) {
   byId("bot-status-label").textContent = label;
   byId("bot-status-detail").textContent = detail;
   byId("bot-status-checked").textContent = checked;
-  byId("bot-status-dot").setAttribute("data-state", running ? "running" : "stopped");
+  const dot = byId("bot-status-dot");
+  // Green when the bot process is running (CSS: [data-state="running"] -> --buy),
+  // red when stopped (--sell). Title mirrors the state for hover/clarity.
+  dot.setAttribute("data-state", running ? "running" : "stopped");
+  dot.title = running ? "Bot running" : "Bot not running";
 }
 
 function renderStatus(data) {

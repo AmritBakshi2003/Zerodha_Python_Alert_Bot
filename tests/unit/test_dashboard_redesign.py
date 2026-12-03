@@ -41,6 +41,20 @@ class TestDashboardLayout:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         assert 'id="status-refresh"' in html
 
+    def test_refresh_button_is_on_bot_alerts_title_line(self) -> None:
+        """Refresh status is on the Bot Alerts title row (top-right)."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        header = html.split('class="bot-alerts-header"', 1)[1].split("</div>", 1)[0]
+        assert 'id="bot-alerts-title"' in header
+        assert 'id="status-refresh"' in header
+
+    def test_status_dot_is_on_bot_not_running_line(self) -> None:
+        """The status dot shares the status line with the bot status label."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        row = html.split('class="bot-status-row"', 1)[1].split("</div>", 1)[0]
+        assert 'id="bot-status-dot"' in row
+        assert 'id="bot-status-label"' in row
+
     def test_bot_alerts_tile_has_feed_and_counts(self) -> None:
         """The tile contains an alert feed and buy/sell counters."""
         html = (STATIC / "index.html").read_text(encoding="utf-8")
