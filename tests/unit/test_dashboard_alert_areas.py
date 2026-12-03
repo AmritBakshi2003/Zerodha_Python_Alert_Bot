@@ -121,18 +121,16 @@ class TestMarketSignalsAreLabelledOnly:
 class TestDashboardStaticMarkup:
     def test_dashboard_sections_exist(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert 'id="today-alerts"' in html
-        assert 'id="bot-alerts-panel"' in html
+        assert 'id="bot-alerts-tile"' in html
         assert 'id="chart-grid"' in html
         assert 'id="chart-add-btn"' in html
         assert 'id="dashboard-hero"' in html
         assert 'id="dashboard-hero-title"' in html
 
-    def test_today_alerts_is_left_of_bot_alerts(self) -> None:
+    def test_bot_alerts_tile_has_no_today_alerts(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        today_pos = html.index('id="today-alerts"')
-        bot_pos = html.index('id="bot-alerts-panel"')
-        assert today_pos < bot_pos
+        assert 'id="today-alerts"' not in html
+        assert 'id="alert-tokens"' not in html
 
     def test_no_today_market_signals_title(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")

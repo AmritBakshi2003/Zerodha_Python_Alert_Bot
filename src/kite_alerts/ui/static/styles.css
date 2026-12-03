@@ -1503,3 +1503,68 @@ code {
   background: #6b7280;
 }
 .navbar-status-pill .status-pill-dot.is-live { background: var(--buy); }
+\
+
+
+/* ---------------------------------------------------------------------------
+ * Unified Bot Alerts tile - full-width, compact, single glance.
+ * Header: status + Refresh on the right. Body: <=5 delivered alerts.
+ * Footer: buys/sells counter + date, left aligned.
+ * ------------------------------------------------------------------------- */
+.bot-alerts-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.45rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.bot-alerts-tile.is-stopped { border-left: 4px solid var(--sell); }
+.bot-alerts-tile.is-running { border-left: 4px solid var(--buy); }
+
+.bot-alerts-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.bot-alerts-header .status-dot { margin-top: 0; flex: 0 0 auto; }
+.bot-alerts-heading { flex: 1 1 auto; min-width: 0; }
+.bot-alerts-heading h2 { margin: 0; font-size: 1.05rem; }
+.bot-status-line { margin: 0.1rem 0 0; font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.bot-status-checked { margin: 0; }
+.bot-alerts-refresh { margin-left: auto; flex: 0 0 auto; }
+
+.bot-alerts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.bot-alert-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  background: var(--chip, transparent);
+  font-size: 0.82rem;
+}
+.bot-alert-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bot-alert-symbol { font-weight: 650; }
+.bot-alert-price { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bot-alert-channels { color: var(--muted); font-size: 0.75rem; }
+.bot-alerts-empty { margin: 0; }
+
+.bot-alerts-footer { margin-top: 0.1rem; }
+.bot-alerts-footer .counts { margin: 0; gap: 1rem; align-items: baseline; }
+.bot-alerts-footer .count { font-size: 1.05rem; }
+
+@media (max-width: 720px) {
+  .bot-alerts-header { flex-wrap: wrap; }
+  .bot-alerts-refresh { margin-left: 0; }
+}

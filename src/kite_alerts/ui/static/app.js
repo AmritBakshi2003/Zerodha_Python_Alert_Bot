@@ -221,9 +221,11 @@ function applyHostedMode(data) {
 /* --------------------------------------------------------------- dashboard */
 
 function setStatus(running, label, detail, checked) {
-  const card = byId("status-card");
-  card.classList.toggle("is-running", running);
-  card.classList.toggle("is-stopped", !running);
+  const card = byId("bot-alerts-tile");
+  if (card) {
+    card.classList.toggle("is-running", running);
+    card.classList.toggle("is-stopped", !running);
+  }
   byId("bot-status-label").textContent = label;
   byId("bot-status-detail").textContent = detail;
   byId("bot-status-checked").textContent = checked;
@@ -293,41 +295,54 @@ async function refreshStatus() {
   }
 }
 
-/* Area 1: bot alerts. Read-only, from the bot's own history. ----------------- */
+/* Bot alerts tile: read-only alerts delivered to the connected apps. --------- */
+
+const BOT_ALERTS_MAX = 5;
+
+function botAlertRow(item) {
+  // Single compact line: time · side · symbol @ price · delivery channel(s).
+  const li = document.createElement("li");
+  li.className = "bot-alert-row";
+  li.appendChild(make("span", "bot-alert-time", item.time || formatTimestamp(item.ts).slice(11)));
+  const side = (item.side || "").toLowerCase();
+  li.appendChild(make("span", "badge " + (side === "buy" ? "buy" : "sell"), item.side));
+  li.appendChild(make("span", "bot-alert-symbol", item.symbol));
+  li.appendChild(make("span", "bot-alert-price", "@ " + Number(item.price).toFixed(2)));
+  const channels = (item.channels || []).filter(Boolean);
+  li.appendChild(
+    make(
+      "span",
+      "bot-alert-channels",
+      channels.length ? channels.join(", ") : item.delivered ? "delivered" : "—",
+    ),
+  );
+  return li;
+}
 
 function renderBotAlerts(data) {
   const feed = byId("alert-feed");
   clear(feed);
-  const items = data.items || [];
+  const items = (data.items || []).slice(0, BOT_ALERTS_MAX);
   const empty = byId("feed-empty");
   show(empty, items.length === 0);
   if (!items.length) {
     empty.textContent = botRunning
-      ? (data.message || "The bot is running, but no alerts have fired in the last two days.")
-      : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
+      ? "No bot alerts yet — they will appear here after the bot fires one."
+      : "The bot is not running. Start `kite-alerts run` in another window.";
   }
+  // Newest → oldest (history already sorts by ts DESC).
   items.forEach(function (item) {
-    feed.appendChild(alertRow(item));
+    feed.appendChild(botAlertRow(item));
   });
   botAlertsPages = Math.max(1, Number(data.pages || 1));
   botAlertsPage = Math.max(1, Number(data.page || botAlertsPage));
-  const pageLabel = byId("bot-alerts-page");
-  if (pageLabel) {
-    pageLabel.textContent = "Page " + botAlertsPage + " of " + botAlertsPages;
-  }
-  const prev = byId("bot-alerts-prev");
-  const next = byId("bot-alerts-next");
-  if (prev) { prev.disabled = botAlertsPage <= 1; }
-  if (next) { next.disabled = botAlertsPage >= botAlertsPages; }
 }
 
-async function loadBotAlerts(page) {
-  page = Math.max(1, Number(page || 1));
-  botAlertsPage = page;
+async function loadBotAlerts() {
   const params = new URLSearchParams();
   params.set("source", "kite_live");
-  params.set("page", String(page));
-  params.set("page_size", "10");
+  params.set("page", "1");
+  params.set("page_size", String(BOT_ALERTS_MAX));
   try {
     renderBotAlerts(await api("/api/alerts/history?" + params.toString()));
   } catch (error) {
@@ -338,7 +353,7 @@ async function loadBotAlerts(page) {
   }
 }
 async function refreshBotAlerts() {
-  await loadBotAlerts(botAlertsPage || 1);
+  await loadBotAlerts();
 }
 
 /* Area 2: labelled market signals. Never merged with the bot lane. ----------- */
@@ -803,35 +818,8 @@ async function refreshDashboardHero() {
 }
 
 function renderDashboardHero(data) {
-  // Alert tokens
-  const tokens = byId("alert-tokens");
-  if (tokens) {
-    clear(tokens);
-    const items = (data.alert_tokens || []).slice(0, 5);
-    items.forEach(function (item) {
-      const el = document.createElement("a");
-      el.className = "alert-token";
-      el.href = "#/chart?symbol=" + encodeURIComponent(item.symbol || "");
-      el.title = item.side + " " + item.symbol + " @" + item.price + " " + item.badge;
-      const sideSpan = document.createElement("span");
-      sideSpan.className = "token-side is-" + (item.side || "").toLowerCase();
-      sideSpan.textContent = item.side || "";
-      el.appendChild(sideSpan);
-      const symSpan = document.createElement("span");
-      symSpan.className = "token-symbol";
-      symSpan.textContent = item.symbol || "";
-      el.appendChild(symSpan);
-      const priceSpan = document.createElement("span");
-      priceSpan.className = "token-price";
-      priceSpan.textContent = "@ " + Number(item.price || 0).toFixed(2);
-      el.appendChild(priceSpan);
-      const timeSpan = document.createElement("span");
-      timeSpan.className = "token-time";
-      timeSpan.textContent = item.ts || "";
-      el.appendChild(timeSpan);
-      tokens.appendChild(el);
-    });
-  }
+  // Alert tokens are no longer rendered here: the top tile shows the bot's
+  // delivered alerts; labelled crypto signals live in the Market Signals area.
 
   // Sector radar
   const sectorItems = byId("sector-items");
