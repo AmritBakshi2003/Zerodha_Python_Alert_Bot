@@ -980,6 +980,132 @@ function bindChartGrid() {
   });
 }
 
+function openQADialog(source, symbol, qty) {
+  const dialog = document.createElement("div");
+  dialog.className = "chart-add-dialog";
+  const overlay = document.createElement("div");
+  overlay.className = "dialog-overlay";
+  const panel = document.createElement("div");
+  panel.className = "dialog-panel";
+
+  const h3 = document.createElement("h3");
+  h3.textContent = "Prediction Settings";
+  panel.appendChild(h3);
+
+  const p = document.createElement("p");
+  p.className = "muted small";
+  p.textContent = "Configure prediction preferences for " + symbol + " (" + source + ")";
+  panel.appendChild(p);
+
+  const form = document.createElement("div");
+  form.className = "dialog-form";
+
+  // Question 1: Primary Goal
+  const goalLabel = document.createElement("label");
+  goalLabel.textContent = "What's your primary goal?";
+  const goalSelect = document.createElement("select");
+  goalSelect.className = "dialog-select";
+  [
+    { value: "scalp", label: "Scalp trade (seconds–minutes)" },
+    { value: "swing", label: "Swing hold (hours–days)" },
+    { value: "invest", label: "Long-term invest (weeks–months)" },
+    { value: "monitor", label: "Monitoring only" },
+  ].forEach(function (o) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    goalSelect.appendChild(opt);
+  });
+  form.appendChild(goalLabel);
+  form.appendChild(goalSelect);
+
+  // Question 2: Risk Tolerance
+  const riskLabel = document.createElement("label");
+  riskLabel.textContent = "Risk tolerance?";
+  const riskSelect = document.createElement("select");
+  riskSelect.className = "dialog-select";
+  [
+    { value: "conservative", label: "Conservative" },
+    { value: "moderate", label: "Moderate" },
+    { value: "aggressive", label: "Aggressive" },
+  ].forEach(function (o) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    riskSelect.appendChild(opt);
+  });
+  form.appendChild(riskLabel);
+  form.appendChild(riskSelect);
+
+  // Question 3: Timeframe
+  const tfLabel = document.createElement("label");
+  tfLabel.textContent = "Timeframe?";
+  const tfSelect = document.createElement("select");
+  tfSelect.className = "dialog-select";
+  [
+    { value: "intraday", label: "Intraday" },
+    { value: "daily", label: "Daily" },
+    { value: "weekly", label: "Weekly" },
+  ].forEach(function (o) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    tfSelect.appendChild(opt);
+  });
+  form.appendChild(tfLabel);
+  form.appendChild(tfSelect);
+
+  // Buttons
+  const btnBar = document.createElement("div");
+  btnBar.className = "dialog-buttons";
+  const confirmBtn = document.createElement("button");
+  confirmBtn.type = "button";
+  confirmBtn.className = "button";
+  confirmBtn.textContent = "Apply & Add Chart";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "button button-quiet";
+  cancelBtn.textContent = "Cancel";
+  btnBar.appendChild(confirmBtn);
+  btnBar.appendChild(cancelBtn);
+  form.appendChild(btnBar);
+
+  panel.appendChild(h3);
+  panel.appendChild(p);
+  panel.appendChild(form);
+  overlay.appendChild(panel);
+  dialog.appendChild(overlay);
+  document.body.appendChild(dialog);
+
+  confirmBtn.onclick = function () {
+    const preferences = {
+      goal: goalSelect.value,
+      risk: riskSelect.value,
+      timeframe: tfSelect.value,
+    };
+    // Store preferences for this symbol+source
+    const key = "qa_prefs_" + source + "_" + symbol;
+    localStorage.setItem(key, JSON.stringify(preferences));
+    // Emit event for chart grid to pick up
+    const ev = new CustomEvent("chart-add", {
+      detail: { source: source, symbol: symbol, qty: qty, preferences: preferences },
+      bubbles: true,
+    });
+    document.dispatchEvent(ev);
+    document.body.removeChild(dialog);
+  };
+
+  cancelBtn.onclick = function () {
+    document.body.removeChild(dialog);
+  };
+
+  overlay.onclick = function (e) {
+    if (e.target === overlay) {
+      document.body.removeChild(dialog);
+    }
+  };
+}
+
 function openChartAddDialog() {
   const dialog = document.createElement("div");
   dialog.className = "chart-add-dialog";
@@ -1060,13 +1186,9 @@ function openChartAddDialog() {
     if (!symbol) {
       return;
     }
-    // Emit event for chart grid to pick up
-    const ev = new CustomEvent("chart-add", {
-      detail: { source: source, symbol: symbol, qty: qty },
-      bubbles: true,
-    });
-    document.dispatchEvent(ev);
+    // Close the first dialog and open the Q&A flow
     document.body.removeChild(dialog);
+    openQADialog(source, symbol, qty);
   };
 
   cancelBtn.onclick = function () {
@@ -1339,6 +1461,14 @@ function init() {
     priceSpan.className = "chart-price";
     priceSpan.textContent = "--.--";
     el.appendChild(priceSpan);
+    // Show preferences if available
+    if (d.preferences) {
+      const prefsSpan = document.createElement("span");
+      prefsSpan.className = "chart-prefs";
+      prefsSpan.title = "Goal: " + d.preferences.goal + ", Risk: " + d.preferences.risk + ", TF: " + d.preferences.timeframe;
+      prefsSpan.textContent = "🎯 " + d.preferences.goal[0].toUpperCase() + d.preferences.goal.slice(1) + " / " + d.preferences.risk[0].toUpperCase() + d.preferences.risk.slice(1) + " / " + d.preferences.timeframe[0].toUpperCase() + d.preferences.timeframe.slice(1);
+      el.appendChild(prefsSpan);
+    }
     const removeBtn = document.createElement("button");
     removeBtn.className = "chart-remove";
     removeBtn.type = "button";
