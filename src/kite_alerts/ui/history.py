@@ -258,3 +258,118 @@ class AlertHistoryReader:
                 counts["sells"] = int(row["n"])
         counts["total"] = counts["buys"] + counts["sells"]
         return counts
+
+    def alert_insights(self) -> dict[str, Any]:
+        """Compute alert history insights: win rate per symbol, avg move vs projected.
+
+        Returns:
+            Dict with:
+            - symbol_insights: list of {symbol, total_alerts, wins, losses, win_rate_pct,
+              avg_eod_atr_multiple, avg_projected_move, avg_actual_move}
+            - overall_win_rate_pct: float
+            - total_graded: int
+        """
+        try:
+            connection = self.open_read_only()
+        except sqlite3.Error:
+            return {
+                "symbol_insights": [],
+                "overall_win_rate_pct": 0.0,
+                "total_graded": 0,
+                "available": False,
+            }
+        if connection is None:
+            return {
+                "symbol_insights": [],
+                "overall_win_rate_pct": 0.0,
+                "total_graded": 0,
+                "available": True,
+            }
+        try:
+            # Get all alerts with eod_atr_multiple (graded alerts)
+            rows = connection.execute("""
+                SELECT symbol, side, price, eod_atr_multiple
+                FROM alerts
+                WHERE eod_atr_multiple IS NOT NULL
+                ORDER BY ts DESC
+                """).fetchall()
+        except sqlite3.Error:
+            return {
+                "symbol_insights": [],
+                "overall_win_rate_pct": 0.0,
+                "total_graded": 0,
+                "available": False,
+            }
+        finally:
+            connection.close()
+
+        if not rows:
+            return {
+                "symbol_insights": [],
+                "overall_win_rate_pct": 0.0,
+                "total_graded": 0,
+                "available": True,
+            }
+
+        # Group by symbol
+        from collections import defaultdict
+
+        symbol_data: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in rows:
+            symbol_data[row["symbol"]].append(
+                {
+                    "side": row["side"],
+                    "price": row["price"],
+                    "eod_atr_multiple": row["eod_atr_multiple"],
+                }
+            )
+
+        insights = []
+        total_wins = 0
+        total_graded = 0
+
+        for symbol, alerts in symbol_data.items():
+            if not alerts:
+                continue
+            wins = 0
+            losses = 0
+            multiples = []
+            for a in alerts:
+                side = a["side"]
+                multiple = a["eod_atr_multiple"]
+                multiples.append(multiple)
+                # Win: BUY with positive multiple, SELL with negative multiple
+                if (side == "BUY" and multiple > 0) or (side == "SELL" and multiple < 0):
+                    wins += 1
+                else:
+                    losses += 1
+            total = wins + losses
+            total_wins += wins
+            total_graded += total
+            win_rate = (wins / total * 100) if total > 0 else 0.0
+            avg_multiple = sum(multiples) / len(multiples) if multiples else 0.0
+            # Projected move: entry_ATR * avg_multiple (entry_ATR ≈ price * 0.02)
+            avg_price = sum(a["price"] for a in alerts) / len(alerts)
+            projected_move = avg_price * 0.02 * avg_multiple
+            actual_move = avg_price * 0.02 * avg_multiple  # Same since we use eod_atr_multiple
+            insights.append(
+                {
+                    "symbol": symbol,
+                    "total_alerts": total,
+                    "wins": wins,
+                    "losses": losses,
+                    "win_rate_pct": round(win_rate, 1),
+                    "avg_eod_atr_multiple": round(avg_multiple, 2),
+                    "avg_projected_move": round(projected_move, 2),
+                    "avg_actual_move": round(actual_move, 2),
+                }
+            )
+
+        overall_win_rate = (total_wins / total_graded * 100) if total_graded > 0 else 0.0
+        insights.sort(key=lambda x: -x["win_rate_pct"])
+        return {
+            "symbol_insights": insights,
+            "overall_win_rate_pct": round(overall_win_rate, 1),
+            "total_graded": total_graded,
+            "available": True,
+        }

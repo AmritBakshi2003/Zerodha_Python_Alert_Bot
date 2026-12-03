@@ -156,6 +156,7 @@ function showPage(route, focus) {
   }
   if (route === "alerts") {
     loadHistory(historyState.page);
+    loadInsights();
   }
   if (route === "help") {
     loadAbout(true);
@@ -1250,6 +1251,64 @@ async function loadAbout(force) {
   } catch (error) {
     byId("about-version").textContent = "Could not load";
   }
+}
+
+/* --------------------------------------------------------------------- init */
+
+async function loadInsights() {
+  try {
+    const data = await api("/api/alerts/insights");
+    renderInsights(data);
+  } catch (error) {
+    console.debug("Failed to load alert insights:", error);
+    const empty = byId("insights-empty");
+    show(empty, true);
+    empty.textContent = "Could not load insights: " + error.message;
+  }
+}
+
+function renderInsights(data) {
+  const body = byId("insights-body");
+  const empty = byId("insights-empty");
+
+  if (!data.available) {
+    show(empty, true);
+    empty.textContent = "Alert insights unavailable.";
+    return;
+  }
+
+  const totalGraded = data.total_graded || 0;
+  const winRate = data.overall_win_rate_pct || 0;
+
+  const winRateEl = byId("insight-win-rate");
+  const gradedEl = byId("insight-graded");
+  if (winRateEl) winRateEl.textContent = winRate + "%";
+  if (gradedEl) gradedEl.textContent = String(totalGraded);
+
+  clear(body);
+  const insights = data.symbol_insights || [];
+  if (insights.length === 0) {
+    show(empty, true);
+    empty.textContent = "No graded alerts yet. Insights appear after EOD grading runs.";
+    return;
+  }
+
+  show(empty, false);
+  insights.forEach(function (item) {
+    const row = document.createElement("tr");
+    row.appendChild(make("td", null, item.symbol));
+    row.appendChild(make("td", "nowrap", String(item.total_alerts)));
+    row.appendChild(make("td", "nowrap", String(item.wins)));
+    row.appendChild(make("td", "nowrap", String(item.losses)));
+    const winRateCell = make("td", "nowrap");
+    winRateCell.textContent = item.win_rate_pct + "%";
+    winRateCell.style.color = item.win_rate_pct >= 50 ? "var(--buy)" : "var(--sell)";
+    row.appendChild(winRateCell);
+    row.appendChild(make("td", "nowrap", String(item.avg_eod_atr_multiple)));
+    row.appendChild(make("td", "nowrap", item.avg_projected_move.toFixed(2)));
+    row.appendChild(make("td", "nowrap", item.avg_actual_move.toFixed(2)));
+    body.appendChild(row);
+  });
 }
 
 /* --------------------------------------------------------------------- init */
