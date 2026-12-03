@@ -79,7 +79,7 @@ function setChip(configured, connected) {
 function startDashboardTimer() {
   stopDashboardTimer();
   dashboardTimer = window.setInterval(function () {
-    if (currentRoute() === "dashboard") {
+    if (currentRoute() === "dashboard" && !document.hidden) {
       refreshStatus();
       refreshBotAlerts();
       refreshMarketSignals();

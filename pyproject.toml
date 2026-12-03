@@ -167,7 +167,7 @@ disallow_untyped_defs = true
 disallow_any_unimported = false
 
 [[tool.mypy.overrides]]
-module = ["kiteconnect.*", "dotenv.*", "yaml.*", "pandas", "yfinance.*", "feedparser.*"]
+module = ["kiteconnect.*", "dotenv.*", "yaml.*", "pandas", "yfinance.*", "feedparser.*", "joblib.*", "sklearn.*"]
 ignore_missing_imports = true
 
 # --------------------------------------------------------------------------- #
