@@ -1,8 +1,11 @@
-"""The Latest alerts panel's watchlist toggle drives the watchlist endpoint."""
+"""The watchlist toggle updates the watchlist panel from localStorage.
+
+Watchlist add/remove mutations no longer call the server. The panel
+updates locally and click-to-chart keeps working.
+"""
 
 from __future__ import annotations
 
-import json
 import socket
 import tempfile
 import threading
@@ -27,21 +30,8 @@ def _free_port() -> int:
     return port
 
 
-def _watchlist_row(symbol: str) -> dict[str, object]:
-    return {
-        "symbol": symbol,
-        "label": symbol.split(":", 1)[-1],
-        "supported": True,
-        "removable": True,
-        "last": 100.0,
-        "change_pct": 0.5,
-        "sparkline": [99.0, 100.0],
-        "age_text": "1m ago",
-    }
-
-
 @pytest.mark.e2e_ui
-def test_watchlist_toggle_adds_and_removes_the_charted_pair(
+def test_watchlist_toggle_updates_panel_locally_without_server_writes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if sync_playwright is None:
@@ -79,24 +69,18 @@ def test_watchlist_toggle_adds_and_removes_the_charted_pair(
             browser = playwright.chromium.launch()
             try:
                 page = browser.new_page()
-                calls: list[tuple[str, dict[str, object]]] = []
-                stored: list[str] = []
+                write_calls: list[str] = []
 
                 def handle(route) -> None:
                     method = route.request.method
-                    raw = route.request.post_data
-                    body = json.loads(raw) if raw else {}
-                    calls.append((method, body))
-                    if method == "POST":
-                        stored.append(str(body.get("symbol")))
-                    elif method == "DELETE":
-                        stored.clear()
+                    if method in ("POST", "DELETE"):
+                        write_calls.append(method)
                     route.fulfill(
                         status=200,
                         json={
                             "ok": True,
-                            "source": body.get("source", "nse_delayed"),
-                            "items": [_watchlist_row(symbol) for symbol in stored],
+                            "source": "nse_delayed",
+                            "items": [],
                             "checked_at": "10:30",
                         },
                     )
@@ -116,19 +100,28 @@ def test_watchlist_toggle_adds_and_removes_the_charted_pair(
                 toggle.wait_for(state="visible")
                 assert toggle.text_content().strip() == "Add to Watchlist"
 
+                # Clicking add must update the panel locally with no server write.
                 toggle.click()
                 page.wait_for_function(
                     "() => document.getElementById('chart-watchlist-toggle')"
                     ".textContent.trim() === 'Remove from Watchlist'"
                 )
-                assert calls[-1] == ("POST", {"source": "nse_delayed", "symbol": "NSE:INFY"})
+                # The added symbol must appear in the watchlist panel immediately.
+                page.wait_for_function(
+                    "() => document.querySelectorAll('#watchlist .watch-row').length === 1"
+                )
+                assert write_calls == [], "watchlist add must not POST to the server"
 
                 toggle.click()
                 page.wait_for_function(
                     "() => document.getElementById('chart-watchlist-toggle')"
                     ".textContent.trim() === 'Add to Watchlist'"
                 )
-                assert calls[-1] == ("DELETE", {"source": "nse_delayed", "symbol": "NSE:INFY"})
+                # The symbol must disappear from the watchlist panel immediately.
+                page.wait_for_function(
+                    "() => document.querySelectorAll('#watchlist .watch-row').length === 0"
+                )
+                assert write_calls == [], "watchlist remove must not DELETE from the server"
 
                 page.locator("#chart-source").select_option("demo")
                 toggle.wait_for(state="hidden")
