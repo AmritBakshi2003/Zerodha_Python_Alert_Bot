@@ -21,6 +21,20 @@ if TYPE_CHECKING:
     from ..app import UiContext
 
 
+def _upstox_available(settings: Any) -> bool:
+    """Whether an Upstox token is configured and unexpired (no network call)."""
+    from ..chart.upstox_source import EXPIRY_ENV, TOKEN_ENV, upstox_connection_state
+
+    environ = None
+    if settings is not None:
+        environ = {
+            TOKEN_ENV: settings.upstox_access_token.get_secret_value(),
+            EXPIRY_ENV: settings.upstox_token_expiry or "",
+        }
+    available, _reason = upstox_connection_state(environ)
+    return bool(available)
+
+
 def overview_router(context: UiContext) -> APIRouter:
     """Build the router for /api/about, /api/about.paths and /api/status."""
     router = APIRouter()
@@ -43,6 +57,7 @@ def overview_router(context: UiContext) -> APIRouter:
             "settings_error": context.settings_error,
             "kite_configured": bool(settings and settings.kite.api_key),
             "token_present": bool(settings and settings.kite.token),
+            "upstox_available": _upstox_available(settings),
             "holidays": holidays,
             "simulate_kite": context.simulate_kite,
             "demo": True,

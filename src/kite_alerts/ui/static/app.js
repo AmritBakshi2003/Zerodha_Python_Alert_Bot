@@ -76,6 +76,35 @@ function setChip(configured, connected) {
   }
 }
 
+/* The connection slot alternates between Kite and Upstox every 10 seconds.
+ * Both chips occupy the same position; CSS cross-fades the active one. */
+let connectionChipTimer = null;
+let activeConnectionChip = "kite";
+
+function startConnectionChipRotation() {
+  stopConnectionChipRotation();
+  connectionChipTimer = window.setInterval(function () {
+    if (document.hidden) {
+      return;
+    }
+    const kite = byId("connection-chip");
+    const upstox = byId("upstox-chip");
+    if (!kite || !upstox) {
+      return;
+    }
+    activeConnectionChip = activeConnectionChip === "kite" ? "upstox" : "kite";
+    kite.classList.toggle("is-active", activeConnectionChip === "kite");
+    upstox.classList.toggle("is-active", activeConnectionChip === "upstox");
+  }, 10000);
+}
+
+function stopConnectionChipRotation() {
+  if (connectionChipTimer !== null) {
+    window.clearInterval(connectionChipTimer);
+    connectionChipTimer = null;
+  }
+}
+
 function startDashboardTimer() {
   stopDashboardTimer();
   dashboardTimer = window.setInterval(function () {
@@ -234,6 +263,16 @@ function setStatus(running, label, detail, checked) {
   // red when stopped (--sell). Title mirrors the state for hover/clarity.
   dot.setAttribute("data-state", running ? "running" : "stopped");
   dot.title = running ? "Bot running" : "Bot not running";
+  // Navbar pill shows bot state only — connection chips handle Kite/Upstox.
+  const navText = byId("navbar-status-text");
+  if (navText) {
+    navText.textContent = running ? "Bot: online" : "Bot: offline";
+  }
+  const navPill = byId("navbar-status-pill");
+  const navDot = navPill ? navPill.querySelector(".status-pill-dot") : null;
+  if (navDot) {
+    navDot.classList.toggle("is-live", running);
+  }
 }
 
 function renderStatus(data) {
@@ -1365,6 +1404,13 @@ async function loadAbout(force) {
       show(sourcesNote, true);
     }
     setChip(data.kite_configured, data.token_present);
+    const upstoxChip = byId("upstox-chip");
+    const upstoxLabel = byId("upstox-chip-text");
+    if (upstoxChip && upstoxLabel) {
+      const upstoxOn = Boolean(data.upstox_available);
+      upstoxChip.dataset.state = upstoxOn ? "on" : "off";
+      upstoxLabel.textContent = upstoxOn ? "Upstox: connected" : "Upstox: not connected";
+    }
   } catch (error) {
     byId("about-version").textContent = "Could not load";
   }
@@ -1432,6 +1478,7 @@ function renderInsights(data) {
 
 function init() {
   newsCache = cachedNews(newsRegion);
+  startConnectionChipRotation();
   bindHistoryControls();
   bindNewsTabs();
   bindChartGrid();
