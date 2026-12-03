@@ -204,24 +204,72 @@ class TestColdStartBootstrap:
         finally:
             conn.close()
 
-    def test_cold_start_bootstrap_populates_crypto_candles(self, tmp_path: Path) -> None:
-        """cold_start_bootstrap() must populate Crypto 15-minute candles."""
+    def test_cold_start_bootstrap_populates_crypto_candles(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """cold_start_bootstrap() must populate Crypto 15-minute candles (mocked Binance)."""
+        import json
         import sqlite3
+        from datetime import datetime, timezone
+        from unittest.mock import MagicMock, patch
 
-        db_path = tmp_path / "candles.db"
-        cold_start_bootstrap(
-            db_path=db_path,
-            symbols_nse=(),
-            symbols_crypto=("BTC/USDT",),
-            months=1,
-        )
+        # Build a fake Binance klines response (3 candles)
+        # kline format: [openTime, open, high, low, close, volume, closeTime, ...]
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        interval_ms = 15 * 60 * 1000
+        base = now_ms - 2 * interval_ms
+        fake_klines = [
+            [
+                base,
+                "50000.0",
+                "50100.0",
+                "49900.0",
+                "50050.0",
+                "100.0",
+                base + interval_ms,
+            ],
+            [
+                base + interval_ms,
+                "50050.0",
+                "50150.0",
+                "49950.0",
+                "50100.0",
+                "110.0",
+                base + 2 * interval_ms,
+            ],
+            [
+                base + 2 * interval_ms,
+                "50100.0",
+                "50200.0",
+                "50000.0",
+                "50150.0",
+                "120.0",
+                base + 3 * interval_ms,
+            ],
+        ]
+
+        def mock_urlopen(url, timeout=30):
+            mock_response = MagicMock()
+            mock_response.read.return_value = json.dumps(fake_klines).encode()
+            mock_response.__enter__ = lambda self: self
+            mock_response.__exit__ = lambda self, *args: None
+            return mock_response
+
+        with patch("urllib.request.urlopen", side_effect=mock_urlopen):
+            db_path = tmp_path / "candles.db"
+            cold_start_bootstrap(
+                db_path=db_path,
+                symbols_nse=(),
+                symbols_crypto=("BTC/USDT",),
+                months=1,
+            )
 
         conn = sqlite3.connect(db_path)
         try:
             rows = conn.execute(
                 "SELECT COUNT(*) FROM candles_crypto WHERE symbol = 'BTC/USDT'"
             ).fetchone()
-            assert rows[0] > 0, "No Crypto candles inserted"
+            assert rows[0] >= 3, f"Expected at least 3 Crypto candles, got {rows[0]}"
         finally:
             conn.close()
 
