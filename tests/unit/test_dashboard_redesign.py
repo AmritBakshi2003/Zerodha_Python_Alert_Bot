@@ -14,6 +14,7 @@ Layout:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import kite_alerts
@@ -54,6 +55,20 @@ class TestDashboardLayout:
         row = html.split('class="bot-status-row"', 1)[1].split("</div>", 1)[0]
         assert 'id="bot-status-dot"' in row
         assert 'id="bot-status-label"' in row
+
+    def test_counts_are_on_status_line(self) -> None:
+        """Buy/sell counts sit right-aligned on the bot status line."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        row = html.split('class="bot-status-row"', 1)[1].split("</div>", 1)[0]
+        assert 'id="count-buys"' in row
+        assert 'id="count-sells"' in row
+        assert 'id="counts-date"' in row
+
+    def test_alert_feed_reserves_space_for_five(self) -> None:
+        """CSS reserves visible space for up to five compact alert boxes."""
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        assert re.search(r"\.bot-alerts-list\s*\{[^}]*min-height", css)
+        assert ".bot-alert-row" in css
 
     def test_bot_alerts_tile_has_feed_and_counts(self) -> None:
         """The tile contains an alert feed and buy/sell counters."""

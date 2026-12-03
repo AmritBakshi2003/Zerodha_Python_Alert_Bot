@@ -265,13 +265,7 @@
                   <span class="muted" id="bot-status-detail">Looking for the bot's health check.</span>
                   <span class="small muted" id="bot-status-checked"></span>
                 </p>
-              </div>
-
-              <ul class="bot-alerts-list" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts"></ul>
-              <p class="bot-alerts-empty muted small" id="feed-empty" hidden></p>
-
-              <div class="bot-alerts-footer">
-                <p class="counts">
+                <p class="counts bot-alerts-counts">
                   <span class="count count-buy"><span id="count-buys">0</span>
                     <span class="count-label">buys</span></span>
                   <span class="count count-sell"><span id="count-sells">0</span>
@@ -279,6 +273,10 @@
                   <span class="small muted" id="counts-date"></span>
                 </p>
               </div>
+
+              <ul class="bot-alerts-list" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts">
+                <li class="bot-alerts-empty muted small" id="feed-empty" hidden></li>
+              </ul>
             </section>
 
             <p class="notice" id="notification-warning" role="status" hidden></p>

@@ -261,9 +261,9 @@ function renderStatus(data) {
   show(byId("bot-alerts-stopped"), !running);
   const feedEmpty = byId("feed-empty");
   const feed = byId("alert-feed");
-  if (feedEmpty && feed && !feed.children.length && !feedEmpty.hidden) {
+  if (feedEmpty && feed && !feed.querySelectorAll(".bot-alert-row").length && !feedEmpty.hidden) {
     feedEmpty.textContent = running
-      ? "The bot is running, but no alerts have fired in the last two days."
+      ? "No bot alerts yet — they will appear here after the bot fires one."
       : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   const today = data.today || {};
@@ -304,35 +304,35 @@ async function refreshStatus() {
 const BOT_ALERTS_MAX = 5;
 
 function botAlertRow(item) {
-  // Single compact line: time · side · symbol @ price · delivery channel(s).
+  // Compact box with major info only: SELL · BTC · 15:05 · @ 55266.63.
+  // The delivery channel stays in the tooltip so the box stays clean.
   const li = document.createElement("li");
   li.className = "bot-alert-row";
-  li.appendChild(make("span", "bot-alert-time", item.time || formatTimestamp(item.ts).slice(11)));
   const side = (item.side || "").toLowerCase();
   li.appendChild(make("span", "badge " + (side === "buy" ? "buy" : "sell"), item.side));
   li.appendChild(make("span", "bot-alert-symbol", item.symbol));
+  li.appendChild(make("span", "bot-alert-time", item.time || formatTimestamp(item.ts).slice(11)));
   li.appendChild(make("span", "bot-alert-price", "@ " + Number(item.price).toFixed(2)));
   const channels = (item.channels || []).filter(Boolean);
-  li.appendChild(
-    make(
-      "span",
-      "bot-alert-channels",
-      channels.length ? channels.join(", ") : item.delivered ? "delivered" : "—",
-    ),
-  );
+  li.title = channels.length
+    ? "Delivered to " + channels.join(", ")
+    : item.delivered ? "Delivered" : "Not delivered";
   return li;
 }
 
 function renderBotAlerts(data) {
   const feed = byId("alert-feed");
-  clear(feed);
+  // Keep the #feed-empty placeholder node; remove only real alert rows.
+  Array.prototype.slice.call(feed.querySelectorAll(".bot-alert-row")).forEach(function (row) {
+    row.remove();
+  });
   const items = (data.items || []).slice(0, BOT_ALERTS_MAX);
   const empty = byId("feed-empty");
   show(empty, items.length === 0);
   if (!items.length) {
     empty.textContent = botRunning
       ? "No bot alerts yet — they will appear here after the bot fires one."
-      : "The bot is not running. Start `kite-alerts run` in another window.";
+      : "The bot is not running, so no new bot alerts will arrive. Start `kite-alerts run`.";
   }
   // Newest → oldest (history already sorts by ts DESC).
   items.forEach(function (item) {
@@ -350,7 +350,10 @@ async function loadBotAlerts() {
   try {
     renderBotAlerts(await api("/api/alerts/history?" + params.toString()));
   } catch (error) {
-    clear(byId("alert-feed"));
+    const feed = byId("alert-feed");
+    Array.prototype.slice.call(feed.querySelectorAll(".bot-alert-row")).forEach(function (row) {
+      row.remove();
+    });
     const empty = byId("feed-empty");
     show(empty, true);
     empty.textContent = error.message;
