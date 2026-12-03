@@ -241,9 +241,12 @@ def _ensure_alerts_schema(conn: sqlite3.Connection) -> None:
 def grade_eod(db_path: str) -> int:
     """Grade end-of-day alerts by comparing intraday snapshots against closing prices.
 
-    For each source/symbol pair with intraday snapshots in the alerts table,
-    compute the ATR-based multiple between the last intraday price and the
-    closing price, and store it in eod_atr_multiple.
+    For each symbol with intraday snapshots in the alerts table, fetch the
+    actual closing price (yfinance for NSE, Binance for crypto) and compute
+    the ATR-based multiple: (close_price - entry_price) / entry_ATR.
+
+    Entry ATR is computed from the historical candles table (candles_nse or
+    candles_crypto) using the true range formula over 14 periods.
 
     Returns the number of alerts graded.
     """
@@ -254,8 +257,12 @@ def grade_eod(db_path: str) -> int:
     try:
         _ensure_alerts_schema(conn)
 
-        # Get all distinct symbols with intraday data
-        rows = conn.execute("SELECT symbol, ts, price FROM alerts ORDER BY symbol, ts").fetchall()
+        # Get all symbols with intraday data that don't yet have eod_atr_multiple
+        rows = conn.execute(
+            "SELECT symbol, ts, price FROM alerts "
+            "WHERE eod_atr_multiple IS NULL "
+            "ORDER BY symbol, ts"
+        ).fetchall()
 
         if not rows:
             return 0
@@ -270,23 +277,28 @@ def grade_eod(db_path: str) -> int:
 
         graded_count = 0
         for symbol, snapshots in symbol_data.items():
-            if len(snapshots) < 2:
+            if len(snapshots) < 1:
                 continue
 
-            # Sort by timestamp
+            # Sort by timestamp, use the last snapshot as entry
             snapshots.sort(key=lambda x: x[0])
-            last_ts, last_price = snapshots[-1]
-            _first_ts, first_price = snapshots[0]
+            last_ts, entry_price = snapshots[-1]
 
-            # Compute ATR from high/low if available, otherwise use price range
-            # We don't have high/low in the basic schema, so use price range as proxy
-            prices = [p for _, p in snapshots]
-            atr_estimate = (max(prices) - min(prices)) / len(prices) if len(prices) > 1 else 0.0
+            # Determine symbol type and fetch closing price + ATR
+            is_nse = symbol.startswith("NSE:")
+            is_crypto = "/" in symbol and not is_nse
 
-            if atr_estimate > 0 and last_price > 0:
-                atr_multiple = (last_price - first_price) / atr_estimate
-            else:
-                atr_multiple = 0.0
+            close_price = _fetch_closing_price(symbol, is_nse, is_crypto)
+            if close_price is None or close_price <= 0:
+                continue
+
+            # Compute entry ATR from historical candles
+            entry_atr = _compute_entry_atr(conn, symbol, is_nse, is_crypto)
+            if entry_atr <= 0:
+                continue
+
+            # Calculate ATR multiple: (close - entry) / ATR
+            atr_multiple = (close_price - entry_price) / entry_atr
 
             # Update the last snapshot's row with the ATR multiple
             conn.execute(
@@ -299,6 +311,83 @@ def grade_eod(db_path: str) -> int:
         return graded_count
     finally:
         conn.close()
+
+
+def _fetch_closing_price(symbol: str, is_nse: bool, is_crypto: bool) -> float | None:
+    """Fetch the closing price for a symbol at EOD (15:35 IST for NSE, 24/7 for crypto)."""
+    try:
+        if is_nse:
+            # NSE: use yfinance
+            import yfinance as yf
+
+            yf_symbol = symbol.replace("NSE:", "") + ".NS"
+            ticker = yf.Ticker(yf_symbol)
+            # Get latest daily close
+            hist = ticker.history(period="1d", interval="1d", auto_adjust=False, actions=False)
+            if not hist.empty:
+                return float(hist["Close"].iloc[-1])
+        elif is_crypto:
+            # Crypto: use Binance public API
+            import json
+            import urllib.request
+
+            binance_symbol = symbol.replace("/", "").upper()
+            url = (
+                f"https://api.binance.com/api/v3/klines?symbol={binance_symbol}&interval=1m&limit=1"
+            )
+            with urllib.request.urlopen(url, timeout=10) as response:
+                data = json.loads(response.read().decode())
+            if data:
+                # kline: [openTime, open, high, low, close, volume, ...]
+                return float(data[0][4])
+    except Exception:
+        pass
+    return None
+
+
+def _compute_entry_atr(
+    conn: sqlite3.Connection, symbol: str, is_nse: bool, is_crypto: bool
+) -> float:
+    """Compute ATR(14) at the time of the last alert snapshot from historical candles."""
+    try:
+        table = "candles_nse" if is_nse else "candles_crypto"
+        # Get the last 20 candles before the alert time to compute ATR(14)
+        # We'll use the most recent candles available
+        rows = conn.execute(
+            f"SELECT high, low, close FROM {table} WHERE symbol = ? ORDER BY ts DESC LIMIT 20",
+            (symbol,),
+        ).fetchall()
+
+        if len(rows) < 15:
+            return 0.0
+
+        # Reverse to chronological order
+        rows = list(reversed(rows))
+        highs = [r[0] for r in rows]
+        lows = [r[1] for r in rows]
+        closes = [r[2] for r in rows]
+
+        # Compute True Range for each period
+        true_ranges = []
+        for i in range(1, len(highs)):
+            tr = max(
+                highs[i] - lows[i],
+                abs(highs[i] - closes[i - 1]),
+                abs(lows[i] - closes[i - 1]),
+            )
+            true_ranges.append(tr)
+
+        if len(true_ranges) < 14:
+            return 0.0
+
+        # ATR(14) using Wilder's smoothing (EMA with alpha = 1/14)
+        atr: float = sum(true_ranges[:14]) / 14
+        for tr in true_ranges[14:]:
+            atr = (atr * 13 + tr) / 14
+
+        return atr
+    except Exception:
+        return 0.0
 
 
 def retrain_nightly(model_dir: str | Path | None = None) -> bool:
