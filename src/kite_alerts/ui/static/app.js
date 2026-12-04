@@ -26,6 +26,8 @@ import {
 import {
   formatBytes,
   formatGb,
+  gaugeArc,
+  gaugeNeedle,
   healthChecklist,
   healthSummary,
   ringDash,
@@ -245,6 +247,82 @@ function renderVitals(data, latency) {
   if (note) {
     note.textContent = available ? "" : body.detail || "";
   }
+  renderComputeProfile(body.compute_profile);
+}
+
+/* Auto-Overclock panel. Read-only: the bot does not consume this profile yet,
+ * so the card says "preview" rather than pretending it is live state. */
+const COMPUTE_KNOBS = [
+  ["scan_interval_seconds", "Scan every", (v) => v + " s"],
+  ["max_symbols", "Max symbols", (v) => String(v)],
+  ["n_trees", "Trees", (v) => String(v)],
+  ["monte_carlo_paths", "MC paths", (v) => String(v)],
+  ["confidence_threshold", "Threshold", (v) => Number(v).toFixed(2)],
+];
+
+function renderComputeProfile(profile) {
+  const badge = byId("compute-profile-badge");
+  const reason = byId("compute-profile-reason");
+  const note = byId("compute-profile-note");
+  const knobs = byId("compute-profile-knobs");
+  const gauge = byId("compute-profile-gauge");
+  const value = byId("compute-gauge-value");
+  const needle = byId("compute-gauge-needle");
+  if (!badge || !reason || !knobs) {
+    return;
+  }
+  const data = profile || null;
+  if (!data) {
+    badge.textContent = "unavailable";
+    badge.className = "diagnostics-compute-badge";
+    reason.textContent = "Host vitals are unavailable, so no profile can be derived.";
+    knobs.replaceChildren();
+    if (note) {
+      note.textContent = "";
+    }
+    if (value) {
+      value.setAttribute("stroke-dasharray", "0 999");
+    }
+    if (needle) {
+      needle.style.transform = "rotate(0deg)";
+    }
+    if (gauge) {
+      gauge.setAttribute("aria-label", "Compute profile unavailable");
+    }
+    return;
+  }
+  const fraction = Math.min(1, Math.max(0, Number(data.fraction) || 0));
+  badge.textContent = data.label || data.name || "—";
+  badge.className = "diagnostics-compute-badge is-" + (data.name || "eco");
+  reason.textContent = data.reason || data.description || "";
+  if (note) {
+    note.textContent = data.consumed_by_bot === false ? data.note || "" : "";
+  }
+  const arc = gaugeArc(fraction, 68);
+  if (value) {
+    value.setAttribute("stroke-dasharray", arc.length.toFixed(1) + " 999");
+    value.setAttribute("stroke-dashoffset", arc.dashoffset.toFixed(1));
+  }
+  const tip = gaugeNeedle(fraction, { cx: 80, cy: 84, length: 58 });
+  if (needle) {
+    needle.style.transform = "rotate(" + (tip.fraction * 180).toFixed(1) + "deg)";
+  }
+  if (gauge) {
+    gauge.setAttribute("aria-label", "Compute profile: " + (data.label || data.name));
+  }
+  const values = data.knobs || {};
+  const rows = [];
+  COMPUTE_KNOBS.forEach(function (entry) {
+    if (values[entry[0]] === undefined || values[entry[0]] === null) {
+      return;
+    }
+    const wrap = make("div");
+    const dt = make("dt", "", entry[1]);
+    const dd = make("dd", "", entry[2](values[entry[0]]));
+    wrap.append(dt, dd);
+    rows.push(wrap);
+  });
+  knobs.replaceChildren(...rows);
 }
 
 function startVitalsTimer() {

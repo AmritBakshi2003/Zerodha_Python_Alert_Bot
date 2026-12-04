@@ -17,8 +17,10 @@ import pytest
 from kite_alerts.ui.app import build_context, create_app
 from kite_alerts.ui.vitals import (
     HOSTED_DETAIL,
+    PROFILE_NOTE,
     PSUTIL_HINT,
     HostVitals,
+    compute_profile_payload,
     psutil_probe,
     store_sizes,
     vitals_payload,
@@ -142,6 +144,84 @@ class TestPsutilProbe:
         assert reading.cpu_pct >= 0
         assert reading.threads is not None
         assert reading.threads >= 1
+
+
+class TestComputeProfile:
+    """D3: the Auto-Overclock panel mirrors prediction/autoclock.py, read-only."""
+
+    def _reading(self, **overrides: object) -> HostVitals:
+        base: dict[str, object] = {
+            "available": True,
+            "cpu_pct": 12.0,
+            "ram_free_gb": 9.0,
+            "battery_pct": 100,
+            "plugged_in": True,
+        }
+        base.update(overrides)
+        return HostVitals(**base)  # type: ignore[arg-type]
+
+    def test_plugged_in_cool_and_roomy_is_overclock(self) -> None:
+        profile = compute_profile_payload(self._reading())
+        assert profile is not None
+        assert profile["name"] == "overclock"
+        assert profile["fraction"] == 1.0
+        assert profile["knobs"]["n_trees"] == 180
+        assert profile["knobs"]["max_symbols"] == 60
+
+    def test_battery_power_is_eco(self) -> None:
+        profile = compute_profile_payload(self._reading(plugged_in=False))
+        assert profile is not None
+        assert profile["name"] == "eco"
+        assert profile["fraction"] == 0.0
+        assert profile["reason"] == "On battery power, so the lightest profile is used."
+
+    def test_hot_cpu_is_eco_even_when_plugged_in(self) -> None:
+        profile = compute_profile_payload(self._reading(cpu_pct=91.0))
+        assert profile is not None
+        assert profile["name"] == "eco"
+        assert "75%" in profile["reason"]
+
+    def test_mid_load_is_sweet_spot(self) -> None:
+        profile = compute_profile_payload(self._reading(cpu_pct=60.0))
+        assert profile is not None
+        assert profile["name"] == "sweet_spot"
+        assert profile["fraction"] == 0.5
+        assert profile["knobs"]["scan_interval_seconds"] == 45
+        assert "under 40%" in profile["reason"]
+
+    def test_low_ram_is_sweet_spot_not_overclock(self) -> None:
+        profile = compute_profile_payload(self._reading(cpu_pct=10.0, ram_free_gb=2.5))
+        assert profile is not None
+        assert profile["name"] == "sweet_spot"
+        assert "over 4 GB" in profile["reason"]
+
+    def test_missing_battery_sensor_assumes_ac_power(self) -> None:
+        profile = compute_profile_payload(self._reading(plugged_in=None, battery_pct=None))
+        assert profile is not None
+        assert profile["name"] == "overclock"
+        assert profile["inputs"]["plugged_in_assumed"] is True
+        assert "No battery sensor" in profile["reason"]
+
+    def test_profile_is_labelled_as_not_consumed_by_the_bot(self) -> None:
+        profile = compute_profile_payload(self._reading())
+        assert profile is not None
+        assert profile["consumed_by_bot"] is False
+        assert profile["note"] == PROFILE_NOTE
+
+    def test_unavailable_reading_has_no_profile(self) -> None:
+        assert compute_profile_payload(HostVitals(available=False, detail="nope")) is None
+
+    def test_missing_cpu_or_memory_has_no_profile(self) -> None:
+        assert compute_profile_payload(self._reading(cpu_pct=None)) is None
+        assert compute_profile_payload(self._reading(ram_free_gb=None)) is None
+
+    def test_payload_includes_the_profile(self) -> None:
+        payload = vitals_payload(probe=fake_reading, clock=FixedClock())
+        assert payload["compute_profile"]["name"] == "overclock"
+
+    def test_hosted_payload_has_no_profile(self) -> None:
+        payload = vitals_payload(probe=fake_reading, hosted=True, clock=FixedClock())
+        assert payload["compute_profile"] is None
 
 
 class TestVitalsEndpoint:

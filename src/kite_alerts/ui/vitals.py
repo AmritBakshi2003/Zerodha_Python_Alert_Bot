@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.clock import Clock, SystemClock, to_ist
+from ..prediction.autoclock import compute_compute_profile, describe_profile
 
 #: Shown when psutil is absent. ``kite-alerts[vitals]`` is the documented extra.
 PSUTIL_HINT = (
@@ -136,8 +137,88 @@ def vitals_payload(
         "ts": to_ist((clock or SystemClock()).now()).isoformat(),
         **reading.as_dict(),
         **store_sizes(db_path),
+        "compute_profile": compute_profile_payload(reading),
     }
     return payload
+
+
+#: Gauge stop per profile name, left (0.0) to right (1.0).
+PROFILE_FRACTIONS: dict[str, float] = {"eco": 0.0, "sweet_spot": 0.5, "overclock": 1.0}
+
+#: Shown beside the badge: the controller exists but nothing consumes it.
+PROFILE_NOTE = "The bot does not apply this profile yet."
+
+
+def _as_float(value: float | int | None) -> float | None:
+    return None if value is None else float(value)
+
+
+def _profile_reason(*, cpu: float, free_gb: float, plugged: bool, assumed: bool) -> str:
+    """Plain-language cause for the chosen profile (one sentence, no jargon)."""
+    if not plugged:
+        return "On battery power, so the lightest profile is used."
+    if cpu > 75.0:
+        return f"CPU at {cpu:.0f}%, above the 75% ceiling."
+    if cpu < 40.0 and free_gb > 4.0:
+        reason = f"Plugged in, CPU {cpu:.0f}% and {free_gb:.1f} GB free RAM."
+        if assumed:
+            reason += " No battery sensor, so AC power is assumed."
+        return reason
+    if cpu >= 40.0:
+        return f"Plugged in, CPU {cpu:.0f}% (overclock needs under 40%)."
+    return f"Plugged in, {free_gb:.1f} GB free RAM (overclock needs over 4 GB)."
+
+
+def compute_profile_payload(reading: HostVitals) -> dict[str, Any] | None:
+    """Derive the Auto-Overclock profile from one reading (``None`` if unknown).
+
+    ``prediction/autoclock.py`` is the single source of truth for the thresholds
+    and knob values; this function only feeds it the host numbers and explains
+    the outcome. The profile is **not** applied by the bot — ``consumed_by_bot``
+    says so, so the panel can label it as a preview rather than a state.
+    """
+    if not reading.available:
+        return None
+    cpu = _as_float(reading.cpu_pct)
+    free_gb = _as_float(reading.ram_free_gb)
+    if cpu is None or free_gb is None:
+        return None
+    # A machine with no battery sensor (a desktop) cannot be on battery power.
+    plugged = True if reading.plugged_in is None else bool(reading.plugged_in)
+    profile = compute_compute_profile(
+        cpu_percent=cpu,
+        battery_percent=float(reading.battery_pct or 0),
+        is_plugged_in=plugged,
+        memory_gb=free_gb,
+    )
+    return {
+        "name": profile.name,
+        "label": profile.name.replace("_", " ").title(),
+        "description": describe_profile(profile),
+        "reason": _profile_reason(
+            cpu=cpu,
+            free_gb=free_gb,
+            plugged=plugged,
+            assumed=reading.plugged_in is None,
+        ),
+        "fraction": PROFILE_FRACTIONS.get(profile.name, 0.0),
+        "knobs": {
+            "scan_interval_seconds": profile.scan_interval_seconds,
+            "max_symbols": profile.max_symbols,
+            "n_trees": profile.n_trees,
+            "monte_carlo_paths": profile.monte_carlo_paths,
+            "confidence_threshold": profile.confidence_threshold,
+        },
+        "inputs": {
+            "cpu_pct": cpu,
+            "ram_free_gb": free_gb,
+            "battery_pct": reading.battery_pct,
+            "plugged_in": reading.plugged_in,
+            "plugged_in_assumed": reading.plugged_in is None,
+        },
+        "consumed_by_bot": False,
+        "note": PROFILE_NOTE,
+    }
 
 
 def _safe_probe(probe: Probe) -> HostVitals:
@@ -150,9 +231,12 @@ def _safe_probe(probe: Probe) -> HostVitals:
 
 __all__ = [
     "HOSTED_DETAIL",
+    "PROFILE_FRACTIONS",
+    "PROFILE_NOTE",
     "PSUTIL_HINT",
     "HostVitals",
     "Probe",
+    "compute_profile_payload",
     "psutil_probe",
     "store_sizes",
     "unavailable",

@@ -59,6 +59,24 @@ class TestDiagnosticsPanelStaticMarkup:
         ]:
             assert marker in html
 
+    def test_diagnostics_has_compute_profile_panel(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for marker in [
+            'id="diagnostics-compute"',
+            'id="compute-profile-badge"',
+            'id="compute-profile-note"',
+            'id="compute-profile-gauge"',
+            'id="compute-gauge-value"',
+            'id="compute-gauge-needle"',
+            'id="compute-profile-reason"',
+            'id="compute-profile-knobs"',
+        ]:
+            assert marker in html
+        # It lives inside the diagnostics section, above the bottom row.
+        compute_pos = html.index('id="diagnostics-compute"')
+        bottom_pos = html.index('class="dashboard-bottom-row"')
+        assert html.index('id="diagnostics-area"') < compute_pos < bottom_pos
+
     def test_diagnostics_has_vitals_strip(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for marker in [
@@ -133,6 +151,17 @@ class TestDiagnosticsPanelJavaScript:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         for helper in ("sparklinePoints", "formatBytes", "formatGb"):
             assert helper in js
+
+    def test_app_js_renders_the_compute_profile_read_only(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        assert "function renderComputeProfile" in js
+        assert "renderComputeProfile(body.compute_profile)" in js
+        for helper in ("gaugeNeedle", "gaugeArc"):
+            assert helper in js
+        # The panel must never post, patch or toggle the profile.
+        render = js.split("function renderComputeProfile", 1)[1].split("\nfunction ", 1)[0]
+        for verb in ("fetch(", "api(", "method:", "XMLHttpRequest"):
+            assert verb not in render
 
 
 class TestDiagnosticsPanelCSS:
