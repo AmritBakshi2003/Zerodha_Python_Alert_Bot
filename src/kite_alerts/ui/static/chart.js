@@ -1087,7 +1087,6 @@ function renderWatchlist(data) {
     }
     list.appendChild(item);
   });
-  show(byId("watchlist-add"), shouldShowWatchlist(state.hosted) && isNseSource());
   byId("watchlist-status").textContent = "Updated " + (data.checked_at || "") + ".";
   updateWatchlistButton();
 }
@@ -1157,10 +1156,6 @@ async function enrichWatchlistFromServer(requestedSource) {
       checked_at: data.checked_at || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     });
   } catch { /* ignore server errors on read-only deployments */ }
-}
-
-function isNseSource() {
-  return state.source === "nse_delayed" || state.source === "nse_live";
 }
 
 function updateWatchlistButton() {
@@ -1265,24 +1260,6 @@ async function loadWatchlist() {
       });
     }
   } catch { /* ignore server errors on Vercel / read-only deployments */ }
-}
-
-function addWatchlist() {
-  const input = byId("watchlist-symbol");
-  const symbol = input.value.trim().toUpperCase();
-  if (!symbol) {
-    byId("watchlist-status").textContent = "Type an NSE symbol such as NSE:INFY.";
-    return;
-  }
-  // Watchlist mutations live in the user's browser (localStorage); no server
-  // round-trip is made, so read-only deployments never fail here.
-  if (!state.watchlistSymbols.some(function (s) { return s.symbol === symbol; })) {
-    state.watchlistSymbols.push({ symbol: symbol, supported: true });
-    saveWatchlistToStorage(state.source, state.watchlistSymbols);
-    renderWatchlistFromStorage();
-    enrichWatchlistFromServer(state.source);
-  }
-  input.value = "";
 }
 
 function removeWatchlist(symbol) {
@@ -1933,12 +1910,6 @@ function bindControls() {
       ? "Exit fullscreen" : "Fullscreen";
     if (state.chart) {
       state.chart.resize(byId("chart-main").clientWidth, byId("chart-main").clientHeight);
-    }
-  });
-  byId("watchlist-add-button").addEventListener("click", addWatchlist);
-  byId("watchlist-symbol").addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      addWatchlist();
     }
   });
 

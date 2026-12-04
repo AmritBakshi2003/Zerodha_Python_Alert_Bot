@@ -101,7 +101,6 @@ body.is-hosted #connect-manual-button,
 body.is-hosted #telegram-find,
 body.is-hosted #test-alert-button,
 body.is-hosted #watchlist,
-body.is-hosted #watchlist-add,
 body.is-hosted #watchlist-status {
   display: none;
 }
@@ -1221,8 +1220,6 @@ code {
 }
 .watch-remove:hover { border-color: var(--sell); color: var(--sell); }
 .watchlist-empty { margin: 0.3rem 0; font-size: 0.85rem; }
-.watchlist-add { display: flex; align-items: flex-end; gap: 0.4rem; margin-top: 0.6rem; }
-.watchlist-add input { min-width: 8rem; }
 .clock-state { margin: 0.2rem 0 0; font-size: 1.3rem; font-weight: 700; }
 .clock-next { margin: 0.3rem 0 0; font-variant-numeric: tabular-nums; }
 .badge-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; font-size: 0.8rem; color: var(--muted); }

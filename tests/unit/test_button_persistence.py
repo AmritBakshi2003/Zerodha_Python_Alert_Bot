@@ -40,7 +40,6 @@ def test_watchlist_actions_do_not_touch_alert_pairs() -> None:
     """Watchlist buttons manage only the watchlist, never alert opt-in."""
     for marker in (
         "function toggleChartWatchlist()",
-        "function addWatchlist()",
         "function removeWatchlist(symbol)",
     ):
         body = _body(marker)
