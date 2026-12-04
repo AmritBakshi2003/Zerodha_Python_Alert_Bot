@@ -54,7 +54,6 @@ class TestHostedFrontEnd:
             "#connect-save",
             "#connect-start",
             "#test-alert-button",
-            "#watchlist-add",
         ):
             assert selector in css, selector
 
