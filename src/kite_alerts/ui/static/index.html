@@ -343,7 +343,25 @@
                   Live state from <code>/api/alerts/diagnostics</code> — why alerts may not appear.
                 </p>
               </div>
+              <div class="diagnostics-health" id="diagnostics-health" aria-live="polite">
+                <div class="diagnostics-health-ring" id="diagnostics-health-ring" role="img" aria-label="Diagnostics health score">
+                  <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">
+                    <circle class="diagnostics-ring-track" cx="32" cy="32" r="26" fill="none" stroke-width="8"></circle>
+                    <circle class="diagnostics-ring-value" id="diagnostics-ring-value" cx="32" cy="32" r="26" fill="none" stroke-width="8"></circle>
+                  </svg>
+                  <span class="diagnostics-ring-pct" id="diagnostics-ring-pct">—</span>
+                </div>
+                <div class="diagnostics-health-text">
+                  <p class="diagnostics-health-verdict" id="diagnostics-health-verdict">Checking…</p>
+                  <p class="muted small diagnostics-health-detail" id="diagnostics-health-detail">Waiting for the first diagnostics poll.</p>
+                </div>
+                <p class="muted small diagnostics-health-checked" id="diagnostics-health-checked"></p>
+              </div>
               <div class="diagnostics-grid" id="diagnostics-content">
+                <div class="diagnostics-item diagnostics-freshness" id="diag-freshness">
+                  <span class="diagnostics-label">Source freshness</span>
+                  <div class="diagnostics-freshness-grid" id="diagnostics-freshness-grid"></div>
+                </div>
                 <div class="diagnostics-item">
                   <span class="diagnostics-label">Bot running</span>
                   <span class="diagnostics-value" id="diag-bot-running">—</span>
@@ -389,7 +407,7 @@
                   <span class="diagnostics-value" id="diag-ui-store">—</span>
                 </div>
                 <div class="diagnostics-item diagnostics-reasons" id="diag-reasons">
-                  <span class="diagnostics-label">Reasons</span>
+                  <span class="diagnostics-label">Health checklist</span>
                   <ul class="diagnostics-reasons-list" id="diagnostics-reasons-list"></ul>
                 </div>
               </div>

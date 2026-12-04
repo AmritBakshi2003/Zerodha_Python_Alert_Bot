@@ -44,6 +44,21 @@ class TestDiagnosticsPanelStaticMarkup:
         ]:
             assert f'id="diag-{field}"' in html or f'id="diagnostics-{field}"' in html
 
+    def test_diagnostics_has_health_visuals(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for marker in [
+            'id="diagnostics-health"',
+            'id="diagnostics-ring-value"',
+            'id="diagnostics-ring-pct"',
+            'id="diagnostics-health-verdict"',
+            'id="diagnostics-health-detail"',
+            'id="diagnostics-health-checked"',
+            'id="diagnostics-freshness-grid"',
+            'id="diag-freshness"',
+            'id="diagnostics-reasons-list"',
+        ]:
+            assert marker in html
+
 
 class TestDiagnosticsPanelJavaScript:
     def test_app_js_has_refresh_diagnostics(self) -> None:
@@ -53,6 +68,16 @@ class TestDiagnosticsPanelJavaScript:
         # Should call refreshDiagnostics in the dashboard timer
         timer = js.split("function startDashboardTimer", 1)[1].split("\n}", 1)[0]
         assert "refreshDiagnostics" in timer
+
+    def test_app_js_uses_diagnostics_helpers(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        assert 'from "./diagnostics.js"' in js
+        for fn in (
+            "renderDiagnosticsHealth",
+            "renderDiagnosticsFreshness",
+            "renderDiagnosticsChecklist",
+        ):
+            assert fn in js
 
     def test_render_diagnostics_populates_fields(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")

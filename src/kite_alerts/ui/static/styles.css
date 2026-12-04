@@ -477,6 +477,147 @@ main:focus { outline: none; }
   font-size: 0.85rem;
 }
 
+/* Diagnostics health strip: one-glance ring + verdict. */
+.diagnostics-health {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.diagnostics-health-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+}
+.diagnostics-health-ring svg { transform: rotate(-90deg); }
+.diagnostics-ring-track { stroke: var(--border); opacity: 0.6; }
+.diagnostics-ring-value {
+  stroke: var(--warning);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease, stroke 0.3s ease;
+}
+.diagnostics-ring-value.is-ok { stroke: var(--buy); }
+.diagnostics-ring-value.is-warning { stroke: var(--warning); }
+.diagnostics-ring-value.is-error { stroke: var(--sell); }
+.diagnostics-ring-pct {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostics-health-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.diagnostics-health-verdict {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.diagnostics-health-verdict.is-ok { color: var(--buy); }
+.diagnostics-health-verdict.is-warning { color: var(--warning); }
+.diagnostics-health-verdict.is-error { color: var(--sell); }
+.diagnostics-health-detail { margin: 0; }
+.diagnostics-health-checked {
+  margin: 0 0 0 auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  align-self: flex-start;
+}
+
+/* Source freshness chips. */
+.diagnostics-freshness { grid-column: 1 / -1; }
+.diagnostics-freshness-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+.diagnostics-freshness-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostics-freshness-chip.is-ok { border-left-color: var(--buy); }
+.diagnostics-freshness-chip.is-warn { border-left-color: var(--warning); }
+.diagnostics-freshness-chip.is-stale { border-left-color: var(--sell); }
+.diagnostics-freshness-chip.is-unknown { border-left-color: var(--border); }
+.diagnostics-freshness-source { font-weight: 600; }
+.diagnostics-freshness-age { color: var(--muted); }
+.diagnostics-freshness-empty { margin: 0.2rem 0 0; }
+
+/* Health checklist rows. */
+.diagnostics-reasons-list li.diagnostics-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  border-left-width: 4px;
+  border-left-style: solid;
+  border-left-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.diagnostics-reasons-list li.diagnostics-check.is-ok {
+  border-left-color: var(--buy);
+  background: var(--panel);
+}
+.diagnostics-reasons-list li.diagnostics-check.is-error {
+  border-left-color: var(--sell);
+  background: transparent;
+  color: var(--text);
+}
+.diagnostics-check-mark {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+.diagnostics-check.is-ok .diagnostics-check-mark { background: var(--buy); }
+.diagnostics-check.is-error .diagnostics-check-mark { background: var(--sell); }
+.diagnostics-check-label { flex: 1 1 auto; }
+.diagnostics-check-hint {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diagnostics-ring-value { transition: none; }
+}
+@media (max-width: 640px) {
+  .diagnostics-health { flex-wrap: wrap; }
+  .diagnostics-health-checked { margin-left: 0; }
+}
+
 .badge {
   display: inline-block;
   padding: 0.05rem 0.5rem;

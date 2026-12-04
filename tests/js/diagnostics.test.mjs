@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  ageSecondsFrom,
+  formatAge,
+  freshnessLevel,
+  healthChecklist,
+  healthSummary,
+  ringDash,
+  sourceFreshness,
+} from "../../src/kite_alerts/ui/static/diagnostics.js";
+
+test("freshnessLevel buckets seconds into ok / warn / stale", () => {
+  assert.equal(freshnessLevel(0), "ok");
+  assert.equal(freshnessLevel(59), "ok");
+  assert.equal(freshnessLevel(60), "warn");
+  assert.equal(freshnessLevel(299), "warn");
+  assert.equal(freshnessLevel(300), "stale");
+  assert.equal(freshnessLevel(null), "unknown");
+  assert.equal(freshnessLevel(undefined), "unknown");
+  assert.equal(freshnessLevel(-5), "unknown");
+  assert.equal(freshnessLevel("nope"), "unknown");
+});
+
+test("formatAge renders seconds, minutes, hours and days", () => {
+  assert.equal(formatAge(42), "42s");
+  assert.equal(formatAge(3 * 60), "3m");
+  assert.equal(formatAge(2 * 3600), "2h");
+  assert.equal(formatAge(4 * 86400), "4d");
+  assert.equal(formatAge(null), "—");
+});
+
+test("ageSecondsFrom measures against a supplied now", () => {
+  const now = Date.parse("2026-12-04T16:10:00+05:30");
+  assert.equal(ageSecondsFrom("2026-12-04T16:09:30+05:30", now), 30);
+  assert.equal(ageSecondsFrom("2026-12-04T16:12:00+05:30", now), 0);
+  assert.equal(ageSecondsFrom(null, now), null);
+  assert.equal(ageSecondsFrom("not-a-date", now), null);
+});
+
+test("healthChecklist marks each check from the payload", () => {
+  const healthy = healthChecklist({
+    bot_running: true,
+    source_worker_active: true,
+    sources_active: ["crypto_showcase"],
+    ui_store_available: true,
+    notify_sources: ["telegram"],
+    prediction_profiles: [],
+  });
+  assert.equal(healthy.length, 6);
+  assert.equal(healthy.every((item) => item.ok), true);
+  assert.deepEqual(
+    healthy.map((item) => item.key),
+    ["bot", "worker", "sources", "ui-store", "notify", "profiles"],
+  );
+
+  const broken = healthChecklist({
+    bot_running: false,
+    source_worker_active: false,
+    sources_active: [],
+    ui_store_available: false,
+    notify_sources: [],
+    prediction_profiles: ["nse"],
+  });
+  assert.equal(broken.every((item) => !item.ok), true);
+  assert.equal(broken.find((item) => item.key === "bot").hint.includes("kite-alerts run"), true);
+});
+
+test("prediction profiles pass when disabled or wired to a model lane", () => {
+  const disabled = healthChecklist({ prediction_profiles: [], sources_active: [] });
+  assert.equal(disabled.find((item) => item.key === "profiles").ok, true);
+
+  const unwired = healthChecklist({
+    prediction_profiles: ["nse"],
+    sources_active: ["crypto_showcase"],
+  });
+  assert.equal(unwired.find((item) => item.key === "profiles").ok, false);
+
+  const wired = healthChecklist({
+    prediction_profiles: ["nse"],
+    sources_active: ["nse_model"],
+  });
+  assert.equal(wired.find((item) => item.key === "profiles").ok, true);
+});
+
+test("healthSummary counts passes and picks a level", () => {
+  const items = [{ ok: true }, { ok: true }, { ok: false }];
+  const summary = healthSummary(items);
+  assert.equal(summary.passed, 2);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.pct, 67);
+  assert.equal(summary.level, "warn");
+  assert.deepEqual(healthSummary([]), { passed: 0, total: 0, pct: 0, level: "error" });
+  assert.equal(healthSummary([{ ok: true }]).level, "ok");
+});
+
+test("ringDash maps a percentage onto a circle", () => {
+  const full = ringDash(100, 26);
+  assert.equal(full.dashoffset, 0);
+  assert.ok(Math.abs(full.circumference - 2 * Math.PI * 26) < 1e-9);
+
+  const half = ringDash(50, 26);
+  assert.ok(Math.abs(half.dashoffset - half.circumference / 2) < 1e-9);
+
+  assert.equal(ringDash(-10, 26).dashoffset, 2 * Math.PI * 26);
+});
+
+test("sourceFreshness turns last-candle timestamps into age rows", () => {
+  const now = Date.parse("2026-12-04T16:10:00+05:30");
+  const rows = sourceFreshness(
+    {
+      crypto_showcase: "2026-12-04T16:09:30+05:30",
+      forex: "2026-12-04T16:00:00+05:30",
+    },
+    now,
+  );
+  assert.deepEqual(
+    rows.map((row) => row.source),
+    ["crypto_showcase", "forex"],
+  );
+  assert.equal(rows[0].level, "ok");
+  assert.equal(rows[0].text, "30s");
+  assert.equal(rows[1].level, "stale");
+  assert.equal(rows[1].text, "10m");
+  assert.deepEqual(sourceFreshness({}, now), []);
+});

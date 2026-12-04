@@ -16,6 +16,8 @@ def test_diagnostics_reports_both_producers(tmp_path: Path) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["ok"] is True
+    assert isinstance(data["checked_at"], str)
+    assert data["checked_at"]
     assert data["bot_running"] is False
     assert data["sources_active"] == []
     assert data["source_worker_active"] is False

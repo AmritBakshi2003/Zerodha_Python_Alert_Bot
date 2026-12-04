@@ -23,6 +23,12 @@ import {
   pruneCache,
   retentionKey,
 } from "./news_cache.js";
+import {
+  healthChecklist,
+  healthSummary,
+  ringDash,
+  sourceFreshness,
+} from "./diagnostics.js";
 
 const ROUTES = ["chart", "dashboard", "practice", "alerts", "settings", "connect", "help"];
 const TITLES = {
@@ -506,7 +512,7 @@ async function refreshMarketSignals() {
       if (notifySources.indexOf(item.source) >= 0 && !seenAlertKeys.has(item.dedup_key)) {
         const toast = byId("alert-toast");
         if (toast) {
-          toast.textContent = item.message || (item.side + " " + item.symbol + " â€” " + item.badge);
+          toast.textContent = item.message || (item.side + " " + item.symbol + " — " + item.badge);
           show(toast, true);
         }
       }
@@ -529,7 +535,7 @@ async function clearMarketSignals() {
     return;
   }
   button.disabled = true;
-  button.textContent = "Clearingâ€¦";
+  button.textContent = "Clearing…";
   try {
     const params = new URLSearchParams();
     if (marketSignalState.source) params.set("source", marketSignalState.source);
@@ -625,7 +631,7 @@ function renderNews(items) {
     status.textContent =
       shown.length + " of " + total + " headlines" +
       (newsQuery ? ' matching "' + newsQuery + '"' : "") +
-      " Â· cached in this browser only";
+      " · cached in this browser only";
   }
   if (!shown.length) {
     feed.appendChild(make(
@@ -749,7 +755,7 @@ async function refreshNewsNow() {
   }
 }
 
-/* Diagnostics panel â€” renders /api/alerts/diagnostics */
+/* Diagnostics panel — renders /api/alerts/diagnostics */
 async function refreshDiagnostics() {
   try {
     const data = await api("/api/alerts/diagnostics");
@@ -789,15 +795,15 @@ function renderDiagnostics(data) {
   if (dataSourceMap) {
     const map = data.data_source || {};
     dataSourceMap.textContent = Object.keys(map).length
-      ? Object.entries(map).map(function (e) { return e[0] + " â†’ " + e[1]; }).join(", ")
-      : "â€”";
+      ? Object.entries(map).map(function (e) { return e[0] + " → " + e[1]; }).join(", ")
+      : "—";
   }
   // Last poll
   const lastPoll = byId("diag-last-poll");
   if (lastPoll) {
     lastPoll.textContent = data.last_poll_ts
       ? new Date(data.last_poll_ts).toLocaleTimeString()
-      : "â€”";
+      : "—";
   }
   // Last candles
   const lastCandles = byId("diag-last-candles");
@@ -805,7 +811,7 @@ function renderDiagnostics(data) {
     const candles = data.last_candle_ts || {};
     lastCandles.textContent = Object.keys(candles).length
       ? Object.entries(candles).map(function (e) { return e[0] + " @ " + new Date(e[1]).toLocaleTimeString(); }).join(", ")
-      : "â€”";
+      : "—";
   }
   // Notify sources
   const notifySources = byId("diag-notify-sources");
@@ -831,29 +837,98 @@ function renderDiagnostics(data) {
     uiStore.classList.toggle("is-ok", data.ui_store_available);
     uiStore.classList.toggle("is-error", !data.ui_store_available);
   }
-  // Reasons
+  // Health ring + verdict
+  renderDiagnosticsHealth(data);
+  // Source freshness chips
+  renderDiagnosticsFreshness(data);
+  // Health checklist (replaces the plain reasons list)
   const reasonsList = byId("diagnostics-reasons-list");
   if (reasonsList) {
-    // Clear the list
-    while (reasonsList.firstChild) {
-      reasonsList.removeChild(reasonsList.firstChild);
-    }
-    (data.reasons || []).forEach(function (reason) {
-      const li = document.createElement("li");
-      li.textContent = reason;
-      reasonsList.appendChild(li);
-    });
-    if (!data.reasons || !data.reasons.length) {
-      const li = document.createElement("li");
-      li.textContent = "No issues detected";
-      li.classList.add("is-ok");
-      reasonsList.appendChild(li);
-    }
+    renderDiagnosticsChecklist(reasonsList, data);
   }
 }
 
 
-/* Dashboard hero â€” renders /api/dashboard/hero */
+function renderDiagnosticsHealth(data) {
+  const items = healthChecklist(data);
+  const summary = healthSummary(items);
+  const verdict = byId("diagnostics-health-verdict");
+  const detail = byId("diagnostics-health-detail");
+  const checked = byId("diagnostics-health-checked");
+  const pct = byId("diagnostics-ring-pct");
+  const ring = byId("diagnostics-ring-value");
+  if (verdict) {
+    verdict.textContent =
+      summary.pct === 100
+        ? "All " + summary.total + " checks passing"
+        : summary.passed + " of " + summary.total + " checks passing";
+    verdict.classList.toggle("is-ok", summary.level === "ok");
+    verdict.classList.toggle("is-warning", summary.level === "warn");
+    verdict.classList.toggle("is-error", summary.level === "error");
+  }
+  if (detail) {
+    detail.textContent = data.bot_running
+      ? "The bot is running and watching its sources."
+      : "The bot process is not running; see the checklist below.";
+  }
+  if (checked) {
+    checked.textContent = data.checked_at ? "Checked at " + data.checked_at : "";
+  }
+  if (pct) {
+    pct.textContent = summary.pct + "%";
+  }
+  if (ring) {
+    const radius = Number(ring.getAttribute("r")) || 26;
+    const dash = ringDash(summary.pct, radius);
+    ring.style.strokeDasharray = dash.circumference + " " + dash.circumference;
+    ring.style.strokeDashoffset = String(dash.dashoffset);
+    ring.classList.toggle("is-ok", summary.level === "ok");
+    ring.classList.toggle("is-warning", summary.level === "warn");
+    ring.classList.toggle("is-error", summary.level === "error");
+  }
+}
+
+
+function renderDiagnosticsFreshness(data) {
+  const grid = byId("diagnostics-freshness-grid");
+  if (!grid) {
+    return;
+  }
+  clear(grid);
+  const rows = sourceFreshness(data.last_candle_ts, Date.now());
+  if (!rows.length) {
+    grid.appendChild(
+      make("p", "muted small diagnostics-freshness-empty", "No source has produced a candle yet."),
+    );
+    return;
+  }
+  rows.forEach(function (row) {
+    const chip = make("div", "diagnostics-freshness-chip is-" + row.level);
+    chip.title = row.lastTs ? "Last candle: " + row.lastTs : "";
+    chip.appendChild(make("span", "diagnostics-freshness-source", row.source));
+    chip.appendChild(make("span", "diagnostics-freshness-age", row.text));
+    grid.appendChild(chip);
+  });
+}
+
+
+function renderDiagnosticsChecklist(listEl, data) {
+  clear(listEl);
+  healthChecklist(data).forEach(function (item) {
+    const li = make("li", "diagnostics-check " + (item.ok ? "is-ok" : "is-error"));
+    const mark = make("span", "diagnostics-check-mark", item.ok ? "✓" : "!");
+    mark.setAttribute("aria-hidden", "true");
+    li.appendChild(mark);
+    li.appendChild(make("span", "diagnostics-check-label", item.label));
+    if (!item.ok && item.hint) {
+      li.appendChild(make("span", "diagnostics-check-hint", item.hint));
+    }
+    listEl.appendChild(li);
+  });
+}
+
+
+/* Dashboard hero — renders /api/dashboard/hero */
 async function refreshDashboardHero() {
   try {
     const data = await api("/api/dashboard/hero");
@@ -1291,7 +1366,7 @@ function renderHistory(data) {
       badge.title = item.market || item.source || "";
       sourceCell.appendChild(badge);
     } else {
-      sourceCell.textContent = "â€”";
+      sourceCell.textContent = "—";
     }
     row.appendChild(sourceCell);
     body.appendChild(row);
@@ -1302,7 +1377,7 @@ function renderHistory(data) {
     empty.textContent = data.message || "No alert history yet. Bot alerts and labelled market signals appear here after they fire.";
   }
   byId("history-page").textContent =
-    "Page " + historyState.page + " of " + historyState.pages + " Â· " +
+    "Page " + historyState.page + " of " + historyState.pages + " · " +
     (data.total || 0) + " " + (data.total === 1 ? "alert" : "alerts");
   byId("history-prev").disabled = historyState.page <= 1;
   byId("history-next").disabled = historyState.page >= historyState.pages;

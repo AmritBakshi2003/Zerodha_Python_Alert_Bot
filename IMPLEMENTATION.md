@@ -726,6 +726,7 @@ now implemented.
 | M13 filters before limits + selected-source chart counters | **DONE** (M13, this branch) | `ui/routes/alerts.py`, `ui/static/{chart.js,chart_alert_summary.js}` |
 | O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
 | M14 chart-alert presentation + user-curated watchlist | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, `ui/{app.py,chart/service.py}`, chart-alert/watchlist tests |
+| D1 diagnostics visualize-what-exists (health ring, freshness, checklist) | **DONE** (D1, this branch) | `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `ui/routes/alerts.py`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_panel,test_static_text_encoding}.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2581,10 +2582,53 @@ resampling, dropdown labels); the pre-existing static contract test
 values until updated. Full gate green: full suite passing, coverage **89.85%**
 (floor 85%), ruff/format, black, mypy, alerts-only, node --check.
 
+### D1 — diagnostics that visualize what the endpoint already returns (this branch)
+
+**Status: implemented on `fix/diagnostics-visualize`; PR open. Dashboard-only.**
+
+`GET /api/alerts/diagnostics` already returned everything the panel needed, but
+the panel printed it as a flat list of labels and a bullet list of reasons. D1
+turns the same payload into visuals. **No endpoint semantics changed**: the only
+backend edit adds `checked_at` (the `BotStatus` poll time the page already
+received nowhere).
+
+- **Health ring** — an SVG circle plus `NN%`, driven by a six-item checklist
+  (bot process, alert worker, opted-in source, labelled store, notification
+  channel, prediction profiles). `ringDash()` maps the pass percentage onto the
+  `stroke-dasharray`/`stroke-dashoffset`; the verdict and ring colour use the
+  existing `is-ok` / `is-warning` / `is-error` conventions (`--buy`, `--warning`,
+  `--sell`), and `prefers-reduced-motion` disables the transition.
+- **Source freshness** — `last_candle_ts` becomes one chip per source with its
+  age (`42s`, `3m`, `10m`) bucketed `ok` (<60 s) / `warn` (<300 s) / `stale`.
+- **Health checklist** — the old "Reasons" bullets became pass/fail rows with a
+  ✓/! marker and, when failing, the exact fix ("Start it with `kite-alerts run`",
+  "Add Telegram or Slack under Settings").
+
+The pure maths (`freshnessLevel`, `formatAge`, `ageSecondsFrom`,
+`healthChecklist`, `healthSummary`, `ringDash`, `sourceFreshness`) lives in the
+new `ui/static/diagnostics.js`, which touches no DOM and is exercised by
+`tests/js/diagnostics.test.mjs` under `node --test` (8 tests). `app.js` only
+builds elements and assigns `textContent`.
+
+**Incidental bug found and fixed.** `app.js` carried nine Windows-1252
+double-encoded strings, so the dashboard rendered `crypto_showcase â†’ …`,
+`Clearingâ€¦` and `â€”`. The remedy is character-level only (no logic change);
+`tests/unit/test_static_text_encoding.py` now fails the build if any static
+`.js`/`.html`/`.css` file contains mojibake again.
+
+**Failing-first evidence.** On the base commit `tests/unit/test_diagnostics_panel.py`
+had no health-ring or freshness markup to find (`assert 'id="diagnostics-health"'
+in html`), the new Node suite had no module to import, and the mojibake guard
+found `app.js:515,538,758,798,799,806,814,931,1369`. All green after the change:
+8 Node tests, 15 Playwright `e2e_ui` tests, full pytest, ruff/format, black,
+mypy, alerts-only.
+
+**Scope.** Only the Dashboard page changed. The Bot Alerts tile, Market signals
+and Market & Industry News were not touched beyond the shared mojibake fix.
+
 ---
 
 ## 6. Test strategy
-
 ### 6.1 METHOD (mandatory, per bug)
 
 1. Write a test that **fails on current `main`**, run it, paste the failure into the PR.
