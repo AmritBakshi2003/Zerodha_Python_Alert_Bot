@@ -260,3 +260,173 @@ export function gaugeArc(fraction, radius) {
   const clamped = Math.min(1, Math.max(0, Number(fraction) || 0));
   return { length, dashoffset: clamped === 0 ? 0 : -length * clamped };
 }
+
+/** A non-negative integer from JSON, or null when it is not one. */
+function asCount(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return null;
+  }
+  return Math.round(num);
+}
+
+/**
+ * Delivery health from the bot's hub counters.
+ *
+ * The dashboard never invents a number: when the bot cannot report,
+ * `available` is false, every count is null and `detail` carries the reason, so
+ * the donut shows "unknown" instead of a reassuring green zero.
+ */
+export function deliverySummary(health) {
+  const h = health || {};
+  const channels = Array.isArray(h.channels) ? h.channels.map(String) : [];
+  if (h.available !== true) {
+    return {
+      available: false,
+      level: "unknown",
+      pct: null,
+      verdict: "Delivery unknown",
+      detail: h.detail || "",
+      delivered: null,
+      failed: null,
+      deadLetters: null,
+      dropped: null,
+      queueDepth: null,
+      attempted: null,
+      channels: channels,
+    };
+  }
+  const delivered = asCount(h.sent);
+  const failed = asCount(h.failed);
+  const deadLetters = asCount(h.dead_letters);
+  const dropped = asCount(h.dropped);
+  const queueDepth = asCount(h.queue_depth);
+  const attempted = delivered === null || failed === null ? null : delivered + failed;
+  const pct = attempted ? Math.round((delivered / attempted) * 100) : null;
+  const base = {
+    available: true,
+    pct: pct,
+    delivered: delivered,
+    failed: failed,
+    deadLetters: deadLetters,
+    dropped: dropped,
+    queueDepth: queueDepth,
+    attempted: attempted,
+    channels: channels,
+  };
+  if (deadLetters) {
+    return {
+      ...base,
+      level: "error",
+      verdict: deadLetters + " alert(s) lost",
+      detail:
+        "The dead-letter queue holds " +
+        deadLetters +
+        ". Check the notifier credentials in the bot's log.",
+    };
+  }
+  if (failed) {
+    return {
+      ...base,
+      level: "warning",
+      verdict: failed + " failed send(s)",
+      detail: (delivered || 0) + " delivered · " + failed + " failed",
+    };
+  }
+  if (dropped) {
+    return {
+      ...base,
+      level: "warning",
+      verdict: dropped + " dropped",
+      detail: "The hub queue was full; slow channels drop messages.",
+    };
+  }
+  if (!attempted) {
+    return {
+      ...base,
+      level: "idle",
+      verdict: "No sends yet",
+      detail: channels.length
+        ? "Watching " + channels.join(", ") + "."
+        : "The bot reports no notifier channel.",
+    };
+  }
+  return {
+    ...base,
+    level: "ok",
+    verdict: pct + "% delivered",
+    detail: delivered + " of " + attempted + " sends succeeded",
+  };
+}
+
+/**
+ * The four pipeline stages as rows: Feed -> Evaluator -> Alert store -> Notifier.
+ *
+ * Each stage carries its own level so the UI never paints the whole pipeline
+ * green because one end is healthy. `nowMs` keeps the poll age deterministic in
+ * tests; pass `Date.now()` in the app.
+ */
+export function pipelineStages(diag, nowMs) {
+  const d = diag || {};
+  const sources = Array.isArray(d.sources_active) ? d.sources_active : [];
+  const notify = Array.isArray(d.notify_sources) ? d.notify_sources : [];
+  const pollAge = ageSecondsFrom(d.last_poll_ts, nowMs);
+  const delivery = deliverySummary(d.notification_health);
+  const stages = [];
+
+  let feed = { id: "feed", label: "Feed", level: "ok", detail: "" };
+  if (!sources.length && !d.source_worker_active) {
+    feed = { ...feed, level: "error", detail: "No source opted in" };
+  } else if (pollAge === null) {
+    feed = {
+      ...feed,
+      level: "warning",
+      detail: sources.length + " source(s) · waiting for the first poll",
+    };
+  } else {
+    feed = { ...feed, detail: sources.length + " source(s) · " + formatAge(pollAge) + " ago" };
+  }
+  stages.push(feed);
+
+  let evaluator = { id: "evaluator", label: "Evaluator", level: "ok", detail: "Worker active" };
+  if (!d.source_worker_active) {
+    evaluator = {
+      ...evaluator,
+      level: sources.length ? "warning" : "error",
+      detail: sources.length ? "Worker not running" : "Nothing to evaluate",
+    };
+  }
+  stages.push(evaluator);
+
+  const db = d.db || {};
+  let store = { id: "store", label: "Alert store", level: "ok", detail: "" };
+  if (!d.ui_store_available) {
+    store = { ...store, level: "error", detail: "Labelled store unavailable" };
+  } else if (db.path_exists === false) {
+    store = { ...store, level: "warning", detail: "Not created yet" };
+  } else if (db.bytes === null || db.bytes === undefined) {
+    store = { ...store, level: "warning", detail: "Size unknown" };
+  } else {
+    store = {
+      ...store,
+      detail: formatBytes(db.bytes) + (db.wal_bytes ? " · WAL " + formatBytes(db.wal_bytes) : ""),
+    };
+  }
+  stages.push(store);
+
+  let notifier = { id: "notifier", label: "Notifier", level: "unknown", detail: "" };
+  const channels = notify.length ? notify : delivery.channels;
+  if (!channels.length) {
+    notifier = { ...notifier, level: "error", detail: "No channel configured" };
+  } else if (!delivery.available) {
+    notifier = { ...notifier, detail: "Needs the bot running" };
+  } else if (delivery.level === "error" || delivery.level === "warning") {
+    notifier = { ...notifier, level: delivery.level, detail: delivery.verdict };
+  } else if (delivery.level === "idle") {
+    notifier = { ...notifier, level: "ok", detail: "No sends yet" };
+  } else {
+    notifier = { ...notifier, level: "ok", detail: delivery.verdict };
+  }
+  stages.push(notifier);
+  return stages;
+}

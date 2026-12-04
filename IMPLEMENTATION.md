@@ -728,7 +728,8 @@ now implemented.
 | M14 chart-alert presentation + user-curated watchlist | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, `ui/{app.py,chart/service.py}`, chart-alert/watchlist tests |
 | D1 diagnostics visualize-what-exists (health ring, freshness, checklist) | **DONE** (D1, this branch) | `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `ui/routes/alerts.py`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_panel,test_static_text_encoding}.py}` |
 | D2 live host vitals (psutil optional, CPU/RAM/latency/store sparklines) | **DONE** (D2, `fix/diagnostics-vitals`, PR #101) | `ui/vitals.py`, `ui/routes/overview.py`, `ui/app.py`, `ui/static/{app.js,index.html,styles.css,diagnostics.js}`, `pyproject.toml`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py}` |
-| D3 Auto-Overclock panel (read-only profile gauge + knobs) | **DONE** (D3, this branch) | `ui/vitals.py` (`compute_profile_payload`), `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py,unit/test_diagnostics_panel.py}` |
+| D3 Auto-Overclock panel (read-only profile gauge + knobs) | **DONE** (D3, `fix/diagnostics-autoclock`, PR #102) | `ui/vitals.py` (`compute_profile_payload`), `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py,unit/test_diagnostics_panel.py}` |
+| D4 pipeline + delivery donut (read-only, bot-report based) | **DONE** (D4, this branch) | `ui/status.py` (`notification_health`), `ui/routes/alerts.py`, `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_pipeline,test_diagnostics_panel}.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2721,6 +2722,65 @@ npm tests total, full pytest **89.94 %** coverage.
 was on battery at 91 %, so the panel showed **Eco**, "On battery power, so the
 lightest profile is used.", needle at the left stop and the Eco knob row
 (`120 s / 10 / 60 / 60 / 0.70`). No console errors.
+
+### D4 — pipeline + delivery donut (this branch)
+
+**Status: implemented on `fix/diagnostics-pipeline`; PR open. Dashboard-only,
+read-only, no new endpoint and no new dependency.**
+
+`GET /api/alerts/diagnostics` gains two additive keys:
+
+* `notification_health` — the bot's hub counters (`sent`, `failed`, `dropped`,
+  `dead_letters`, `queue_depth`, `channels`) normalised by
+  `ui/status.py:notification_health()`. When the bot is not answering (or its
+  health payload has no `notifications` block) **every count is `None`** and
+  `detail` says why. A green "0 failed" while the bot is offline would be a lie,
+  so the donut reads "Delivery unknown" instead.
+* `db` — `{path_exists, bytes, wal_bytes}` of the store that actually receives
+  labelled alerts (the UI store), falling back to the bot's history file.
+
+**Pipeline.** Four stages — Feed → Evaluator → Alert store → Notifier — each
+with its own level, never one global colour:
+
+| Stage | ok | warning | error |
+| --- | --- | --- | --- |
+| Feed | sources + last-poll age | sources but no poll yet | no source and no worker |
+| Evaluator | worker active | worker off with sources | nothing to evaluate |
+| Alert store | size + WAL | store file not created / size unknown | labelled store unavailable |
+| Notifier | delivery ok / no sends yet | failed sends or drops | no channel / dead letters |
+
+The notifier stage trusts the **bot's** channel list when `.env` has none: the
+first live run showed a donut at 92 % (console + telegram) next to a pipeline
+that claimed "No channel configured", because `NOTIFY_SOURCES` is empty in this
+repo. Contradictory panels are worse than no panel, so the stage now accepts
+either source.
+
+**Visual.** Vertical dashed connectors between stages (no wrapping to a stray
+arrow on narrow screens), stage dots that pulse only while healthy and only
+under `prefers-reduced-motion: no-preference`, and a 64 px SVG donut reusing the
+D1 `ringDash()` helper.
+
+**Not done, and why.** The plan's optional `GET /api/diagnostics/logs` tail is
+skipped: the dashboard has no in-memory log buffer, and reading a log file by
+path from a browser route adds a secret/path leak surface for little value. The
+plan's `metrics` block is also skipped — `metrics.snapshot()` is empty in the
+dashboard process (metrics live in the headless bot), so surfacing it would
+imply data that does not exist.
+
+**Failing-first evidence.** On the base commit `notification_health` did not
+exist, the payload had no `notification_health`/`db` keys, `deliverySummary`
+and `pipelineStages` were absent from `diagnostics.js`, and `index.html` had no
+`id="diagnostics-pipeline"`. All green after the change: 17 Python tests in the
+new `test_diagnostics_pipeline.py`, 19 Node tests, 74 npm tests total, full
+pytest **89.96 %** coverage.
+
+**Live check (this machine, Windows).** Diagnostics payload 887 bytes with the
+bot offline: `notification_health.available: false`, every count `null`, panel
+"Delivery unknown" with the start-the-bot explanation, notifier stage red. The
+bot-online path was checked against a **stub** `/health` on 9109 (not the real
+runner, so no market data was touched): donut 92 %, "12 delivered · 1 failed",
+notifier stage amber, store 368 KB + 3.9 MB WAL. Stub removed and the page
+reloaded to the offline state. No console errors in either state.
 
 ---
 

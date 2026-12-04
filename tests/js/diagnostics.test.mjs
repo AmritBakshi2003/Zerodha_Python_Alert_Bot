@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   ageSecondsFrom,
+  deliverySummary,
   formatAge,
   formatBytes,
   formatGb,
@@ -11,6 +12,7 @@ import {
   gaugeNeedle,
   healthChecklist,
   healthSummary,
+  pipelineStages,
   ringDash,
   sourceFreshness,
   sparklinePoints,
@@ -208,4 +210,168 @@ test("gaugeArc fills the half circle from the left end", () => {
   assert.equal(gaugeArc(1, 68).dashoffset, -Math.PI * 68);
   assert.equal(gaugeArc(9, 68).dashoffset, -Math.PI * 68);
   assert.equal(gaugeArc(0, undefined).length, Math.PI * 68);
+});
+
+test("deliverySummary reads the hub counters without inventing numbers", () => {
+  const unknown = deliverySummary({ available: false, detail: "start the bot" });
+  assert.equal(unknown.level, "unknown");
+  assert.equal(unknown.pct, null);
+  assert.equal(unknown.delivered, null);
+  assert.equal(unknown.detail, "start the bot");
+
+  const clean = deliverySummary({ available: true, sent: 12, failed: 0 });
+  assert.equal(clean.level, "ok");
+  assert.equal(clean.pct, 100);
+  assert.equal(clean.attempted, 12);
+
+  const mixed = deliverySummary({ available: true, sent: 9, failed: 3 });
+  assert.equal(mixed.level, "warning");
+  assert.equal(mixed.pct, 75);
+
+  const lost = deliverySummary({ available: true, sent: 9, failed: 1, dead_letters: 2 });
+  assert.equal(lost.level, "error");
+  assert.ok(lost.verdict.includes("2"));
+
+  const dropped = deliverySummary({ available: true, sent: 4, failed: 0, dropped: 3 });
+  assert.equal(dropped.level, "warning");
+
+  const idle = deliverySummary({ available: true, sent: 0, failed: 0, channels: ["console"] });
+  assert.equal(idle.level, "idle");
+  assert.equal(idle.pct, null);
+  assert.ok(idle.detail.includes("console"));
+
+  const junk = deliverySummary({ available: true, sent: "lots", failed: -1 });
+  assert.equal(junk.attempted, null);
+  assert.equal(junk.level, "idle");
+});
+
+test("pipelineStages reports every stage on its own", () => {
+  const now = Date.parse("2026-12-04T16:10:00+05:30");
+  const healthy = pipelineStages(
+    {
+      sources_active: ["crypto_showcase"],
+      source_worker_active: true,
+      last_poll_ts: "2026-12-04T16:09:30+05:30",
+      ui_store_available: true,
+      notify_sources: ["telegram"],
+      db: { bytes: 2048, wal_bytes: 0 },
+      notification_health: { available: true, sent: 5, failed: 0, channels: ["telegram"] },
+    },
+    now,
+  );
+  assert.deepEqual(
+    healthy.map((stage) => stage.id),
+    ["feed", "evaluator", "store", "notifier"],
+  );
+  assert.deepEqual(
+    healthy.map((stage) => stage.level),
+    ["ok", "ok", "ok", "ok"],
+  );
+  assert.ok(healthy[0].detail.includes("30s ago"));
+  assert.ok(healthy[2].detail.includes("2.0 KB"));
+
+  const offline = pipelineStages(
+    {
+      sources_active: [],
+      source_worker_active: false,
+      last_poll_ts: null,
+      ui_store_available: true,
+      notify_sources: [],
+      db: { bytes: 0, wal_bytes: 0 },
+      notification_health: { available: false, detail: "start the bot" },
+    },
+    now,
+  );
+  assert.equal(offline[0].level, "error");
+  assert.equal(offline[1].level, "error");
+  assert.equal(offline[3].level, "error");
+
+  const waiting = pipelineStages(
+    {
+      sources_active: ["forex"],
+      source_worker_active: true,
+      last_poll_ts: null,
+      ui_store_available: true,
+      notify_sources: ["console"],
+      db: { bytes: null, wal_bytes: null },
+      notification_health: { available: false },
+    },
+    now,
+  );
+  assert.equal(waiting[0].level, "warning");
+  assert.ok(waiting[0].detail.includes("waiting"));
+  assert.equal(waiting[2].level, "warning");
+  assert.equal(waiting[3].level, "unknown");
+  assert.equal(waiting[3].detail, "Needs the bot running");
+
+  const noStore = pipelineStages(
+    { sources_active: ["forex"], source_worker_active: true, ui_store_available: false },
+    now,
+  );
+  assert.equal(noStore[2].level, "error");
+});
+
+test("pipelineStages colours the notifier from delivery health", () => {
+  const now = Date.parse("2026-12-04T16:10:00+05:30");
+  const base = {
+    sources_active: ["forex"],
+    source_worker_active: true,
+    ui_store_available: true,
+    notify_sources: ["telegram"],
+  };
+  const failed = pipelineStages(
+    { ...base, notification_health: { available: true, sent: 1, failed: 2 } },
+    now,
+  );
+  assert.equal(failed[3].level, "warning");
+  const lost = pipelineStages(
+    { ...base, notification_health: { available: true, sent: 1, failed: 0, dead_letters: 1 } },
+    now,
+  );
+  assert.equal(lost[3].level, "error");
+  const idle = pipelineStages(
+    { ...base, notification_health: { available: true, sent: 0, failed: 0 } },
+    now,
+  );
+  assert.equal(idle[3].level, "ok");
+  assert.equal(idle[3].detail, "No sends yet");
+});
+
+test("pipelineStages says when the store has not been created yet", () => {
+  const now = Date.parse("2026-12-04T16:10:00+05:30");
+  const stages = pipelineStages(
+    {
+      sources_active: ["forex"],
+      source_worker_active: true,
+      ui_store_available: true,
+      notify_sources: ["console"],
+      db: { path_exists: false, bytes: 0, wal_bytes: 0 },
+      notification_health: { available: true, sent: 1, failed: 0 },
+    },
+    now,
+  );
+  assert.equal(stages[2].level, "warning");
+  assert.equal(stages[2].detail, "Not created yet");
+});
+
+test("pipelineStages trusts the bot's channel list when .env has none", () => {
+  const now = Date.parse("2026-12-04T16:10:00+05:30");
+  const stages = pipelineStages(
+    {
+      sources_active: ["forex"],
+      source_worker_active: true,
+      ui_store_available: true,
+      notify_sources: [],
+      db: { path_exists: true, bytes: 0, wal_bytes: 0 },
+      notification_health: {
+        available: true,
+        sent: 3,
+        failed: 0,
+        channels: ["console", "telegram"],
+      },
+    },
+    now,
+  );
+  assert.equal(stages[3].level, "ok");
+  assert.equal(stages[3].detail, "100% delivered");
 });

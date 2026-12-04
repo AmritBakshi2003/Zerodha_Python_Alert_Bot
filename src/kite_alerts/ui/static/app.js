@@ -24,12 +24,14 @@ import {
   retentionKey,
 } from "./news_cache.js";
 import {
+  deliverySummary,
   formatBytes,
   formatGb,
   gaugeArc,
   gaugeNeedle,
   healthChecklist,
   healthSummary,
+  pipelineStages,
   ringDash,
   sourceFreshness,
   sparklinePoints,
@@ -1053,6 +1055,8 @@ function renderDiagnostics(data) {
   renderDiagnosticsHealth(data);
   // Source freshness chips
   renderDiagnosticsFreshness(data);
+  // Pipeline stages + delivery donut (D4)
+  renderPipeline(data);
   // Health checklist (replaces the plain reasons list)
   const reasonsList = byId("diagnostics-reasons-list");
   if (reasonsList) {
@@ -1101,8 +1105,58 @@ function renderDiagnosticsHealth(data) {
 }
 
 
-function renderDiagnosticsFreshness(data) {
-  const grid = byId("diagnostics-freshness-grid");
+function renderPipeline(data) {
+  const list = byId("diagnostics-pipeline-steps");
+  if (list) {
+    clear(list);
+    pipelineStages(data, Date.now()).forEach(function (stage) {
+      const li = make("li", "diagnostics-step is-" + stage.level);
+      const dot = make("span", "diagnostics-step-dot");
+      dot.setAttribute("aria-hidden", "true");
+      li.appendChild(dot);
+      li.appendChild(make("span", "diagnostics-step-name", stage.label));
+      li.appendChild(make("span", "diagnostics-step-detail", stage.detail));
+      list.appendChild(li);
+    });
+  }
+  renderDelivery(data.notification_health);
+}
+
+
+function renderDelivery(health) {
+  const summary = deliverySummary(health);
+  const verdict = byId("diagnostics-delivery-verdict");
+  const detail = byId("diagnostics-delivery-detail");
+  const pct = byId("diagnostics-delivery-pct");
+  const arc = byId("diagnostics-delivery-arc");
+  const ring = byId("diagnostics-delivery-ring");
+  if (verdict) {
+    verdict.textContent = summary.verdict;
+    verdict.className = "diagnostics-delivery-verdict is-" + summary.level;
+  }
+  if (detail) {
+    detail.textContent = summary.detail || "";
+  }
+  if (pct) {
+    pct.textContent = summary.pct === null ? "—" : summary.pct + "%";
+  }
+  if (arc) {
+    const radius = Number(arc.getAttribute("r")) || 26;
+    const dash = ringDash(summary.pct === null ? 0 : summary.pct, radius);
+    arc.style.strokeDasharray = dash.circumference + " " + dash.circumference;
+    arc.style.strokeDashoffset = String(dash.dashoffset);
+    arc.classList.toggle("is-ok", summary.level === "ok");
+    arc.classList.toggle("is-warning", summary.level === "warning" || summary.level === "idle");
+    arc.classList.toggle("is-error", summary.level === "error");
+    arc.classList.toggle("is-unknown", summary.level === "unknown");
+  }
+  if (ring) {
+    ring.setAttribute("aria-label", "Delivery: " + summary.verdict);
+  }
+}
+
+
+function renderDiagnosticsFreshness(data) {  const grid = byId("diagnostics-freshness-grid");
   if (!grid) {
     return;
   }

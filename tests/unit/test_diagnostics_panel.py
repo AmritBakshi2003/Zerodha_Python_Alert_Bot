@@ -59,6 +59,23 @@ class TestDiagnosticsPanelStaticMarkup:
         ]:
             assert marker in html
 
+    def test_diagnostics_has_pipeline_and_delivery(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for marker in [
+            'id="diagnostics-pipeline"',
+            'id="diagnostics-pipeline-steps"',
+            'id="diagnostics-delivery"',
+            'id="diagnostics-delivery-ring"',
+            'id="diagnostics-delivery-arc"',
+            'id="diagnostics-delivery-pct"',
+            'id="diagnostics-delivery-verdict"',
+            'id="diagnostics-delivery-detail"',
+        ]:
+            assert marker in html
+        # Flow sits between the vitals strip and the freshness/checklist grid.
+        assert html.index('id="diagnostics-vitals"') < html.index('id="diagnostics-pipeline"')
+        assert html.index('id="diagnostics-pipeline"') < html.index('id="diagnostics-content"')
+
     def test_diagnostics_has_compute_profile_panel(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for marker in [
@@ -151,6 +168,18 @@ class TestDiagnosticsPanelJavaScript:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         for helper in ("sparklinePoints", "formatBytes", "formatGb"):
             assert helper in js
+
+    def test_app_js_renders_the_pipeline_and_delivery_donut(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        assert "pipelineStages(" in js
+        assert "deliverySummary(" in js
+        assert "function renderPipeline" in js
+        assert "function renderDelivery" in js
+        assert "renderPipeline(data)" in js
+        # The pipeline is display-only: no request, no mutation.
+        render = js.split("function renderPipeline", 1)[1].split("\nfunction ", 1)[0]
+        for verb in ("fetch(", "api(", "method:", "XMLHttpRequest"):
+            assert verb not in render
 
     def test_app_js_renders_the_compute_profile_read_only(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")

@@ -70,6 +70,73 @@ class BotStatus:
         return asdict(self)
 
 
+#: Shown when the bot is not answering, so there are no delivery counters yet.
+DELIVERY_NEEDS_BOT = (
+    "Delivery counters live in the bot's health check. Start `kite-alerts run` "
+    "to see sent, failed and dead-letter totals here."
+)
+#: Shown when the bot answers but its health payload has no hub counters.
+DELIVERY_NO_COUNTERS = (
+    "The bot's health check answered but did not report delivery counters. "
+    "Restart it on a version that exposes `notifications`."
+)
+#: Not every hub counter is present on every version; keep the payload bounded.
+DELIVERY_CHANNEL_LIMIT = 8
+
+
+def _counter(value: object) -> int | None:
+    """A non-negative integer from JSON, or ``None`` when it is not one."""
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int, float)) and value >= 0:
+        return int(value)
+    return None
+
+
+def notification_health(status: BotStatus) -> dict[str, Any]:
+    """Normalise the bot's hub counters for the delivery donut.
+
+    The dashboard never invents a delivery number. When the bot is not running
+    (or answers without the ``notifications`` block) every count is ``None`` and
+    ``detail`` says why, so the UI can show "unknown" instead of a green zero.
+    """
+    blank: dict[str, Any] = {
+        "available": False,
+        "detail": "",
+        "channels": [],
+        "sent": None,
+        "failed": None,
+        "dead_letters": None,
+        "dropped": None,
+        "queue_depth": None,
+        "attempted": None,
+    }
+    if not status.running:
+        return {**blank, "detail": DELIVERY_NEEDS_BOT}
+    raw = status.notifications
+    if not isinstance(raw, dict):
+        return {**blank, "detail": DELIVERY_NO_COUNTERS}
+    sent = _counter(raw.get("sent"))
+    failed = _counter(raw.get("failed"))
+    channels = raw.get("channels")
+    names = (
+        [str(item)[:40] for item in channels if str(item).strip()][:DELIVERY_CHANNEL_LIMIT]
+        if isinstance(channels, (list, tuple))
+        else []
+    )
+    return {
+        "available": True,
+        "detail": "",
+        "channels": names,
+        "sent": sent,
+        "failed": failed,
+        "dead_letters": _counter(raw.get("dead_letters")),
+        "dropped": _counter(raw.get("dropped")),
+        "queue_depth": _counter(raw.get("queue_depth")),
+        "attempted": None if sent is None or failed is None else sent + failed,
+    }
+
+
 class StatusService:
     def __init__(
         self,

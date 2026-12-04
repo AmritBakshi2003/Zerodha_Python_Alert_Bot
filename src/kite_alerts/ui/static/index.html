@@ -392,6 +392,28 @@
                 </div>
                 <p class="muted small diagnostics-vitals-note" id="diagnostics-vitals-note"></p>
               </div>
+              <div class="diagnostics-flow">
+                <div class="diagnostics-pipeline-card" id="diagnostics-pipeline" aria-label="Alert pipeline">
+                  <span class="diagnostics-label">Pipeline</span>
+                  <ol class="diagnostics-pipeline-steps" id="diagnostics-pipeline-steps"></ol>
+                </div>
+                <div class="diagnostics-delivery-card" id="diagnostics-delivery" aria-live="polite">
+                  <span class="diagnostics-label">Delivery</span>
+                  <div class="diagnostics-delivery-body">
+                    <div class="diagnostics-delivery-ring" id="diagnostics-delivery-ring" role="img" aria-label="Delivery success rate">
+                      <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">
+                        <circle class="diagnostics-ring-track" cx="32" cy="32" r="26" fill="none" stroke-width="8"></circle>
+                        <circle class="diagnostics-ring-value" id="diagnostics-delivery-arc" cx="32" cy="32" r="26" fill="none" stroke-width="8"></circle>
+                      </svg>
+                      <span class="diagnostics-ring-pct" id="diagnostics-delivery-pct">—</span>
+                    </div>
+                    <div class="diagnostics-delivery-text">
+                      <p class="diagnostics-delivery-verdict" id="diagnostics-delivery-verdict">—</p>
+                      <p class="muted small diagnostics-delivery-detail" id="diagnostics-delivery-detail"></p>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div class="diagnostics-grid" id="diagnostics-content">
                 <div class="diagnostics-item diagnostics-freshness" id="diag-freshness">
                   <span class="diagnostics-label">Source freshness</span>
