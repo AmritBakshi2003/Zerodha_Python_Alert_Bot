@@ -195,6 +195,7 @@ def alerts_router(context: UiContext) -> APIRouter:
             reasons.append("Prediction profiles are enabled but are not wired to a source yet.")
         return {
             "ok": True,
+            "checked_at": status.checked_at,
             "bot_running": bool(status.running),
             "bot_detail": status.detail,
             "sources_active": active,

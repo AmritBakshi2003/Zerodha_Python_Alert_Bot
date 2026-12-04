@@ -1,0 +1,148 @@
+/* Pure helpers for the Diagnostics panel.
+ *
+ * Nothing here touches the DOM, so tests/js can import the module under Node.
+ * The panel derives its health ring, source freshness and checklist from these
+ * functions; app.js only builds elements and sets textContent.
+ */
+
+/** Bucket an age in seconds into ok / warn / stale / unknown. */
+export function freshnessLevel(ageSeconds) {
+  if (ageSeconds === null || ageSeconds === undefined) {
+    return "unknown";
+  }
+  const age = Number(ageSeconds);
+  if (!Number.isFinite(age) || age < 0) {
+    return "unknown";
+  }
+  if (age < 60) {
+    return "ok";
+  }
+  if (age < 300) {
+    return "warn";
+  }
+  return "stale";
+}
+
+/** Human age: 42s, 3m, 2h, 4d. Unknown reads as an em dash. */
+export function formatAge(ageSeconds) {
+  if (freshnessLevel(ageSeconds) === "unknown") {
+    return "—";
+  }
+  const age = Math.max(0, Math.floor(Number(ageSeconds)));
+  if (age < 60) {
+    return age + "s";
+  }
+  if (age < 3600) {
+    return Math.floor(age / 60) + "m";
+  }
+  if (age < 86400) {
+    return Math.floor(age / 3600) + "h";
+  }
+  return Math.floor(age / 86400) + "d";
+}
+
+/** Seconds between an ISO timestamp and nowMs (Date.now()); null if invalid. */
+export function ageSecondsFrom(iso, nowMs) {
+  if (!iso) {
+    return null;
+  }
+  const then = Date.parse(iso);
+  const now = Number(nowMs);
+  if (Number.isNaN(then) || !Number.isFinite(now)) {
+    return null;
+  }
+  return Math.max(0, Math.round((now - then) / 1000));
+}
+
+/**
+ * Pass/fail checklist derived from the diagnostics payload.
+ * Each item is { key, label, ok, hint }.
+ */
+export function healthChecklist(data) {
+  const d = data || {};
+  const active = Array.isArray(d.sources_active) ? d.sources_active : [];
+  const profiles = Array.isArray(d.prediction_profiles) ? d.prediction_profiles : [];
+  const notify = Array.isArray(d.notify_sources) ? d.notify_sources : [];
+  const items = [];
+  const add = (key, label, ok, hint) =>
+    items.push({ key, label, ok: Boolean(ok), hint: hint || "" });
+
+  add(
+    "bot",
+    "Bot process running",
+    d.bot_running,
+    d.bot_running ? "" : "Start it with kite-alerts run.",
+  );
+  add(
+    "worker",
+    "Alert worker polling",
+    d.source_worker_active,
+    d.source_worker_active ? "" : "Open a chart and enable alerts for a symbol.",
+  );
+  add(
+    "sources",
+    "At least one alert source opted in",
+    active.length > 0,
+    active.length > 0 ? "" : "Choose sources under Settings → Alert sources.",
+  );
+  add(
+    "ui-store",
+    "Labelled alert store available",
+    d.ui_store_available,
+    d.ui_store_available ? "" : "The display-only alert store could not be opened.",
+  );
+  add(
+    "notify",
+    "Notification channel configured",
+    notify.length > 0,
+    notify.length > 0 ? "" : "Add Telegram or Slack under Settings.",
+  );
+  add(
+    "profiles",
+    "Prediction profiles wired",
+    profiles.length === 0 || active.some((source) => String(source).endsWith("_model")),
+    profiles.length === 0 ? "" : "Profiles are enabled but no model lane is on.",
+  );
+  return items;
+}
+
+/** Summarise a checklist into pass counts, a percentage and a level. */
+export function healthSummary(items) {
+  const list = Array.isArray(items) ? items : [];
+  const total = list.length;
+  const passed = list.filter((item) => item.ok).length;
+  const pct = total === 0 ? 0 : Math.round((passed / total) * 100);
+  let level = "error";
+  if (pct >= 100) {
+    level = "ok";
+  } else if (pct >= 60) {
+    level = "warn";
+  }
+  return { passed, total, pct, level };
+}
+
+/** Stroke geometry for the health ring (an SVG circle with radius). */
+export function ringDash(pct, radius) {
+  const r = Number(radius) || 26;
+  const circumference = 2 * Math.PI * r;
+  const clamped = Math.min(100, Math.max(0, Number(pct) || 0));
+  const filled = (clamped / 100) * circumference;
+  return { circumference, dashoffset: circumference - filled };
+}
+
+/** Freshness rows from last_candle_ts, newest source names first alphabetically. */
+export function sourceFreshness(lastCandleTs, nowMs) {
+  const map = lastCandleTs || {};
+  return Object.keys(map)
+    .sort()
+    .map((source) => {
+      const age = ageSecondsFrom(map[source], nowMs);
+      return {
+        source,
+        lastTs: map[source],
+        ageSeconds: age,
+        level: freshnessLevel(age),
+        text: formatAge(age),
+      };
+    });
+}
