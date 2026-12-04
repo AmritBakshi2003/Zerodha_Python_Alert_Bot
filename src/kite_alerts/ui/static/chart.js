@@ -128,10 +128,21 @@ function watchlistStorageKey(sourceId) {
   return KEYS.watchlist + "_" + sourceId;
 }
 
+function normalizeWatchlistItem(item) {
+  // Backwards-compat: older localStorage entries were plain strings.
+  if (typeof item === "string") {
+    return { symbol: item, supported: true };
+  }
+  return item || { symbol: "", supported: true };
+}
+
 function loadWatchlistFromStorage(sourceId) {
   try {
     const raw = window.localStorage.getItem(watchlistStorageKey(sourceId));
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeWatchlistItem);
   } catch { return []; }
 }
 
@@ -1090,31 +1101,61 @@ function mergeWatchlistItems(localSymbols, serverItems) {
     bySymbol[row.symbol] = row;
   });
   return localSymbols.map(function (s) {
-    return bySymbol[s] || { symbol: s, supported: true };
+    const symbol = typeof s === "string" ? s : s.symbol;
+    const serverRow = bySymbol[symbol];
+    const localRow = typeof s !== "string" ? s : { symbol: symbol, supported: true };
+    // Only prefer server data when it has usable price info; otherwise keep
+    // the locally captured sparkline/price so the row never goes blank.
+    if (serverRow && serverRow.supported && Number.isFinite(Number(serverRow.last))) {
+      return serverRow;
+    }
+    return localRow;
   });
 }
 
 function renderWatchlistFromStorage() {
   renderWatchlist({
-    items: state.watchlistSymbols.map(function (s) { return { symbol: s, supported: true }; }),
+    items: state.watchlistSymbols.map(function (s) {
+      return {
+        symbol: s.symbol,
+        label: s.label || s.symbol,
+        last: s.last,
+        change_pct: s.change_pct,
+        sparkline: s.sparkline,
+        age_text: s.age_text || "",
+        supported: true,
+        removable: true,
+      };
+    }),
     checked_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
   });
 }
 
 // Best-effort server enrichment (GET only — read-only, so no 503/422 on
-// read-only deployments). Overlays server sparklines/prices onto local symbols.
+// read-only deployments). Overlays server sparklines/prices onto local symbols
+// only when the server actually has usable price data for a local symbol.
+// Otherwise the local render (from localStorage) is left untouched so the
+// watchlist panel never flickers or loses its sparklines.
 async function enrichWatchlistFromServer(requestedSource) {
   try {
     const data = await api("/api/chart/watchlist?source=" + encodeURIComponent(requestedSource));
     if (requestedSource !== state.source) {
       return;
     }
-    if (data.items) {
-      renderWatchlist({
-        items: mergeWatchlistItems(state.watchlistSymbols, data.items),
-        checked_at: data.checked_at || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      });
+    const serverItems = data.items || [];
+    // Only re-render if the server actually has usable price data for at least
+    // one symbol in the local watchlist. Otherwise skip — the local render
+    // already shows sparklines/prices captured from the main chart.
+    const hasUsefulServerData = serverItems.some(function (row) {
+      return row.supported && Number.isFinite(Number(row.last));
+    });
+    if (!hasUsefulServerData) {
+      return;
     }
+    renderWatchlist({
+      items: mergeWatchlistItems(state.watchlistSymbols, serverItems),
+      checked_at: data.checked_at || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    });
   } catch { /* ignore server errors on read-only deployments */ }
 }
 
@@ -1132,7 +1173,7 @@ function updateWatchlistButton() {
   if (!eligible) {
     return;
   }
-  const added = Boolean(state.symbol) && state.watchlistSymbols.indexOf(state.symbol) >= 0;
+  const added = Boolean(state.symbol) && state.watchlistSymbols.some(function (s) { return s.symbol === state.symbol; });
   button.textContent = added ? "Remove from Watchlist" : "Add to Watchlist";
   button.disabled = !state.symbol;
   button.title = added
@@ -1152,14 +1193,33 @@ function toggleChartWatchlist() {
   }
   const requestedSource = state.source;
   const symbol = state.symbol;
-  const added = state.watchlistSymbols.indexOf(symbol) >= 0;
+  const added = state.watchlistSymbols.some(function (s) { return s.symbol === symbol; });
 
   // Watchlist mutations live in the user's browser (localStorage); no server
   // round-trip is made, so read-only deployments never fail here.
   if (added) {
-    state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s !== symbol; });
+    state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s.symbol !== symbol; });
   } else {
-    state.watchlistSymbols.push(symbol);
+    // Capture chart data (close prices, last price, change %) from the
+    // currently loaded chart so the watchlist row shows a sparkline.
+    const candles = state.data || [];
+    const closes = candles.map(function (c) { return Number(c.close); }).filter(function (v) { return Number.isFinite(v); });
+    let last = null;
+    let changePct = null;
+    let sparkline = null;
+    if (closes.length >= 2) {
+      last = closes[closes.length - 1];
+      const first = closes[0];
+      changePct = ((last - first) / first) * 100;
+      sparkline = closes;
+    }
+    state.watchlistSymbols.push({
+      symbol: symbol,
+      last: last,
+      change_pct: changePct,
+      sparkline: sparkline,
+      checked_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    });
   }
   // Persist to localStorage immediately
   saveWatchlistToStorage(requestedSource, state.watchlistSymbols);
@@ -1186,13 +1246,21 @@ async function loadWatchlist() {
     if (requestedSource !== state.source) {
       return;
     }
-    const serverSymbols = (data.items || []).map(function (r) { return r.symbol; });
-    const merged = [...new Set([...state.watchlistSymbols, ...serverSymbols])];
+    const serverItems = data.items || [];
+    const serverSymbols = serverItems.map(function (r) { return r.symbol; });
+    const localSymbols = state.watchlistSymbols.map(function (s) { return typeof s === "string" ? s : s.symbol; });
+    const merged = [...new Set([...localSymbols, ...serverSymbols])];
     if (merged.length !== state.watchlistSymbols.length) {
-      state.watchlistSymbols = merged;
-      saveWatchlistToStorage(requestedSource, merged);
+      state.watchlistSymbols = merged.map(function (sym) {
+        const existing = state.watchlistSymbols.find(function (s) {
+          return (typeof s === "string" ? s : s.symbol) === sym;
+        });
+        if (existing) return existing;
+        return { symbol: sym, supported: true };
+      });
+      saveWatchlistToStorage(requestedSource, state.watchlistSymbols);
       renderWatchlist({
-        items: mergeWatchlistItems(merged, data.items),
+        items: mergeWatchlistItems(state.watchlistSymbols, serverItems),
         checked_at: data.checked_at || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       });
     }
@@ -1208,8 +1276,8 @@ function addWatchlist() {
   }
   // Watchlist mutations live in the user's browser (localStorage); no server
   // round-trip is made, so read-only deployments never fail here.
-  if (state.watchlistSymbols.indexOf(symbol) === -1) {
-    state.watchlistSymbols.push(symbol);
+  if (!state.watchlistSymbols.some(function (s) { return s.symbol === symbol; })) {
+    state.watchlistSymbols.push({ symbol: symbol, supported: true });
     saveWatchlistToStorage(state.source, state.watchlistSymbols);
     renderWatchlistFromStorage();
     enrichWatchlistFromServer(state.source);
@@ -1220,7 +1288,9 @@ function addWatchlist() {
 function removeWatchlist(symbol) {
   // Watchlist mutations live in the user's browser (localStorage); no server
   // round-trip is made, so read-only deployments never fail here.
-  state.watchlistSymbols = state.watchlistSymbols.filter(function (s) { return s !== symbol; });
+  state.watchlistSymbols = state.watchlistSymbols.filter(function (s) {
+    return (typeof s === "string" ? s : s.symbol) !== symbol;
+  });
   saveWatchlistToStorage(state.source, state.watchlistSymbols);
   renderWatchlistFromStorage();
   enrichWatchlistFromServer(state.source);
