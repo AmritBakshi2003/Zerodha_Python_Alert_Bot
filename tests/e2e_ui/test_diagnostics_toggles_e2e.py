@@ -1,0 +1,154 @@
+"""The three Diagnostics rows start collapsed and open from their arrow button.
+
+Health strip, pipeline stages and the checklist card each carry a local
+disclosure. Nothing is persisted: a reload puts every row back to collapsed.
+"""
+
+from __future__ import annotations
+
+import socket
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+try:
+    from playwright.sync_api import sync_playwright  # type: ignore[import]
+except Exception:  # pragma: no cover
+    sync_playwright = None  # type: ignore[assignment]
+
+from kite_alerts.ui.app import build_context, create_app
+
+
+def _free_port() -> int:
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+@pytest.mark.e2e_ui
+def test_diagnostics_rows_toggle_open_and_closed() -> None:
+    if sync_playwright is None:
+        pytest.skip("playwright not installed")
+    port = _free_port()
+    with tempfile.TemporaryDirectory() as raw:
+        base = Path(raw)
+        context = build_context(env_file=base / ".env", db_path=base / "alerts.db", port=port)
+        import uvicorn
+
+        server = uvicorn.Server(
+            uvicorn.Config(
+                create_app(context),
+                host="127.0.0.1",
+                port=port,
+                log_level="warning",
+                access_log=False,
+            )
+        )
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            try:
+                conn = socket.create_connection(("127.0.0.1", port), timeout=0.3)
+                conn.close()
+                break
+            except OSError:
+                time.sleep(0.05)
+        try:
+            playwright = sync_playwright().start()
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.goto(f"http://127.0.0.1:{port}/#dashboard", wait_until="load")
+                ready = (
+                    "() => document.querySelectorAll("
+                    "'#diagnostics-health-checks .diagnostics-check').length === 6"
+                )
+                page.wait_for_function(ready)
+
+                health_toggle = page.locator("#diagnostics-health-toggle")
+                health_panel = page.locator("#diagnostics-health-checks")
+                pipeline_toggle = page.locator("#diagnostics-pipeline-toggle")
+                pipeline_panel = page.locator("#diagnostics-pipeline-steps")
+                checklist_toggle = page.locator("#diagnostics-checklist-toggle")
+                checklist_panel = page.locator("#diagnostics-reasons-list")
+
+                # Every row is closed on the first load.
+                for toggle, panel in [
+                    (health_toggle, health_panel),
+                    (pipeline_toggle, pipeline_panel),
+                    (checklist_toggle, checklist_panel),
+                ]:
+                    assert toggle.get_attribute("aria-expanded") == "false"
+                    assert not panel.is_visible()
+
+                # The collapsed health strip still answers how many checks pass.
+                verdict = page.locator("#diagnostics-health-verdict").text_content()
+                assert "checks passing" in verdict or "All " in verdict
+                # The collapsed pipeline still says what state it is in.
+                summary = page.locator("#diagnostics-pipeline-summary").text_content().strip()
+                assert summary
+                assert summary != "—"
+
+                # Arrow button: opens, then closes again.
+                health_toggle.click()
+                assert health_toggle.get_attribute("aria-expanded") == "true"
+                assert health_panel.is_visible()
+                assert health_toggle.text_content().strip().startswith("Hide checks")
+                checks = page.locator("#diagnostics-health-checks .diagnostics-check")
+                assert checks.count() == 6
+                assert (
+                    page.locator("#diagnostics-health-checks .diagnostics-check.is-ok").count() > 0
+                )
+                failed = page.locator("#diagnostics-health-checks .diagnostics-check.is-error")
+                message = "the bot is not running in this test, so a check must fail"
+                assert failed.count() > 0, message
+                # A failed check names the reason, not just a cross.
+                hint = failed.first.locator(".diagnostics-check-hint").text_content()
+                assert hint
+                assert hint.strip()
+
+                health_toggle.click()
+                assert health_toggle.get_attribute("aria-expanded") == "false"
+                assert not health_panel.is_visible()
+                assert health_toggle.text_content().strip().startswith("Show checks")
+
+                # The pipeline lists its four stages only when expanded.
+                pipeline_toggle.click()
+                assert pipeline_toggle.get_attribute("aria-expanded") == "true"
+                assert pipeline_panel.is_visible()
+                assert page.locator("#diagnostics-pipeline-steps .diagnostics-step").count() == 4
+                pipeline_toggle.click()
+                assert not pipeline_panel.is_visible()
+
+                # Keyboard: Enter on the focused button opens the checklist.
+                checklist_toggle.focus()
+                page.keyboard.press("Enter")
+                assert checklist_toggle.get_attribute("aria-expanded") == "true"
+                assert checklist_panel.is_visible()
+                assert page.locator("#diagnostics-reasons-list .diagnostics-check").count() == 6
+                checklist_toggle.click()
+                assert not checklist_panel.is_visible()
+
+                # Nothing is remembered: a reload resets every row to collapsed.
+                health_toggle.click()
+                page.reload(wait_until="load")
+                page.wait_for_function(ready)
+                assert health_toggle.get_attribute("aria-expanded") == "false"
+                assert not health_panel.is_visible()
+                assert not pipeline_panel.is_visible()
+                assert not checklist_panel.is_visible()
+            finally:
+                browser.close()
+                playwright.stop()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5.0)
+            context.ui_alert_store.close()
+            if context.news_store is not None:
+                context.news_store.close()

@@ -356,6 +356,11 @@
                   <p class="muted small diagnostics-health-detail" id="diagnostics-health-detail">Waiting for the first diagnostics poll.</p>
                 </div>
                 <p class="muted small diagnostics-health-checked" id="diagnostics-health-checked"></p>
+                <button type="button" class="diagnostics-toggle" id="diagnostics-health-toggle" aria-expanded="false" aria-controls="diagnostics-health-checks" data-label-show="Show checks" data-label-hide="Hide checks" title="Show every check and why any of them failed">
+                  <span class="diagnostics-toggle-text">Show checks</span>
+                  <span class="diagnostics-toggle-chevron" aria-hidden="true">▾</span>
+                </button>
+                <ul class="diagnostics-reasons-list diagnostics-toggle-panel" id="diagnostics-health-checks" hidden></ul>
               </div>
               <div class="diagnostics-vitals" id="diagnostics-vitals" aria-label="Host vitals">
                 <div class="diagnostics-vital" id="vital-cpu">
@@ -394,8 +399,15 @@
               </div>
               <div class="diagnostics-flow">
                 <div class="diagnostics-pipeline-card" id="diagnostics-pipeline" aria-label="Alert pipeline">
-                  <span class="diagnostics-label">Pipeline</span>
-                  <ol class="diagnostics-pipeline-steps" id="diagnostics-pipeline-steps"></ol>
+                  <div class="diagnostics-card-head">
+                    <span class="diagnostics-label">Pipeline</span>
+                    <span class="diagnostics-pipeline-summary" id="diagnostics-pipeline-summary">—</span>
+                    <button type="button" class="diagnostics-toggle" id="diagnostics-pipeline-toggle" aria-expanded="false" aria-controls="diagnostics-pipeline-steps" data-label-show="Show stages" data-label-hide="Hide stages" title="Show the four pipeline stages">
+                      <span class="diagnostics-toggle-text">Show stages</span>
+                      <span class="diagnostics-toggle-chevron" aria-hidden="true">▾</span>
+                    </button>
+                  </div>
+                  <ol class="diagnostics-pipeline-steps" id="diagnostics-pipeline-steps" hidden></ol>
                 </div>
                 <div class="diagnostics-delivery-card" id="diagnostics-delivery" aria-live="polite">
                   <span class="diagnostics-label">Delivery</span>
@@ -464,8 +476,14 @@
                   <span class="diagnostics-value" id="diag-ui-store">—</span>
                 </div>
                 <div class="diagnostics-item diagnostics-reasons" id="diag-reasons">
-                  <span class="diagnostics-label">Health checklist</span>
-                  <ul class="diagnostics-reasons-list" id="diagnostics-reasons-list"></ul>
+                  <div class="diagnostics-card-head">
+                    <span class="diagnostics-label">Health checklist</span>
+                    <button type="button" class="diagnostics-toggle" id="diagnostics-checklist-toggle" aria-expanded="false" aria-controls="diagnostics-reasons-list" data-label-show="Show checklist" data-label-hide="Hide checklist" title="Show every check and why any of them failed">
+                      <span class="diagnostics-toggle-text">Show checklist</span>
+                      <span class="diagnostics-toggle-chevron" aria-hidden="true">▾</span>
+                    </button>
+                  </div>
+                  <ul class="diagnostics-reasons-list" id="diagnostics-reasons-list" hidden></ul>
                 </div>
               </div>
               <div class="diagnostics-compute" id="diagnostics-compute">

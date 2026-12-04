@@ -32,6 +32,7 @@ import {
   healthChecklist,
   healthSummary,
   pipelineStages,
+  pipelineSummary,
   ringDash,
   sourceFreshness,
   sparklinePoints,
@@ -1057,7 +1058,13 @@ function renderDiagnostics(data) {
   renderDiagnosticsFreshness(data);
   // Pipeline stages + delivery donut (D4)
   renderPipeline(data);
-  // Health checklist (replaces the plain reasons list)
+  // Health checklist (replaces the plain reasons list), shown in the
+  // checklist card and behind the health strip arrow — one renderer, so the
+  // two views can never disagree.
+  const stripChecks = byId("diagnostics-health-checks");
+  if (stripChecks) {
+    renderDiagnosticsChecklist(stripChecks, data);
+  }
   const reasonsList = byId("diagnostics-reasons-list");
   if (reasonsList) {
     renderDiagnosticsChecklist(reasonsList, data);
@@ -1085,7 +1092,7 @@ function renderDiagnosticsHealth(data) {
   if (detail) {
     detail.textContent = data.bot_running
       ? "The bot is running and watching its sources."
-      : "The bot process is not running; see the checklist below.";
+      : "The bot process is not running; expand the checks to see why.";
   }
   if (checked) {
     checked.textContent = data.checked_at ? "Checked at " + data.checked_at : "";
@@ -1106,10 +1113,17 @@ function renderDiagnosticsHealth(data) {
 
 
 function renderPipeline(data) {
+  const stages = pipelineStages(data, Date.now());
+  const summary = pipelineSummary(stages);
+  const summaryEl = byId("diagnostics-pipeline-summary");
+  if (summaryEl) {
+    summaryEl.textContent = summary.text;
+    summaryEl.className = "diagnostics-pipeline-summary is-" + summary.level;
+  }
   const list = byId("diagnostics-pipeline-steps");
   if (list) {
     clear(list);
-    pipelineStages(data, Date.now()).forEach(function (stage) {
+    stages.forEach(function (stage) {
       const li = make("li", "diagnostics-step is-" + stage.level);
       const dot = make("span", "diagnostics-step-dot");
       dot.setAttribute("aria-hidden", "true");
@@ -1156,7 +1170,8 @@ function renderDelivery(health) {
 }
 
 
-function renderDiagnosticsFreshness(data) {  const grid = byId("diagnostics-freshness-grid");
+function renderDiagnosticsFreshness(data) {
+  const grid = byId("diagnostics-freshness-grid");
   if (!grid) {
     return;
   }
@@ -1352,6 +1367,36 @@ function bindChartGrid() {
   }
   btn.addEventListener("click", function () {
     openChartAddDialog();
+  });
+}
+
+/**
+ * The three Diagnostics disclosures: health checks, pipeline stages and the
+ * checklist card. All start collapsed on every load (no persistence) and only
+ * flip `hidden`/`aria-expanded` locally — no request, no storage, no mutation.
+ */
+function bindDiagnosticsToggles() {
+  bindDisclosure("diagnostics-health-toggle", "diagnostics-health-checks");
+  bindDisclosure("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps");
+  bindDisclosure("diagnostics-checklist-toggle", "diagnostics-reasons-list");
+}
+
+function bindDisclosure(toggleId, panelId) {
+  const toggle = byId(toggleId);
+  const panel = byId(panelId);
+  if (!toggle || !panel) {
+    return;
+  }
+  toggle.addEventListener("click", function () {
+    const expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
+    panel.hidden = expanded;
+    const text = toggle.querySelector(".diagnostics-toggle-text");
+    if (text) {
+      text.textContent = expanded
+        ? toggle.dataset.labelShow || "Show"
+        : toggle.dataset.labelHide || "Hide";
+    }
   });
 }
 
@@ -1823,6 +1868,7 @@ function init() {
   bindHistoryControls();
   bindNewsTabs();
   bindChartGrid();
+  bindDiagnosticsToggles();
   bindMarketSignalControls();
   document.addEventListener("chart-add", function (ev) {
     const d = ev.detail;
