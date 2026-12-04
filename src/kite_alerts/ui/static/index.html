@@ -446,6 +446,30 @@
                   <ul class="diagnostics-reasons-list" id="diagnostics-reasons-list"></ul>
                 </div>
               </div>
+              <div class="diagnostics-compute" id="diagnostics-compute">
+                <div class="diagnostics-compute-head">
+                  <span class="diagnostics-label">Compute profile</span>
+                  <span class="diagnostics-compute-badge" id="compute-profile-badge">—</span>
+                  <span class="diagnostics-compute-note" id="compute-profile-note"></span>
+                </div>
+                <div class="diagnostics-compute-body">
+                  <div class="diagnostics-compute-gauge" id="compute-profile-gauge" role="img" aria-label="Compute profile gauge">
+                    <svg viewBox="0 0 160 96" width="160" height="96" aria-hidden="true" focusable="false">
+                      <path class="diagnostics-gauge-track" d="M 12 84 A 68 68 0 0 1 148 84" fill="none" stroke-width="8"></path>
+                      <path class="diagnostics-gauge-value" id="compute-gauge-value" d="M 12 84 A 68 68 0 0 1 148 84" fill="none" stroke-width="8"></path>
+                      <line class="diagnostics-gauge-needle" id="compute-gauge-needle" x1="80" y1="84" x2="22" y2="84" stroke-width="2"></line>
+                      <circle class="diagnostics-gauge-hub" cx="80" cy="84" r="4"></circle>
+                    </svg>
+                    <div class="diagnostics-gauge-labels" aria-hidden="true">
+                      <span>Eco</span><span>Sweet spot</span><span>Overclock</span>
+                    </div>
+                  </div>
+                  <div class="diagnostics-compute-detail">
+                    <p class="diagnostics-compute-reason" id="compute-profile-reason">—</p>
+                    <dl class="diagnostics-compute-knobs" id="compute-profile-knobs"></dl>
+                  </div>
+                </div>
+              </div>
             </section>
 
             <!-- Bottom row: Market signals (left) + News (right) -->

@@ -224,3 +224,39 @@ export function formatGb(value) {
   }
   return gb.toFixed(1) + " GB";
 }
+
+/**
+ * Needle tip for a 180° gauge: fraction 0 points left, 0.5 straight up and 1
+ * points right. Returns the tip plus the angle, so the caller never repeats the
+ * trigonometry.
+ */
+export function gaugeNeedle(fraction, options) {
+  const opts = options || {};
+  const cx = Number.isFinite(Number(opts.cx)) ? Number(opts.cx) : 80;
+  const cy = Number.isFinite(Number(opts.cy)) ? Number(opts.cy) : 84;
+  const length = Number.isFinite(Number(opts.length)) ? Number(opts.length) : 58;
+  const clamped = Math.min(1, Math.max(0, Number(fraction) || 0));
+  const angleDeg = -180 + clamped * 180;
+  const radians = angleDeg * (Math.PI / 180);
+  return {
+    fraction: clamped,
+    angleDeg,
+    x: Math.round((cx + Math.cos(radians) * length) * 10) / 10,
+    y: Math.round((cy + Math.sin(radians) * length) * 10) / 10,
+  };
+}
+
+/**
+ * Stroke geometry for the gauge track (an upper half circle of `radius`).
+ *
+ * `dashoffset` fills the arc **from its start** (the left end, where Eco sits)
+ * towards Overclock: a negative offset slides the dash forward, so 0.1 lights
+ * the leftmost tenth instead of a sliver at the right. The path in the markup
+ * is drawn left to right (`M 12 84 A 68 68 0 0 1 148 84`).
+ */
+export function gaugeArc(fraction, radius) {
+  const r = Number.isFinite(Number(radius)) ? Number(radius) : 68;
+  const length = Math.PI * r;
+  const clamped = Math.min(1, Math.max(0, Number(fraction) || 0));
+  return { length, dashoffset: clamped === 0 ? 0 : -length * clamped };
+}

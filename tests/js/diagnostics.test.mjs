@@ -7,6 +7,8 @@ import {
   formatBytes,
   formatGb,
   freshnessLevel,
+  gaugeArc,
+  gaugeNeedle,
   healthChecklist,
   healthSummary,
   ringDash,
@@ -169,4 +171,41 @@ test("formatGb keeps one decimal and blanks missing values", () => {
   assert.equal(formatGb(0), "0.0 GB");
   assert.equal(formatGb(null), "—");
   assert.equal(formatGb(Number.NaN), "—");
+});
+
+test("gaugeNeedle points left at 0, up at 0.5 and right at 1", () => {
+  const left = gaugeNeedle(0, { cx: 80, cy: 84, length: 58 });
+  assert.equal(left.angleDeg, -180);
+  assert.equal(left.x, 22);
+  assert.equal(left.y, 84);
+  const middle = gaugeNeedle(0.5, { cx: 80, cy: 84, length: 58 });
+  assert.equal(middle.angleDeg, -90);
+  assert.equal(middle.x, 80);
+  assert.equal(middle.y, 26);
+  const right = gaugeNeedle(1, { cx: 80, cy: 84, length: 58 });
+  assert.equal(right.angleDeg, 0);
+  assert.equal(right.x, 138);
+  assert.equal(right.y, 84);
+});
+
+test("gaugeNeedle clamps and defaults instead of producing NaN", () => {
+  const high = gaugeNeedle(5, {});
+  assert.equal(high.fraction, 1);
+  assert.equal(high.x, 138);
+  const low = gaugeNeedle(-2, {});
+  assert.equal(low.fraction, 0);
+  const junk = gaugeNeedle("nope", {});
+  assert.equal(junk.fraction, 0);
+  assert.equal(junk.x, 22);
+});
+
+test("gaugeArc fills the half circle from the left end", () => {
+  const half = gaugeArc(0.5, 68);
+  assert.equal(half.length, Math.PI * 68);
+  assert.equal(half.dashoffset, -(Math.PI * 68) / 2);
+  // Eco (0) is an empty track; Overclock (1) is a full one.
+  assert.equal(gaugeArc(0, 68).dashoffset, 0);
+  assert.equal(gaugeArc(1, 68).dashoffset, -Math.PI * 68);
+  assert.equal(gaugeArc(9, 68).dashoffset, -Math.PI * 68);
+  assert.equal(gaugeArc(0, undefined).length, Math.PI * 68);
 });

@@ -596,6 +596,93 @@ main:focus { outline: none; }
   margin: 0;
 }
 
+/* Auto-Overclock compute profile — a preview, never a control. */
+.diagnostics-compute {
+  margin-top: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.diagnostics-compute-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.diagnostics-compute-badge {
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.diagnostics-compute-badge.is-eco { border-color: var(--buy); color: var(--buy); }
+.diagnostics-compute-badge.is-sweet_spot { border-color: var(--warning); color: var(--warning); }
+.diagnostics-compute-badge.is-overclock { border-color: var(--sell); color: var(--sell); }
+.diagnostics-compute-note {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--muted);
+}
+.diagnostics-compute-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.4rem;
+}
+.diagnostics-compute-gauge {
+  flex: 0 0 auto;
+  width: 160px;
+  text-align: center;
+}
+.diagnostics-gauge-track { stroke: var(--border); }
+.diagnostics-gauge-value {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease, stroke 0.3s ease;
+}
+.diagnostics-gauge-needle {
+  stroke: var(--text);
+  stroke-linecap: round;
+  transition: transform 0.4s ease;
+  transform-origin: 80px 84px;
+}
+.diagnostics-gauge-hub { fill: var(--text); }
+.diagnostics-gauge-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.diagnostics-compute-detail {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.diagnostics-compute-reason { margin: 0 0 0.35rem; font-size: 0.85rem; }
+.diagnostics-compute-knobs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.3rem 0.8rem;
+  margin: 0;
+}
+.diagnostics-compute-knobs div { display: flex; flex-direction: column; }
+.diagnostics-compute-knobs dt {
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.diagnostics-compute-knobs dd {
+  margin: 0;
+  font-family: var(--mono), monospace;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Source freshness chips. */
 .diagnostics-freshness { grid-column: 1 / -1; }
 .diagnostics-freshness-grid {

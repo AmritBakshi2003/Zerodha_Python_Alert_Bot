@@ -727,7 +727,8 @@ now implemented.
 | O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
 | M14 chart-alert presentation + user-curated watchlist | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, `ui/{app.py,chart/service.py}`, chart-alert/watchlist tests |
 | D1 diagnostics visualize-what-exists (health ring, freshness, checklist) | **DONE** (D1, this branch) | `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `ui/routes/alerts.py`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_panel,test_static_text_encoding}.py}` |
-| D2 live host vitals (psutil optional, CPU/RAM/latency/store sparklines) | **DONE** (D2, this branch) | `ui/vitals.py`, `ui/routes/overview.py`, `ui/app.py`, `ui/static/{app.js,index.html,styles.css,diagnostics.js}`, `pyproject.toml`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py}` |
+| D2 live host vitals (psutil optional, CPU/RAM/latency/store sparklines) | **DONE** (D2, `fix/diagnostics-vitals`, PR #101) | `ui/vitals.py`, `ui/routes/overview.py`, `ui/app.py`, `ui/static/{app.js,index.html,styles.css,diagnostics.js}`, `pyproject.toml`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py}` |
+| D3 Auto-Overclock panel (read-only profile gauge + knobs) | **DONE** (D3, this branch) | `ui/vitals.py` (`compute_profile_payload`), `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py,unit/test_diagnostics_panel.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2675,6 +2676,51 @@ total, and full pytest at **89.90 %** coverage.
 `battery 100 % plugged in`, `uptime 114749 s`, `threads 19`, `rss 147.9 MB`. The
 page rendered CPU `3 %` (16 threads), `8.2 GB / 15.9 GB` (7.6 GB free), latency
 `10 ms`, store `0 B` (WAL 0 B), with all four sparklines drawing.
+
+### D3 — Auto-Overclock panel (this branch)
+
+**Status: implemented on `fix/diagnostics-autoclock`; PR open. Dashboard-only,
+read-only, no new endpoint and no new dependency.**
+
+`prediction/autoclock.py` already described three compute profiles (Eco, Sweet
+spot, Overclock) and the thresholds that pick one, but nothing called it and no
+surface showed it. D3 exposes it as a **panel**, not a control: the dashboard
+derives the profile from the vitals reading it already polls every 2 s and shows
+what the bot *would* choose. There is no toggle, no POST and no settings write —
+the panel says so in its own note.
+
+**Payload.** `GET /api/diagnostics/vitals` gains one additive key,
+`compute_profile`: `{name, label, description, reason, fraction, knobs, inputs,
+consumed_by_bot, note}` or `null` when host vitals are unavailable. `vitals.py`
+calls `compute_compute_profile()` from `prediction/autoclock.py` — the controller
+remains the single source of truth for thresholds and knob values — and only
+adds the plain-language `reason`. `consumed_by_bot: false` is deliberate: the bot
+does not apply this profile yet, and the UI labels it "The bot does not apply
+this profile yet." rather than implying live state.
+
+**Missing battery sensor.** A desktop has `sensors_battery() == None`. Treating
+that as "on battery" would pin every desktop to Eco, so AC power is assumed and
+the reason says so ("No battery sensor, so AC power is assumed."), with
+`inputs.plugged_in_assumed: true` so the assumption is visible in the payload.
+
+**Visual.** A 180° gauge (Eco left, Sweet spot top, Overclock right) with a
+rotating needle plus the knob table (scan interval, max symbols, trees, MC paths,
+confidence threshold). `gaugeArc()` fills from the **left** end: a positive
+`stroke-dashoffset` would have lit a sliver at the right for a 10 % fraction, so
+the offset is negative. Verified in the live browser at 0.5 (left half lit,
+needle straight up) before reverting to the real reading.
+
+**Failing-first evidence.** On the base commit `compute_profile_payload`,
+`gaugeNeedle` and `gaugeArc` did not exist, the payload had no `compute_profile`
+key, `index.html` had no `id="diagnostics-compute"`, and `app.js` had no
+`renderComputeProfile`. All green after the change: 27 Python tests in
+`test_diagnostics_vitals.py` (26 run + the real-psutil case), 14 Node tests, 69
+npm tests total, full pytest **89.94 %** coverage.
+
+**Live check (this machine, Windows).** Vitals payload 804 bytes; the machine
+was on battery at 91 %, so the panel showed **Eco**, "On battery power, so the
+lightest profile is used.", needle at the left stop and the Eco knob row
+(`120 s / 10 / 60 / 60 / 0.70`). No console errors.
 
 ---
 
