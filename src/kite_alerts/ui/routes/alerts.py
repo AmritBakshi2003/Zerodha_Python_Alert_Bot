@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 import pandas as pd
@@ -15,6 +16,8 @@ from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
 from ..multi_source_store import SOURCE_ALERT_RETENTION_DAYS
 from ..security import require_csrf_token, require_same_origin
+from ..status import notification_health
+from ..vitals import store_sizes
 from .shared import _ndjson
 
 if TYPE_CHECKING:
@@ -150,6 +153,29 @@ def _compute_eod_projections(history_path: Any) -> list[dict[str, Any]]:
         return []
 
 
+def _store_path(context: UiContext) -> Path | None:
+    """The DB the labelled alerts land in, or the bot's history file."""
+    ui_store = context.ui_alert_store
+    path = getattr(ui_store, "path", None) if ui_store is not None else None
+    return path or getattr(context.history, "path", None)
+
+
+def _store_block(path: Path | None) -> dict[str, Any]:
+    """The alert store's size block for the pipeline's "Alert store" stage.
+
+    Sizes come from the store that actually receives labelled alerts (the UI
+    store), falling back to the bot's history file when there is none.
+    """
+    if path is None:
+        return {"path_exists": False, "bytes": None, "wal_bytes": None}
+    sizes = store_sizes(path)
+    return {
+        "path_exists": path.exists(),
+        "bytes": sizes["db_bytes"],
+        "wal_bytes": sizes["wal_bytes"],
+    }
+
+
 def alerts_router(context: UiContext) -> APIRouter:
     """Build the router for alert reads, the demo replay and the test alert."""
     router = APIRouter()
@@ -209,6 +235,10 @@ def alerts_router(context: UiContext) -> APIRouter:
             "bot_store_available": context.history.path.exists(),
             "ui_store_available": context.ui_alert_store is not None,
             "reasons": reasons,
+            # D4: the delivery donut and the pipeline's last stage. Additive and
+            # read-only; ``available: false`` when the bot cannot report.
+            "notification_health": notification_health(status),
+            "db": _store_block(_store_path(context)),
         }
 
     @router.get("/api/alerts/sources")

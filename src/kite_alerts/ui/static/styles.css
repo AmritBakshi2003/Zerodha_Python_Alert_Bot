@@ -596,6 +596,119 @@ main:focus { outline: none; }
   margin: 0;
 }
 
+/* Pipeline stages + delivery donut (D4). */
+.diagnostics-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+.diagnostics-pipeline-card,
+.diagnostics-delivery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.diagnostics-pipeline-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.diagnostics-step {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.3rem 0.5rem 0.3rem 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.diagnostics-step-dot {
+  position: absolute;
+  left: 0.5rem;
+  top: 0.62rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.diagnostics-step.is-ok .diagnostics-step-dot { background: var(--buy); }
+.diagnostics-step.is-warning .diagnostics-step-dot { background: var(--warning); }
+.diagnostics-step.is-error .diagnostics-step-dot { background: var(--sell); }
+.diagnostics-step-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.diagnostics-step-detail {
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* Dashed connector between stages: the pipeline reads top to bottom. */
+.diagnostics-step + .diagnostics-step::before {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  top: -0.35rem;
+  height: 0.35rem;
+  border-left: 1px dashed var(--muted);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .diagnostics-flow { grid-template-columns: 1fr; }
+}
+@keyframes diagnostics-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .diagnostics-step.is-ok .diagnostics-step-dot {
+    animation: diagnostics-pulse 2.4s ease-in-out infinite;
+  }
+}
+.diagnostics-delivery-body {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.diagnostics-delivery-ring {
+  position: relative;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.diagnostics-delivery-ring svg { transform: rotate(-90deg); }
+.diagnostics-ring-value.is-unknown { stroke: var(--border); }
+.diagnostics-delivery-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.diagnostics-delivery-verdict {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.diagnostics-delivery-verdict.is-ok { color: var(--buy); }
+.diagnostics-delivery-verdict.is-warning,
+.diagnostics-delivery-verdict.is-idle { color: var(--warning); }
+.diagnostics-delivery-verdict.is-error { color: var(--sell); }
+.diagnostics-delivery-verdict.is-unknown { color: var(--muted); }
+.diagnostics-delivery-detail { margin: 0; }
+
 /* Auto-Overclock compute profile — a preview, never a control. */
 .diagnostics-compute {
   margin-top: 0.6rem;
