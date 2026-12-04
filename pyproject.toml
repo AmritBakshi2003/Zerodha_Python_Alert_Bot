@@ -56,6 +56,12 @@ news = [
   "feedparser>=6.0,<7",
 ]
 
+# Host CPU/RAM/disk/battery for the dashboard Diagnostics panel. Optional: the
+# module imports psutil lazily and reports "unavailable" when it is absent.
+vitals = [
+  "psutil>=5.9,<8",
+]
+
 # The dashboard is optional: the headless bot never imports FastAPI/uvicorn.
 ui = [
   "fastapi>=0.110,<1",
@@ -170,7 +176,7 @@ disallow_untyped_defs = true
 disallow_any_unimported = false
 
 [[tool.mypy.overrides]]
-module = ["kiteconnect.*", "dotenv.*", "yaml.*", "pandas", "yfinance.*", "feedparser.*", "joblib.*", "sklearn.*"]
+module = ["kiteconnect.*", "dotenv.*", "yaml.*", "pandas", "yfinance.*", "feedparser.*", "joblib.*", "sklearn.*", "psutil"]
 ignore_missing_imports = true
 
 # --------------------------------------------------------------------------- #

@@ -540,6 +540,62 @@ main:focus { outline: none; }
   align-self: flex-start;
 }
 
+/* Host vitals strip: four mini cards with inline sparklines. */
+.diagnostics-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+.diagnostics-vital {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.diagnostics-vital-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.diagnostics-vital-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostics-vital-value.is-muted {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.diagnostics-spark {
+  display: block;
+  width: 100%;
+  height: 32px;
+  overflow: visible;
+}
+.diagnostics-spark polyline {
+  stroke: var(--accent);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.diagnostics-vital-detail {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.diagnostics-vitals-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 /* Source freshness chips. */
 .diagnostics-freshness { grid-column: 1 / -1; }
 .diagnostics-freshness-grid {

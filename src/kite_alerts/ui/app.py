@@ -112,6 +112,8 @@ from .security import SecurityMiddleware
 from .settings_store import SettingsStore
 from .status import StatusService, http_probe
 from .test_alert import NotifierFactory, TestAlertService
+from .vitals import Probe as VitalsProbe
+from .vitals import psutil_probe
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +179,8 @@ class UiContext:
     #: source has pairs, ONLY those combinations are evaluated and shown; a
     #: source with no pairs keeps its previous whole-universe behaviour.
     runtime_alert_pairs: set[tuple[str, str]] = field(default_factory=set)
+    #: Host-vitals probe for ``GET /api/diagnostics/vitals``. Swapped in tests.
+    vitals_probe: VitalsProbe = psutil_probe
 
     def _source_symbols(self, source: str) -> tuple[str, ...]:
         if source in ("crypto_showcase", "crypto_model"):

@@ -727,6 +727,7 @@ now implemented.
 | O7 pair scope dropped by the M10/M13 merge | **DONE** (M13 regression fix) | `ui/routes/alerts.py`, `tests/unit/test_m10_alert_scope.py` |
 | M14 chart-alert presentation + user-curated watchlist | **DONE** (M14, this branch) | `ui/static/{chart.js,chart_alert_summary.js,index.html,styles.css}`, `ui/{app.py,chart/service.py}`, chart-alert/watchlist tests |
 | D1 diagnostics visualize-what-exists (health ring, freshness, checklist) | **DONE** (D1, this branch) | `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `ui/routes/alerts.py`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_panel,test_static_text_encoding}.py}` |
+| D2 live host vitals (psutil optional, CPU/RAM/latency/store sparklines) | **DONE** (D2, this branch) | `ui/vitals.py`, `ui/routes/overview.py`, `ui/app.py`, `ui/static/{app.js,index.html,styles.css,diagnostics.js}`, `pyproject.toml`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2625,6 +2626,55 @@ mypy, alerts-only.
 
 **Scope.** Only the Dashboard page changed. The Bot Alerts tile, Market signals
 and Market & Industry News were not touched beyond the shared mojibake fix.
+
+### D2 — live host vitals (this branch)
+
+**Status: implemented on `fix/diagnostics-vitals`; PR open. Dashboard-only.**
+
+`GET /api/diagnostics/vitals` (new, read-only) reports the machine running the
+dashboard: CPU %, memory used/total/free, free disk, battery %, uptime, process
+threads and RSS, plus the alert store and WAL byte sizes. The panel polls it
+every 2 s while the dashboard is visible and keeps a 120-point ring buffer **in
+the browser**, so there is no server-side sampler thread and no background work
+when nobody is looking.
+
+**Four cards:** CPU, Memory, Dashboard latency, Alert store — each with a value,
+one detail line and an inline SVG sparkline. Latency is measured by the browser
+around the request (that is a real dashboard round-trip, not a proxy for the
+worker's poll interval); the store card charts `db_bytes` and shows the WAL size.
+
+**Sparkline axes are fixed** (CPU 0–100 %, memory 0–total, latency 0–250 ms,
+store 0–max(1 MB, observed)). Auto-scaling a near-flat series turned a 1 %
+memory wobble into a full-height cliff, which is misleading rather than
+informative. Out-of-range values clamp inside the box.
+
+**psutil is an optional extra.** `pip install "kite-alerts[vitals]"`. The module
+imports it lazily; a missing package, an `AccessDenied`, or any probe failure
+returns `available: false` with a plain-language `detail` and the endpoint still
+answers 200. A hosted (read-only) deployment always reports
+`available: false, detail: "Host vitals are not collected in hosted mode."` —
+a serverless sandbox's CPU says nothing about the owner's machine.
+
+**Deviations from the original plan, stated rather than hidden.** The plan
+listed an "alerts/min" sparkline and a `poll_latency_ms` series from the worker.
+Neither exists honestly today: the dashboard process has no alert counter, and
+`SourceAlertWorker.snapshot()` exposes only `last_poll_ts`/`last_candle_ts`. D2
+therefore charts the four values it can measure truthfully. An alerts/min series
+belongs with D4 (pipeline + delivery counters).
+
+**Failing-first evidence.** On the base commit `tests/unit/test_diagnostics_vitals.py`
+could not import `kite_alerts.ui.vitals` (module did not exist) and
+`tests/unit/test_diagnostics_panel.py` found no `id="diagnostics-vitals"`; the
+new JS `sparklinePoints`/`formatBytes`/`formatGb` cases had no implementation.
+All green after the change: 16 Python tests in the new module (15 run + the
+real-psutil case skipped when psutil is absent), 11 Node tests, 66 npm tests in
+total, and full pytest at **89.90 %** coverage.
+
+**Live check (this machine, Windows, psutil 7.2.2).** `GET /api/diagnostics/vitals`
+→ 200, **284 bytes**, `available: true`, `ram 8.38 / 15.88 GB`, `disk 122.8 GB`,
+`battery 100 % plugged in`, `uptime 114749 s`, `threads 19`, `rss 147.9 MB`. The
+page rendered CPU `3 %` (16 threads), `8.2 GB / 15.9 GB` (7.6 GB free), latency
+`10 ms`, store `0 B` (WAL 0 B), with all four sparklines drawing.
 
 ---
 
