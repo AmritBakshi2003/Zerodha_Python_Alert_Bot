@@ -59,6 +59,22 @@ class TestDiagnosticsPanelStaticMarkup:
         ]:
             assert marker in html
 
+    def test_diagnostics_has_vitals_strip(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for marker in [
+            'id="diagnostics-vitals"',
+            'id="vital-cpu-value"',
+            'id="vital-ram-value"',
+            'id="vital-latency-value"',
+            'id="vital-store-value"',
+            'id="vital-cpu-spark"',
+            'id="vital-ram-spark"',
+            'id="vital-latency-spark"',
+            'id="vital-store-spark"',
+            'id="diagnostics-vitals-note"',
+        ]:
+            assert marker in html
+
 
 class TestDiagnosticsPanelJavaScript:
     def test_app_js_has_refresh_diagnostics(self) -> None:
@@ -97,6 +113,26 @@ class TestDiagnosticsPanelJavaScript:
             "reasons",
         ]:
             assert f"diag-{field}" in render or f"diagnostics-{field}" in render
+
+    def test_app_js_polls_vitals_only_on_the_dashboard(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        assert "/api/diagnostics/vitals" in js
+        assert "function refreshVitals" in js
+        assert "function startVitalsTimer" in js
+        assert "function stopVitalsTimer" in js
+        # The timer must be bounded by the dashboard route and page visibility.
+        timer = js.split("function startVitalsTimer", 1)[1].split("\n}", 1)[0]
+        assert 'currentRoute() === "dashboard"' in timer
+        assert "document.hidden" in timer
+        # It must be started and stopped alongside the dashboard timer.
+        show = js.split("function showPage", 1)[1].split("\n}", 1)[0]
+        assert "startVitalsTimer()" in show
+        assert "stopVitalsTimer()" in show
+
+    def test_app_js_uses_vitals_formatters(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        for helper in ("sparklinePoints", "formatBytes", "formatGb"):
+            assert helper in js
 
 
 class TestDiagnosticsPanelCSS:

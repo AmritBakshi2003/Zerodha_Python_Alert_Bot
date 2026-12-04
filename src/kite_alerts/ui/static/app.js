@@ -24,10 +24,13 @@ import {
   retentionKey,
 } from "./news_cache.js";
 import {
+  formatBytes,
+  formatGb,
   healthChecklist,
   healthSummary,
   ringDash,
   sourceFreshness,
+  sparklinePoints,
 } from "./diagnostics.js";
 
 const ROUTES = ["chart", "dashboard", "practice", "alerts", "settings", "connect", "help"];
@@ -132,6 +135,135 @@ function stopDashboardTimer() {
   }
 }
 
+/* Host vitals: a 2 s poll while the dashboard is visible, buffered in the
+ * browser so the four sparklines need no server-side history or thread. */
+const VITALS_POINTS = 120;
+const VITALS_SERIES = { cpu: [], ram: [], latency: [], store: [] };
+let vitalsTimer = null;
+
+function pushVital(key, value) {
+  const series = VITALS_SERIES[key];
+  if (!series || value === null || value === undefined) {
+    return;
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return;
+  }
+  series.push(numeric);
+  if (series.length > VITALS_POINTS) {
+    series.splice(0, series.length - VITALS_POINTS);
+  }
+}
+
+async function refreshVitals() {
+  const started = typeof performance !== "undefined" ? performance.now() : 0;
+  try {
+    const data = await api("/api/diagnostics/vitals");
+    const finished = typeof performance !== "undefined" ? performance.now() : 0;
+    const latency = Math.max(0, Math.round(finished - started));
+    pushVital("cpu", data.cpu_pct);
+    pushVital("ram", data.ram_used_gb);
+    pushVital("store", data.db_bytes);
+    pushVital("latency", latency);
+    renderVitals(data, latency);
+  } catch (error) {
+    console.debug("Vitals refresh failed:", error);
+  }
+}
+
+function setVital(key, text, detail, hidden, range) {
+  const value = byId("vital-" + key + "-value");
+  if (value) {
+    value.textContent = text;
+    value.classList.toggle("is-muted", Boolean(hidden));
+  }
+  const sub = byId("vital-" + key + "-detail");
+  if (sub) {
+    sub.textContent = detail || "";
+  }
+  const spark = byId("vital-" + key + "-spark");
+  if (spark) {
+    const series = VITALS_SERIES[key];
+    const bounds = range || {};
+    spark.setAttribute(
+      "points",
+      series && series.length > 1
+        ? sparklinePoints(series, {
+            width: 120,
+            height: 32,
+            min: bounds.min,
+            max: bounds.max,
+          })
+        : "",
+    );
+  }
+}
+
+function renderVitals(data, latency) {
+  const body = data || {};
+  const available = body.available !== false;
+  // Fixed axes keep a 1 % wobble from looking like a cliff; the sparkline is a
+  // trend line, not an auto-zoomed microscope.
+  const ramMax = Number(body.ram_total_gb) > 0 ? Number(body.ram_total_gb) : null;
+  const storeMax = Math.max(1024 * 1024, ...(VITALS_SERIES.store.length ? VITALS_SERIES.store : [0]));
+  setVital(
+    "cpu",
+    available && body.cpu_pct !== null && body.cpu_pct !== undefined
+      ? Math.round(body.cpu_pct) + "%"
+      : "unavailable",
+    available && body.threads ? body.threads + " threads" : "",
+    !available || body.cpu_pct === null || body.cpu_pct === undefined,
+    { min: 0, max: 100 },
+  );
+  setVital(
+    "ram",
+    available ? formatGb(body.ram_used_gb) + " / " + formatGb(body.ram_total_gb) : "unavailable",
+    available ? formatGb(body.ram_free_gb) + " free" : "",
+    !available,
+    { min: 0, max: ramMax },
+  );
+  setVital(
+    "latency",
+    latency + " ms",
+    "diagnostics round-trip",
+    latency > 1500,
+    { min: 0, max: 250 },
+  );
+  const walDetail =
+    body.wal_bytes === null || body.wal_bytes === undefined
+      ? ""
+      : "WAL " + formatBytes(body.wal_bytes);
+  setVital(
+    "store",
+    formatBytes(body.db_bytes),
+    walDetail,
+    body.db_bytes === null || body.db_bytes === undefined,
+    { min: 0, max: storeMax },
+  );
+  const note = byId("diagnostics-vitals-note");
+  if (note) {
+    note.textContent = available ? "" : body.detail || "";
+  }
+}
+
+function startVitalsTimer() {
+  stopVitalsTimer();
+  refreshVitals();
+  vitalsTimer = window.setInterval(function () {
+    if (currentRoute() === "dashboard" && !document.hidden) {
+      refreshVitals();
+    }
+  }, 2000);
+}
+
+function stopVitalsTimer() {
+  if (vitalsTimer !== null) {
+    window.clearInterval(vitalsTimer);
+    vitalsTimer = null;
+  }
+}
+
 function showPage(route, focus) {
   // Save scroll position of current page before switching
   const currentPage = document.querySelector("[data-page]:not([hidden])");
@@ -182,8 +314,10 @@ function showPage(route, focus) {
     refreshDiagnostics();
     refreshDashboardHero();
     startDashboardTimer();
+    startVitalsTimer();
   } else {
     stopDashboardTimer();
+    stopVitalsTimer();
   }
 
   if (route === "chart") {

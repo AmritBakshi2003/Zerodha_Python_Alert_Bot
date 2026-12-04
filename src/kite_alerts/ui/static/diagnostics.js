@@ -146,3 +146,81 @@ export function sourceFreshness(lastCandleTs, nowMs) {
       };
     });
 }
+
+/**
+ * SVG `points` for a numeric series inside a width x height box.
+ *
+ * Non-finite values are skipped (a gap in the data is not a fake zero), the
+ * axis is padded so the stroke never clips, and a flat line sits in the middle.
+ * Returns "" for an empty series so the caller can hide the polyline.
+ */
+export function sparklinePoints(values, options) {
+  const opts = options || {};
+  const width = Number(opts.width) || 120;
+  const height = Number(opts.height) || 32;
+  const pad = Number.isFinite(Number(opts.pad)) ? Number(opts.pad) : 2;
+  const nums = (values || [])
+    .map((value) => (value === null || value === undefined ? NaN : Number(value)))
+    .filter((value) => Number.isFinite(value));
+  if (!nums.length) {
+    return "";
+  }
+  let lo =
+    opts.min !== null && opts.min !== undefined && Number.isFinite(Number(opts.min))
+      ? Number(opts.min)
+      : Math.min(...nums);
+  let hi =
+    opts.max !== null && opts.max !== undefined && Number.isFinite(Number(opts.max))
+      ? Number(opts.max)
+      : Math.max(...nums);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) {
+    const middle = Number.isFinite(lo) ? lo : 0;
+    lo = middle - 1;
+    hi = middle + 1;
+  }
+  const innerWidth = Math.max(1, width - pad * 2);
+  const innerHeight = Math.max(1, height - pad * 2);
+  const step = nums.length > 1 ? innerWidth / (nums.length - 1) : 0;
+  return nums
+    .map((value, index) => {
+      const x = pad + step * index;
+      const ratio = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
+      const y = pad + innerHeight - ratio * innerHeight;
+      return Math.round(x * 10) / 10 + "," + Math.round(y * 10) / 10;
+    })
+    .join(" ");
+}
+
+/** `840` -> `840 B`, `1536` -> `1.5 KB`, `7340032` -> `7.0 MB`. Null -> an em dash. */
+export function formatBytes(value) {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return "—";
+  }
+  if (bytes < 1024) {
+    return Math.round(bytes) + " B";
+  }
+  const units = ["KB", "MB", "GB", "TB"];
+  let scaled = bytes / 1024;
+  let unit = 0;
+  while (scaled >= 1024 && unit < units.length - 1) {
+    scaled /= 1024;
+    unit += 1;
+  }
+  return scaled.toFixed(1) + " " + units[unit];
+}
+
+/** `6.14` -> `6.1 GB`; null or non-finite -> an em dash. */
+export function formatGb(value) {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  const gb = Number(value);
+  if (!Number.isFinite(gb)) {
+    return "—";
+  }
+  return gb.toFixed(1) + " GB";
+}

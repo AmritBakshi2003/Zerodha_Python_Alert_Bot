@@ -4,11 +4,14 @@ import test from "node:test";
 import {
   ageSecondsFrom,
   formatAge,
+  formatBytes,
+  formatGb,
   freshnessLevel,
   healthChecklist,
   healthSummary,
   ringDash,
   sourceFreshness,
+  sparklinePoints,
 } from "../../src/kite_alerts/ui/static/diagnostics.js";
 
 test("freshnessLevel buckets seconds into ok / warn / stale", () => {
@@ -124,4 +127,46 @@ test("sourceFreshness turns last-candle timestamps into age rows", () => {
   assert.equal(rows[1].level, "stale");
   assert.equal(rows[1].text, "10m");
   assert.deepEqual(sourceFreshness({}, now), []);
+});
+
+test("sparklinePoints maps values into a padded box", () => {
+  // Two points: one at the floor, one at the ceiling.
+  assert.equal(sparklinePoints([0, 10], { width: 120, height: 32, pad: 2 }), "2,30 118,2");
+  // A flat series sits on the middle line rather than collapsing onto an edge.
+  assert.equal(sparklinePoints([5, 5], { width: 120, height: 32, pad: 2 }), "2,16 118,16");
+  // Empty and all-invalid series produce no polyline.
+  assert.equal(sparklinePoints([], {}), "");
+  assert.equal(sparklinePoints([null, undefined, NaN], {}), "");
+  // Nulls are skipped, not plotted as zero.
+  assert.equal(sparklinePoints([0, null, 10], { width: 120, height: 32, pad: 2 }), "2,30 118,2");
+  // Out-of-range values clamp inside the box instead of overflowing it.
+  const clamped = sparklinePoints([-100, 100], { width: 120, height: 32, pad: 2, min: 0, max: 10 });
+  assert.equal(clamped, "2,30 118,2");
+  // One point renders at the left padding.
+  assert.equal(sparklinePoints([7], { width: 120, height: 32, pad: 2 }), "2,16");
+  // Null bounds fall back to the data range instead of collapsing to zero.
+  assert.equal(sparklinePoints([4, 8], { width: 120, height: 32, pad: 2, min: null, max: null }), "2,30 118,2");
+  // Fixed bounds keep a small wobble small.
+  const fixed = sparklinePoints([40, 42], { width: 120, height: 32, pad: 2, min: 0, max: 100 });
+  assert.equal(fixed, "2,18.8 118,18.2");
+});
+
+test("formatBytes uses binary units and never invents a value", () => {
+  assert.equal(formatBytes(0), "0 B");
+  assert.equal(formatBytes(840), "840 B");
+  assert.equal(formatBytes(1536), "1.5 KB");
+  assert.equal(formatBytes(7340032), "7.0 MB");
+  assert.equal(formatBytes(1610612736), "1.5 GB");
+  assert.equal(formatBytes(null), "—");
+  assert.equal(formatBytes(undefined), "—");
+  assert.equal(formatBytes(-5), "—");
+  assert.equal(formatBytes("nope"), "—");
+});
+
+test("formatGb keeps one decimal and blanks missing values", () => {
+  assert.equal(formatGb(6.14), "6.1 GB");
+  assert.equal(formatGb(16), "16.0 GB");
+  assert.equal(formatGb(0), "0.0 GB");
+  assert.equal(formatGb(null), "—");
+  assert.equal(formatGb(Number.NaN), "—");
 });

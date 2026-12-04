@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request, Response
 
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
 from ..security import request_is_https, resolve_csrf, set_csrf_cookie
+from ..vitals import vitals_payload
 from .shared import (
     ALERTS_ONLY_STATEMENT,
     ATTRIBUTION,
@@ -88,6 +89,15 @@ def overview_router(context: UiContext) -> APIRouter:
             "settings_error": context.settings_error,
             "warnings": context.settings.warnings_list() if context.settings else [],
         }
+
+    @router.get("/api/diagnostics/vitals")
+    def diagnostics_vitals() -> dict[str, Any]:
+        """Host CPU/RAM/disk plus the alert store size (read-only, no secrets)."""
+        return vitals_payload(
+            probe=context.vitals_probe,
+            db_path=getattr(context.history, "path", None),
+            hosted=bool(context.hosted),
+        )
 
     @router.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, Any]:

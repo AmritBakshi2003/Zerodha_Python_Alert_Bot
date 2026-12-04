@@ -357,6 +357,41 @@
                 </div>
                 <p class="muted small diagnostics-health-checked" id="diagnostics-health-checked"></p>
               </div>
+              <div class="diagnostics-vitals" id="diagnostics-vitals" aria-label="Host vitals">
+                <div class="diagnostics-vital" id="vital-cpu">
+                  <span class="diagnostics-vital-label">CPU</span>
+                  <span class="diagnostics-vital-value" id="vital-cpu-value">—</span>
+                  <svg class="diagnostics-spark" viewBox="0 0 120 32" width="120" height="32" aria-hidden="true" focusable="false">
+                    <polyline id="vital-cpu-spark" points="" fill="none" stroke-width="1.5"></polyline>
+                  </svg>
+                  <span class="diagnostics-vital-detail" id="vital-cpu-detail"></span>
+                </div>
+                <div class="diagnostics-vital" id="vital-ram">
+                  <span class="diagnostics-vital-label">Memory</span>
+                  <span class="diagnostics-vital-value" id="vital-ram-value">—</span>
+                  <svg class="diagnostics-spark" viewBox="0 0 120 32" width="120" height="32" aria-hidden="true" focusable="false">
+                    <polyline id="vital-ram-spark" points="" fill="none" stroke-width="1.5"></polyline>
+                  </svg>
+                  <span class="diagnostics-vital-detail" id="vital-ram-detail"></span>
+                </div>
+                <div class="diagnostics-vital" id="vital-latency">
+                  <span class="diagnostics-vital-label">Dashboard latency</span>
+                  <span class="diagnostics-vital-value" id="vital-latency-value">—</span>
+                  <svg class="diagnostics-spark" viewBox="0 0 120 32" width="120" height="32" aria-hidden="true" focusable="false">
+                    <polyline id="vital-latency-spark" points="" fill="none" stroke-width="1.5"></polyline>
+                  </svg>
+                  <span class="diagnostics-vital-detail" id="vital-latency-detail"></span>
+                </div>
+                <div class="diagnostics-vital" id="vital-store">
+                  <span class="diagnostics-vital-label">Alert store</span>
+                  <span class="diagnostics-vital-value" id="vital-store-value">—</span>
+                  <svg class="diagnostics-spark" viewBox="0 0 120 32" width="120" height="32" aria-hidden="true" focusable="false">
+                    <polyline id="vital-store-spark" points="" fill="none" stroke-width="1.5"></polyline>
+                  </svg>
+                  <span class="diagnostics-vital-detail" id="vital-store-detail"></span>
+                </div>
+                <p class="muted small diagnostics-vitals-note" id="diagnostics-vitals-note"></p>
+              </div>
               <div class="diagnostics-grid" id="diagnostics-content">
                 <div class="diagnostics-item diagnostics-freshness" id="diag-freshness">
                   <span class="diagnostics-label">Source freshness</span>
