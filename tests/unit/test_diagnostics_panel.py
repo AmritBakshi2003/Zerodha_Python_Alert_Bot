@@ -19,11 +19,11 @@ class TestDiagnosticsPanelStaticMarkup:
         assert 'id="diagnostics-area"' in html
         assert 'id="diagnostics-content"' in html
         assert "Diagnostics" in html
-        # Should appear between market-signals-area and news section
-        market_end = html.index('id="market-signals-area"')
+        # Diagnostics sits above the bottom row (Market signals + News)
+        market_pos = html.index('id="market-signals-area"')
         news_start = html.index("Market &amp; Industry News")
         diagnostics_pos = html.index('id="diagnostics-area"')
-        assert market_end < diagnostics_pos < news_start
+        assert diagnostics_pos < market_pos < news_start
 
     def test_diagnostics_has_key_fields(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
