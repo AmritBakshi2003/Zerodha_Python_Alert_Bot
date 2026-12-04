@@ -100,6 +100,7 @@ class TestDiagnosticsPanelStaticMarkup:
             ("diagnostics-health-toggle", "diagnostics-health-checks"),
             ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
             ("diagnostics-checklist-toggle", "diagnostics-reasons-list"),
+            ("diagnostics-data-toggle", "diagnostics-data-body"),
         ]:
             button = html.split(f'id="{toggle}"', 1)[1].split(">", 1)[0]
             assert 'aria-expanded="false"' in button
@@ -108,6 +109,30 @@ class TestDiagnosticsPanelStaticMarkup:
             assert f'id="{panel}" hidden' in html
         # The pipeline summary is visible even while the stages are hidden.
         assert 'id="diagnostics-pipeline-summary"' in html
+        # The Status data panel sits inside the diagnostics section.
+        assert html.index('id="diagnostics-data"') > html.index('id="diagnostics-area"')
+        assert html.index('id="diagnostics-data"') < html.index('id="market-signals-area"')
+
+    def test_diagnostics_data_panel_is_collapsed_on_load(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="diagnostics-data"' in html
+        assert 'id="diagnostics-data-body"' in html
+        assert 'id="diagnostics-data-body" hidden' in html
+        # All eleven static status rows live inside the collapsible body.
+        for field in [
+            "bot-running",
+            "worker-active",
+            "sources-active",
+            "runtime-sources",
+            "data-source-map",
+            "last-poll",
+            "last-candles",
+            "notify-sources",
+            "prediction-profiles",
+            "bot-store",
+            "ui-store",
+        ]:
+            assert f'id="diag-{field}"' in html
 
     def test_diagnostics_has_vitals_strip(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -196,7 +221,7 @@ class TestDiagnosticsPanelJavaScript:
         for verb in ("fetch(", "api(", "method:", "XMLHttpRequest"):
             assert verb not in render
 
-    def test_app_js_toggles_the_three_diagnostics_rows(self) -> None:
+    def test_app_js_toggles_the_four_diagnostics_rows(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         assert "function bindDiagnosticsToggles" in js
         assert "function bindDisclosure" in js
@@ -204,6 +229,7 @@ class TestDiagnosticsPanelJavaScript:
             ("diagnostics-health-toggle", "diagnostics-health-checks"),
             ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
             ("diagnostics-checklist-toggle", "diagnostics-reasons-list"),
+            ("diagnostics-data-toggle", "diagnostics-data-body"),
         ]:
             assert f'"{pair[0]}", "{pair[1]}"' in js
         assert "bindDiagnosticsToggles()" in js
@@ -256,6 +282,14 @@ class TestDiagnosticsPanelCSS:
         assert ".diagnostics-toggle-chevron" in css
         # Rotation is disabled for people who ask for less motion.
         assert "prefers-reduced-motion" in css
+
+    def test_data_panel_styles(self) -> None:
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        assert ".diagnostics-data" in css
+        assert ".diagnostics-data-body" in css
+        # Inner rows are flattened inside the collapsible card (no nested card borders).
+        assert ".diagnostics-data-body .diagnostics-item" in css
+        assert ".diagnostics-data-body .diagnostics-item:last-child" in css
 
 
 class TestDiagnosticsEndpointCoverage:

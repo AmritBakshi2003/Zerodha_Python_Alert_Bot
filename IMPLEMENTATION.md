@@ -730,7 +730,8 @@ now implemented.
 | D2 live host vitals (psutil optional, CPU/RAM/latency/store sparklines) | **DONE** (D2, `fix/diagnostics-vitals`, PR #101) | `ui/vitals.py`, `ui/routes/overview.py`, `ui/app.py`, `ui/static/{app.js,index.html,styles.css,diagnostics.js}`, `pyproject.toml`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py}` |
 | D3 Auto-Overclock panel (read-only profile gauge + knobs) | **DONE** (D3, `fix/diagnostics-autoclock`, PR #102) | `ui/vitals.py` (`compute_profile_payload`), `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py,unit/test_diagnostics_panel.py}` |
 | D4 pipeline + delivery donut (read-only, bot-report based) | **DONE** (D4, `fix/diagnostics-pipeline`, PR #103) | `ui/status.py` (`notification_health`), `ui/routes/alerts.py`, `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_pipeline,test_diagnostics_panel}.py}` |
-| D5 collapsible Diagnostics rows (health checks, pipeline, checklist) | **DONE** (D5, this branch) | `ui/static/{index.html,app.js,diagnostics.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,js/diagnostics.test.mjs,e2e_ui/test_diagnostics_toggles_e2e.py}` |
+| D5 collapsible Diagnostics rows (health checks, pipeline, checklist) | **DONE** (D5, `fix/diagnostics-collapsible`, PR #104) | `ui/static/{index.html,app.js,diagnostics.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,js/diagnostics.test.mjs,e2e_ui/test_diagnostics_toggles_e2e.py}` |
+| D6 collapsible Status data panel (the 11 static Diagnostics rows merged into one card) | **DONE** (D6, this branch) | `ui/static/{index.html,app.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,e2e_ui/test_diagnostics_toggles_e2e.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2785,7 +2786,7 @@ reloaded to the offline state. No console errors in either state.
 
 ### D5 — collapsible Diagnostics rows (this branch)
 
-**Status: implemented on `fix/diagnostics-collapsible`; PR open. Dashboard-only,
+**Status: implemented on `fix/diagnostics-collapsible`; PR #104 merged. Dashboard-only,
 frontend-only, no endpoint change.**
 
 Owner request: "4 of 6 checks passing" did not say which checks passed or why
@@ -2836,6 +2837,47 @@ prove the state resets. Zero console errors.
 **Known duplication (accepted).** The strip arrow and the checklist card open
 the same six-row list. The owner asked for both; if it feels redundant later,
 the checklist card can be dropped without touching the strip.
+
+### D6 — collapsible Status data panel (this branch)
+
+**Status: implemented on `fix/diagnostics-data-grid-collapse`; PR open. Dashboard-only,
+frontend-only, no endpoint change.**
+
+Owner request: the eleven static status rows (Bot running, Worker active,
+Active sources, Runtime sources, Data source map, Last poll, Last candles,
+Notify sources, Prediction profiles, Bot store, UI store) were eleven separate
+cards that always occupied space. They are now merged into one collapsible
+"Status data" panel:
+
+| Panel | Collapsed | Expanded |
+| --- | --- | --- |
+| Status data | `Status data` + `Show status data` arrow | the eleven label → value rows, flattened inside one card |
+
+Details:
+
+* The `Source freshness` chips stay as their own card above (visual, rendered
+  by `renderDiagnosticsFreshness`), and the Health checklist stays as its own
+  collapsible card from D5 — only the eleven static data rows were merged.
+* The outer card keeps the `.diagnostics-item` card treatment; the inner rows
+  are flattened (no nested card borders, `border-bottom` separators only) via
+  `.diagnostics-data-body .diagnostics-item`.
+* Same D5 disclosure pattern: real `<button aria-expanded aria-controls>`,
+  rotating chevron, keyboard support, no rotation under
+  `prefers-reduced-motion`, collapsed on every reload (no `localStorage`).
+* The `[hidden]` guard from D5 applies here too — `.diagnostics-data-body`
+  is re-hidden explicitly because the author grid rule beats the UA rule.
+
+**Failing-first evidence.** On the base commit `diagnostics-data-toggle`,
+`diagnostics-data-body`, `id="diagnostics-data"`, the bindDisclosure call and
+the flattened inner-row CSS did not exist. The markup/JS/CSS unit tests and
+the e2e toggle test failed; all pass after the change. Final numbers: full
+pytest **89.95 %** coverage, 75 npm tests, 16 e2e_ui tests, alerts-only green,
+ruff/format/black/mypy/check_imports clean.
+
+**Live check (this machine, Windows).** All four Diagnostics disclosures
+collapsed on load; expanding Status data shows all eleven rows with live values
+(e.g. `Bot running = No`, `Worker active = Yes`, `Active sources =
+crypto_showcase`, `UI store = Available`). Zero console errors.
 
 ---
 

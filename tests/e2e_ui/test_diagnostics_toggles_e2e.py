@@ -1,7 +1,8 @@
-"""The three Diagnostics rows start collapsed and open from their arrow button.
+"""The four Diagnostics rows start collapsed and open from their arrow button.
 
-Health strip, pipeline stages and the checklist card each carry a local
-disclosure. Nothing is persisted: a reload puts every row back to collapsed.
+Health strip, pipeline stages, the checklist card and the Status data panel
+each carry a local disclosure. Nothing is persisted: a reload puts every row
+back to collapsed.
 """
 
 from __future__ import annotations
@@ -77,12 +78,15 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 pipeline_panel = page.locator("#diagnostics-pipeline-steps")
                 checklist_toggle = page.locator("#diagnostics-checklist-toggle")
                 checklist_panel = page.locator("#diagnostics-reasons-list")
+                data_toggle = page.locator("#diagnostics-data-toggle")
+                data_panel = page.locator("#diagnostics-data-body")
 
                 # Every row is closed on the first load.
                 for toggle, panel in [
                     (health_toggle, health_panel),
                     (pipeline_toggle, pipeline_panel),
                     (checklist_toggle, checklist_panel),
+                    (data_toggle, data_panel),
                 ]:
                     assert toggle.get_attribute("aria-expanded") == "false"
                     assert not panel.is_visible()
@@ -135,6 +139,19 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 checklist_toggle.click()
                 assert not checklist_panel.is_visible()
 
+                # The Status data panel lists all eleven rows only when expanded.
+                data_toggle.click()
+                assert data_toggle.get_attribute("aria-expanded") == "true"
+                assert data_panel.is_visible()
+                assert data_toggle.text_content().strip().startswith("Hide status data")
+                rows = page.locator("#diagnostics-data-body .diagnostics-item")
+                assert rows.count() == 11
+                labels = rows.locator(".diagnostics-label").all_text_contents()
+                assert "Bot running" in labels
+                assert "UI store" in labels
+                data_toggle.click()
+                assert not data_panel.is_visible()
+
                 # Nothing is remembered: a reload resets every row to collapsed.
                 health_toggle.click()
                 page.reload(wait_until="load")
@@ -143,6 +160,7 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert not health_panel.is_visible()
                 assert not pipeline_panel.is_visible()
                 assert not checklist_panel.is_visible()
+                assert not data_panel.is_visible()
             finally:
                 browser.close()
                 playwright.stop()

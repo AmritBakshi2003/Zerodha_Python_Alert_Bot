@@ -1379,6 +1379,7 @@ function bindDiagnosticsToggles() {
   bindDisclosure("diagnostics-health-toggle", "diagnostics-health-checks");
   bindDisclosure("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps");
   bindDisclosure("diagnostics-checklist-toggle", "diagnostics-reasons-list");
+  bindDisclosure("diagnostics-data-toggle", "diagnostics-data-body");
 }
 
 function bindDisclosure(toggleId, panelId) {

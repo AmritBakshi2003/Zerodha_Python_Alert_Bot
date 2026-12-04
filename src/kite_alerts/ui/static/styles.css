@@ -505,6 +505,33 @@ main:focus { outline: none; }
 .diagnostics-pipeline-steps[hidden] {
   display: none;
 }
+/* Status data panel (collapsible): all rows sit inside one toggleable card. */
+.diagnostics-data {
+  grid-column: 1 / -1;
+}
+.diagnostics-data-body {
+  padding: 0.4rem 0.75rem 0.6rem;
+}
+.diagnostics-data-body .diagnostics-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+}
+.diagnostics-data-body .diagnostics-item:last-child {
+  border-bottom: none;
+}
+.diagnostics-data-body .diagnostics-label {
+  color: var(--muted);
+}
+.diagnostics-data-body .diagnostics-value {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .diagnostics-health > .diagnostics-toggle-panel {
   flex: 1 1 100%;
 }
