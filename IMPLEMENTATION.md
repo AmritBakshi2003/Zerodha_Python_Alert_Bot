@@ -729,7 +729,8 @@ now implemented.
 | D1 diagnostics visualize-what-exists (health ring, freshness, checklist) | **DONE** (D1, this branch) | `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `ui/routes/alerts.py`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_panel,test_static_text_encoding}.py}` |
 | D2 live host vitals (psutil optional, CPU/RAM/latency/store sparklines) | **DONE** (D2, `fix/diagnostics-vitals`, PR #101) | `ui/vitals.py`, `ui/routes/overview.py`, `ui/app.py`, `ui/static/{app.js,index.html,styles.css,diagnostics.js}`, `pyproject.toml`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py}` |
 | D3 Auto-Overclock panel (read-only profile gauge + knobs) | **DONE** (D3, `fix/diagnostics-autoclock`, PR #102) | `ui/vitals.py` (`compute_profile_payload`), `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/test_diagnostics_vitals.py,unit/test_diagnostics_panel.py}` |
-| D4 pipeline + delivery donut (read-only, bot-report based) | **DONE** (D4, this branch) | `ui/status.py` (`notification_health`), `ui/routes/alerts.py`, `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_pipeline,test_diagnostics_panel}.py}` |
+| D4 pipeline + delivery donut (read-only, bot-report based) | **DONE** (D4, `fix/diagnostics-pipeline`, PR #103) | `ui/status.py` (`notification_health`), `ui/routes/alerts.py`, `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_pipeline,test_diagnostics_panel}.py}` |
+| D5 collapsible Diagnostics rows (health checks, pipeline, checklist) | **DONE** (D5, this branch) | `ui/static/{index.html,app.js,diagnostics.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,js/diagnostics.test.mjs,e2e_ui/test_diagnostics_toggles_e2e.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2781,6 +2782,60 @@ bot-online path was checked against a **stub** `/health` on 9109 (not the real
 runner, so no market data was touched): donut 92 %, "12 delivered · 1 failed",
 notifier stage amber, store 368 KB + 3.9 MB WAL. Stub removed and the page
 reloaded to the offline state. No console errors in either state.
+
+### D5 — collapsible Diagnostics rows (this branch)
+
+**Status: implemented on `fix/diagnostics-collapsible`; PR open. Dashboard-only,
+frontend-only, no endpoint change.**
+
+Owner request: "4 of 6 checks passing" did not say which checks passed or why
+one failed, and the pipeline/checklist always occupied space. Three local
+disclosures were added, all **collapsed on every load** (no `localStorage`):
+
+| Row | Collapsed | Expanded |
+| --- | --- | --- |
+| Health strip | ring, verdict, checked-at, `Show checks` | every check with ✓/! **and the hint explaining each failure** |
+| Pipeline | `Pipeline`, a one-line summary (`1 error`), `Show stages` | Feed → Evaluator → Alert store → Notifier |
+| Health checklist | `Health checklist`, `Show checklist` | the same pass/fail list |
+
+Details that matter:
+
+* Real `<button aria-expanded aria-controls>` controls; the chevron rotates and
+  is disabled under `prefers-reduced-motion`. Keyboard works (Enter/Space) and
+  the existing `:focus-visible` ring applies.
+* The strip panel and the checklist card are rendered by the **same**
+  `renderDiagnosticsChecklist()`, so the two views cannot disagree.
+* The collapsed pipeline still carries `pipelineSummary()`: the worst level wins
+  (error > warning > unknown) and counts are named (`1 error · 1 warning`), so a
+  closed row cannot look calm while a stage is broken.
+* **CSS pitfall caught in testing:** `.diagnostics-reasons-list { display: grid }`
+  is an author rule and therefore beats the user-agent `[hidden]` rule — without
+  `.diagnostics-toggle-panel[hidden] { display:none }` every "collapsed" panel
+  would still render. A unit test now guards that rule.
+* `.diagnostics-flow` gained `align-items: start`: with the stages collapsed the
+  pipeline card would otherwise stretch to the delivery card's height and show a
+  large empty box.
+* Collapsed rows are not remembered — a reload resets all three, as requested.
+
+**Failing-first evidence.** On the base commit the three toggle ids, the
+`hidden` panels, `pipelineSummary`, `bindDiagnosticsToggles`, the shared-renderer
+calls and the `[hidden]` CSS guard did not exist. Five Python markup/JS/CSS
+tests and one Node test failed; all pass after the change. Final numbers: full
+pytest **89.95 %** coverage, 20 Node diagnostics tests (75 npm tests
+total), 16 e2e_ui tests (the new one included), alerts-only green,
+ruff/format/black/mypy/check_imports clean.
+
+**Live check (this machine, Windows).** Bot offline, 4 of 6 checks passing:
+collapsed strip/pipeline/checklist all hidden on load; the pipeline summary read
+`1 error` in red. Expanding the strip listed six checks with the two failures
+naming their fix ("Start it with kite-alerts run.", "Add Telegram or Slack under
+Settings."). Expanding the pipeline listed the four stages; the checklist card
+listed the same six rows. The e2e test also clicks, presses Enter and reloads to
+prove the state resets. Zero console errors.
+
+**Known duplication (accepted).** The strip arrow and the checklist card open
+the same six-row list. The owner asked for both; if it feels redundant later,
+the checklist card can be dropped without touching the strip.
 
 ---
 

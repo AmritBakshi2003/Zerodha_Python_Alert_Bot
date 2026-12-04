@@ -430,3 +430,43 @@ export function pipelineStages(diag, nowMs) {
   stages.push(notifier);
   return stages;
 }
+
+/**
+ * One-line summary of the pipeline for the collapsed row.
+ *
+ * The worst level wins (error > warning > unknown) so the closed row cannot
+ * look calm while a stage is broken. Counts are never hidden: a reader sees
+ * "1 error · 1 warning" instead of a vague "needs attention".
+ */
+export function pipelineSummary(stages) {
+  const list = Array.isArray(stages) ? stages : [];
+  const counts = { ok: 0, warning: 0, error: 0, unknown: 0 };
+  list.forEach((stage) => {
+    const level = stage && counts[stage.level] !== undefined ? stage.level : "unknown";
+    counts[level] += 1;
+  });
+  const total = list.length;
+  if (!total) {
+    return { ...counts, total, level: "unknown", text: "No stages yet" };
+  }
+  if (!counts.error && !counts.warning && !counts.unknown) {
+    return { ...counts, total, level: "ok", text: "All " + total + " stages ok" };
+  }
+  const parts = [];
+  if (counts.error) {
+    parts.push(counts.error + (counts.error === 1 ? " error" : " errors"));
+  }
+  if (counts.warning) {
+    parts.push(counts.warning + (counts.warning === 1 ? " warning" : " warnings"));
+  }
+  if (counts.unknown) {
+    parts.push(counts.unknown + " unknown");
+  }
+  let level = "unknown";
+  if (counts.error) {
+    level = "error";
+  } else if (counts.warning) {
+    level = "warning";
+  }
+  return { ...counts, total, level, text: parts.join(" · ") };
+}

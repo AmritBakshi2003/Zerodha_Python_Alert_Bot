@@ -94,6 +94,21 @@ class TestDiagnosticsPanelStaticMarkup:
         bottom_pos = html.index('class="dashboard-bottom-row"')
         assert html.index('id="diagnostics-area"') < compute_pos < bottom_pos
 
+    def test_diagnostics_rows_start_collapsed_with_a_toggle(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for toggle, panel in [
+            ("diagnostics-health-toggle", "diagnostics-health-checks"),
+            ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
+            ("diagnostics-checklist-toggle", "diagnostics-reasons-list"),
+        ]:
+            button = html.split(f'id="{toggle}"', 1)[1].split(">", 1)[0]
+            assert 'aria-expanded="false"' in button
+            assert f'aria-controls="{panel}"' in button
+            # The controlled panel carries `hidden`, so it is closed on load.
+            assert f'id="{panel}" hidden' in html
+        # The pipeline summary is visible even while the stages are hidden.
+        assert 'id="diagnostics-pipeline-summary"' in html
+
     def test_diagnostics_has_vitals_strip(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for marker in [
@@ -181,6 +196,38 @@ class TestDiagnosticsPanelJavaScript:
         for verb in ("fetch(", "api(", "method:", "XMLHttpRequest"):
             assert verb not in render
 
+    def test_app_js_toggles_the_three_diagnostics_rows(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        assert "function bindDiagnosticsToggles" in js
+        assert "function bindDisclosure" in js
+        for pair in [
+            ("diagnostics-health-toggle", "diagnostics-health-checks"),
+            ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
+            ("diagnostics-checklist-toggle", "diagnostics-reasons-list"),
+        ]:
+            assert f'"{pair[0]}", "{pair[1]}"' in js
+        assert "bindDiagnosticsToggles()" in js
+
+        # The disclosure is local-only: no request, no mutation, no storage.
+        bind = js.split("function bindDisclosure", 1)[1].split("\nfunction ", 1)[0]
+        for verb in ("fetch(", "api(", "method:", "XMLHttpRequest", "localStorage"):
+            assert verb not in bind
+
+    def test_health_strip_and_checklist_share_one_renderer(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        render = js.split("function renderDiagnostics", 1)[1].split("\n}", 1)[0]
+        # Both the strip arrow and the checklist card show the same list.
+        assert 'byId("diagnostics-health-checks")' in render
+        assert 'byId("diagnostics-reasons-list")' in render
+        assert render.count("renderDiagnosticsChecklist(") == 2
+        assert "function renderDiagnosticsChecklist" in js
+
+    def test_pipeline_summary_is_rendered_while_collapsed(self) -> None:
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        assert "pipelineSummary(" in js
+        render = js.split("function renderPipeline", 1)[1].split("\nfunction ", 1)[0]
+        assert 'byId("diagnostics-pipeline-summary")' in render
+
     def test_app_js_renders_the_compute_profile_read_only(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         assert "function renderComputeProfile" in js
@@ -199,6 +246,16 @@ class TestDiagnosticsPanelCSS:
         assert ".diagnostics-area" in css
         assert ".diagnostics-grid" in css or ".diagnostics-item" in css
         assert "#diagnostics-area" in css or ".diagnostics" in css
+
+    def test_hidden_toggle_panels_stay_hidden(self) -> None:
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        # The class rules set display:grid, which beats the UA [hidden] rule;
+        # without an explicit guard the "collapsed" panel would still show.
+        assert ".diagnostics-toggle-panel[hidden]" in css
+        assert ".diagnostics-pipeline-steps[hidden]" in css
+        assert ".diagnostics-toggle-chevron" in css
+        # Rotation is disabled for people who ask for less motion.
+        assert "prefers-reduced-motion" in css
 
 
 class TestDiagnosticsEndpointCoverage:

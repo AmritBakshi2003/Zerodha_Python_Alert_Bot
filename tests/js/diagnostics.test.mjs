@@ -13,6 +13,7 @@ import {
   healthChecklist,
   healthSummary,
   pipelineStages,
+  pipelineSummary,
   ringDash,
   sourceFreshness,
   sparklinePoints,
@@ -374,4 +375,48 @@ test("pipelineStages trusts the bot's channel list when .env has none", () => {
   );
   assert.equal(stages[3].level, "ok");
   assert.equal(stages[3].detail, "100% delivered");
+});
+
+test("pipelineSummary answers the collapsed row in one line", () => {
+  const allOk = pipelineSummary([
+    { level: "ok" },
+    { level: "ok" },
+    { level: "ok" },
+    { level: "ok" },
+  ]);
+  assert.equal(allOk.level, "ok");
+  assert.equal(allOk.total, 4);
+  assert.equal(allOk.ok, 4);
+  assert.equal(allOk.text, "All 4 stages ok");
+
+  const mixed = pipelineSummary([
+    { level: "ok" },
+    { level: "ok" },
+    { level: "ok" },
+    { level: "error" },
+  ]);
+  assert.equal(mixed.level, "error");
+  assert.equal(mixed.text, "1 error");
+
+  const plural = pipelineSummary([
+    { level: "warning" },
+    { level: "warning" },
+    { level: "ok" },
+    { level: "ok" },
+  ]);
+  assert.equal(plural.level, "warning");
+  assert.equal(plural.text, "2 warnings");
+
+  const unknown = pipelineSummary([{ level: "ok" }, { level: "unknown" }]);
+  assert.equal(unknown.level, "unknown");
+  assert.equal(unknown.text, "1 unknown");
+
+  const worst = pipelineSummary([{ level: "unknown" }, { level: "warning" }, { level: "error" }]);
+  assert.equal(worst.level, "error");
+  assert.equal(worst.text, "1 error · 1 warning · 1 unknown");
+
+  const empty = pipelineSummary([]);
+  assert.equal(empty.level, "unknown");
+  assert.equal(empty.text, "No stages yet");
+  assert.equal(pipelineSummary(null).text, "No stages yet");
 });
