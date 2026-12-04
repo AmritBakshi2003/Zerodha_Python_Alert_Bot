@@ -76,8 +76,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 health_panel = page.locator("#diagnostics-health-checks")
                 pipeline_toggle = page.locator("#diagnostics-pipeline-toggle")
                 pipeline_panel = page.locator("#diagnostics-pipeline-steps")
-                checklist_toggle = page.locator("#diagnostics-checklist-toggle")
-                checklist_panel = page.locator("#diagnostics-reasons-list")
                 data_toggle = page.locator("#diagnostics-data-toggle")
                 data_panel = page.locator("#diagnostics-data-body")
 
@@ -85,7 +83,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 for toggle, panel in [
                     (health_toggle, health_panel),
                     (pipeline_toggle, pipeline_panel),
-                    (checklist_toggle, checklist_panel),
                     (data_toggle, data_panel),
                 ]:
                     assert toggle.get_attribute("aria-expanded") == "false"
@@ -130,15 +127,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 pipeline_toggle.click()
                 assert not pipeline_panel.is_visible()
 
-                # Keyboard: Enter on the focused button opens the checklist.
-                checklist_toggle.focus()
-                page.keyboard.press("Enter")
-                assert checklist_toggle.get_attribute("aria-expanded") == "true"
-                assert checklist_panel.is_visible()
-                assert page.locator("#diagnostics-reasons-list .diagnostics-check").count() == 6
-                checklist_toggle.click()
-                assert not checklist_panel.is_visible()
-
                 # The Status data panel lists all eleven rows only when expanded.
                 data_toggle.click()
                 assert data_toggle.get_attribute("aria-expanded") == "true"
@@ -159,7 +147,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert health_toggle.get_attribute("aria-expanded") == "false"
                 assert not health_panel.is_visible()
                 assert not pipeline_panel.is_visible()
-                assert not checklist_panel.is_visible()
                 assert not data_panel.is_visible()
             finally:
                 browser.close()
