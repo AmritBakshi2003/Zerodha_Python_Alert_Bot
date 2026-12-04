@@ -253,6 +253,14 @@ main:focus { outline: none; }
   }
 }
 
+/* Page sections that are direct children of .layout (practice, alerts, settings,
+   connect, help) must render in the content column, not under the sticky sidebar.
+   Chart and dashboard live inside #main (within .main-col) so they are not
+   matched by this selector and keep working as before. */
+.layout > .page {
+  grid-column: 2;
+}
+
 /* Skeleton shimmer animation */
 @keyframes shimmer {
   0% { background-position: -200% 0; }
