@@ -40,7 +40,6 @@ class TestDiagnosticsPanelStaticMarkup:
             "worker-active",
             "bot-store",
             "ui-store",
-            "reasons",
         ]:
             assert f'id="diag-{field}"' in html or f'id="diagnostics-{field}"' in html
 
@@ -55,7 +54,6 @@ class TestDiagnosticsPanelStaticMarkup:
             'id="diagnostics-health-checked"',
             'id="diagnostics-freshness-grid"',
             'id="diag-freshness"',
-            'id="diagnostics-reasons-list"',
         ]:
             assert marker in html
 
@@ -99,7 +97,6 @@ class TestDiagnosticsPanelStaticMarkup:
         for toggle, panel in [
             ("diagnostics-health-toggle", "diagnostics-health-checks"),
             ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
-            ("diagnostics-checklist-toggle", "diagnostics-reasons-list"),
             ("diagnostics-data-toggle", "diagnostics-data-body"),
         ]:
             button = html.split(f'id="{toggle}"', 1)[1].split(">", 1)[0]
@@ -185,7 +182,6 @@ class TestDiagnosticsPanelJavaScript:
             "worker-active",
             "bot-store",
             "ui-store",
-            "reasons",
         ]:
             assert f"diag-{field}" in render or f"diagnostics-{field}" in render
 
@@ -221,14 +217,13 @@ class TestDiagnosticsPanelJavaScript:
         for verb in ("fetch(", "api(", "method:", "XMLHttpRequest"):
             assert verb not in render
 
-    def test_app_js_toggles_the_four_diagnostics_rows(self) -> None:
+    def test_app_js_toggles_the_three_diagnostics_rows(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         assert "function bindDiagnosticsToggles" in js
         assert "function bindDisclosure" in js
         for pair in [
             ("diagnostics-health-toggle", "diagnostics-health-checks"),
             ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
-            ("diagnostics-checklist-toggle", "diagnostics-reasons-list"),
             ("diagnostics-data-toggle", "diagnostics-data-body"),
         ]:
             assert f'"{pair[0]}", "{pair[1]}"' in js
@@ -239,13 +234,12 @@ class TestDiagnosticsPanelJavaScript:
         for verb in ("fetch(", "api(", "method:", "XMLHttpRequest", "localStorage"):
             assert verb not in bind
 
-    def test_health_strip_and_checklist_share_one_renderer(self) -> None:
+    def test_health_strip_uses_one_renderer(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         render = js.split("function renderDiagnostics", 1)[1].split("\n}", 1)[0]
-        # Both the strip arrow and the checklist card show the same list.
+        # The health strip shows the checklist through a single renderer.
         assert 'byId("diagnostics-health-checks")' in render
-        assert 'byId("diagnostics-reasons-list")' in render
-        assert render.count("renderDiagnosticsChecklist(") == 2
+        assert render.count("renderDiagnosticsChecklist(") == 1
         assert "function renderDiagnosticsChecklist" in js
 
     def test_pipeline_summary_is_rendered_while_collapsed(self) -> None:
