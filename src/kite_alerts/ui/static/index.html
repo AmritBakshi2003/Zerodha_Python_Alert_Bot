@@ -426,55 +426,67 @@
                   </div>
                 </div>
               </div>
-              <div class="diagnostics-grid" id="diagnostics-content">
-                <div class="diagnostics-item diagnostics-freshness" id="diag-freshness">
-                  <span class="diagnostics-label">Source freshness</span>
-                  <div class="diagnostics-freshness-grid" id="diagnostics-freshness-grid"></div>
+              <div class="diagnostics-item diagnostics-freshness" id="diag-freshness">
+                <span class="diagnostics-label">Source freshness</span>
+                <div class="diagnostics-freshness-grid" id="diagnostics-freshness-grid"></div>
+              </div>
+              <div class="diagnostics-item diagnostics-data" id="diagnostics-data">
+                <div class="diagnostics-card-head">
+                  <span class="diagnostics-label">Status data</span>
+                  <button type="button" class="diagnostics-toggle" id="diagnostics-data-toggle" aria-expanded="false" aria-controls="diagnostics-data-body" data-label-show="Show status data" data-label-hide="Hide status data" title="Show the live status rows">
+                    <span class="diagnostics-toggle-text">Show status data</span>
+                    <span class="diagnostics-toggle-chevron" aria-hidden="true">▾</span>
+                  </button>
                 </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Bot running</span>
-                  <span class="diagnostics-value" id="diag-bot-running">—</span>
+                <div class="diagnostics-data-body diagnostics-toggle-panel" id="diagnostics-data-body" hidden>
+                  <div class="diagnostics-grid" id="diagnostics-content">
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Bot running</span>
+                      <span class="diagnostics-value" id="diag-bot-running">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Worker active</span>
+                      <span class="diagnostics-value" id="diag-worker-active">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Active sources</span>
+                      <span class="diagnostics-value" id="diag-sources-active">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Runtime sources</span>
+                      <span class="diagnostics-value" id="diag-runtime-sources">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Data source map</span>
+                      <span class="diagnostics-value" id="diag-data-source-map">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Last poll</span>
+                      <span class="diagnostics-value" id="diag-last-poll">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Last candles</span>
+                      <span class="diagnostics-value" id="diag-last-candles">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Notify sources</span>
+                      <span class="diagnostics-value" id="diag-notify-sources">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Prediction profiles</span>
+                      <span class="diagnostics-value" id="diag-prediction-profiles">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">Bot store</span>
+                      <span class="diagnostics-value" id="diag-bot-store">—</span>
+                    </div>
+                    <div class="diagnostics-item">
+                      <span class="diagnostics-label">UI store</span>
+                      <span class="diagnostics-value" id="diag-ui-store">—</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Worker active</span>
-                  <span class="diagnostics-value" id="diag-worker-active">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Active sources</span>
-                  <span class="diagnostics-value" id="diag-sources-active">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Runtime sources</span>
-                  <span class="diagnostics-value" id="diag-runtime-sources">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Data source map</span>
-                  <span class="diagnostics-value" id="diag-data-source-map">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Last poll</span>
-                  <span class="diagnostics-value" id="diag-last-poll">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Last candles</span>
-                  <span class="diagnostics-value" id="diag-last-candles">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Notify sources</span>
-                  <span class="diagnostics-value" id="diag-notify-sources">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Prediction profiles</span>
-                  <span class="diagnostics-value" id="diag-prediction-profiles">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">Bot store</span>
-                  <span class="diagnostics-value" id="diag-bot-store">—</span>
-                </div>
-                <div class="diagnostics-item">
-                  <span class="diagnostics-label">UI store</span>
-                  <span class="diagnostics-value" id="diag-ui-store">—</span>
-                </div>
+              </div>
                 <div class="diagnostics-item diagnostics-reasons" id="diag-reasons">
                   <div class="diagnostics-card-head">
                     <span class="diagnostics-label">Health checklist</span>
