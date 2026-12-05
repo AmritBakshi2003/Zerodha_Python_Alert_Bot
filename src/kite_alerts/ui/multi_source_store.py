@@ -178,4 +178,10 @@ class MultiSourceAlertStore:
 
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
+        import gc, time
+        for _ in range(20):
+            gc.collect()
+            time.sleep(0.1)
