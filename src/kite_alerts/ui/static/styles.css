@@ -1941,35 +1941,9 @@ code {
   .navbar-status-pill { font-size: 0.7rem; padding: 0.1rem 0.45rem; }
 }
 
-/* ------------------------------------------------------------------ dashboard hero & top row */
-.dashboard-top-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-top: 0.6rem;
-}
-@media (max-width: 760px) {
-  .dashboard-top-row { grid-template-columns: 1fr; }
-}
-
-/* Today's Alerts section */
-.today-alerts {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  padding: 1rem;
-}
-.today-alerts .alert-section-head {
-  margin-bottom: 0.75rem;
-}
-.today-alerts .alert-tokens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  min-height: 2.5rem;
-}
-.today-alerts-empty {
-  color: var(--muted);
+/* ------------------------------------------------------------------ dashboard hero */
+.hero-empty {
+  margin: 0.35rem 0 0;
   font-style: italic;
 }
 

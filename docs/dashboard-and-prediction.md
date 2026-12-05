@@ -79,9 +79,10 @@ the only page that contains the Market Signals, Diagnostics and News sections.
 
 Refresh behaviour (`app.js`):
 
-- `startDashboardTimer()` runs a **5-second** `setInterval`.
-- Each tick calls `refreshStatus()`, `refreshBotAlerts()`, `refreshMarketSignals()`,
-  `refreshNews()`, `refreshDiagnostics()` and `refreshDashboardHero()`.
+- `startDashboardTimer()` runs a **5-second** `setInterval` for the status,
+  bot-alerts, market-signals, news, diagnostics and hero panels.
+- Host vitals (`/api/overview/vitals`) poll on a **2-second** timer while the
+  dashboard is visible.
 - Polling **pauses automatically** when the tab is hidden (`document.hidden`) — a
   zero-bloat browser-compaction measure.
 
@@ -89,14 +90,17 @@ Refresh behaviour (`app.js`):
 
 | # | Section | DOM id | Data source | What it shows |
 |---|---------|--------|-------------|---------------|
-| 1 | Status grid | `#status-card` | `/api/status` | Bot running/stopped, last health check |
-| 2a | Today's Alerts (left) | `#today-alerts`, `#alert-tokens` | `/api/dashboard/hero` | Up to 5 clickable alert tokens `[SIDE] SYMBOL @ PRICE · TIME · SOURCE` |
-| 2b | Bot Alerts (right) | `#bot-alerts-panel`, `#alert-feed` | `/api/alerts/history?source=kite_live` | Live Kite bot alerts, paginated 10/page |
-| 3 | Chart Grid | `#chart-grid`, `#chart-add-btn` | client + `/api/chart/*` | User-defined mini charts; `+` opens the add-chart dialog → Q&A flow |
-| 4 | Prediction Hero | `#dashboard-hero` | `/api/dashboard/hero` | **Sector Radar**, **Watchlist Picks**, **EOD Projections** |
+| 1 | Bot Alerts | `#bot-alerts-tile`, `#alert-feed`, `#bot-status-*` | `/api/status` + `/api/alerts/history?source=kite_live` | Bot running state, buy/sell counts, delivered Kite alerts (10/page) |
+| 2 | Chart Grid | `#chart-grid`, `#chart-add-btn` | client only | User-defined mini charts; `+` opens the add-chart dialog → Q&A flow; an empty-state hint shows until a card is added |
+| 3 | Prediction Hero | `#dashboard-hero` | `/api/dashboard/hero` | **Sector Radar**, **Watchlist Picks**, **EOD Projections**, each with an empty-state hint |
+| 4 | Diagnostics | `#diagnostics-area` | `/api/alerts/diagnostics` | Health ring + checklist, host vitals, pipeline/delivery and the collapsible Status data panel |
 | 5 | Market Signals | `#market-signals-area` | `/api/ui-alerts/today` | Labelled delayed/forex/crypto signals (never merged with bot alerts) |
-| 6 | Diagnostics | `#diagnostics-area` | `/api/alerts/diagnostics` | 12 live fields explaining *why* alerts may be absent |
-| 7 | Market & Industry News | `#news-*`, `#news-feed` | `/api/news` | RSS headlines with trust badge + sentiment |
+| 6 | Market & Industry News | `#news-*`, `#news-feed` | `/api/news` | RSS headlines with trust badge + sentiment |
+
+> The former "Status grid" (`#status-card`) and "Today's Alerts"
+> (`#today-alerts` / `#alert-tokens`) sections were folded into the single Bot
+> Alerts tile; `tests/unit/test_dashboard_redesign.py` asserts those ids stay
+> absent.
 
 ### 2.2 Prediction Hero — the three professional columns
 
@@ -111,7 +115,9 @@ Rendered by `renderDashboardHero(data)` from `/api/dashboard/hero`:
   from each symbol's stored `eod_atr_multiple`, tagged as model estimates. Top 3.
 
 The payload is hard-capped (5 tokens, 3 sectors, 3 picks, 3 projections) to stay
-under 5 KB.
+under 5 KB. Each column shows a short empty-state hint when it has no rows
+(`#sector-empty`, `#picks-empty`, `#projection-empty`), and the chart grid shows
+`#chart-grid-empty` until the first card is added.
 
 ### 2.3 The `+` → Q&A flow
 
@@ -125,7 +131,8 @@ Clicking `#chart-add-btn` opens a dialog (source · symbol · quantity). On
 
 The preferences travel with the `chart-add` event and are shown on the chart card
 (e.g. `🎯 Scalp / Moderate / Intraday`). They are intended to feed model
-confidence thresholds and indicator weights.
+confidence thresholds and indicator weights, but today they are **display-only**
+(see the UNVERIFIED list).
 
 ---
 
@@ -259,8 +266,8 @@ flowchart TD
 
 | From | Action | To |
 |------|--------|-----|
-| Dashboard alert token | click | `#/chart?symbol=...` (pre-loaded) |
-| Chart | `+` → source/symbol/qty → Q&A | new chart card on Dashboard grid |
+| Dashboard chart grid | `+` → source/symbol/qty → Q&A | new chart card on the grid (kept across the 5 s hero poll) |
+| Dashboard chart card | `×` | card removed from the grid (client-only) |
 | Chart | Enable alerts / Add to watchlist | Dashboard + Alerts scope |
 | Dashboard | "view all" | Alerts page (history + insights) |
 | Settings | edit sources / profiles | takes effect without restart |
@@ -274,12 +281,12 @@ All endpoints are read-only JSON (mutations require CSRF + same-origin).
 
 | Endpoint | Returns | Used by |
 |----------|---------|---------|
-| `GET /api/status` | Bot running state + health detail | Dashboard status card |
+| `GET /api/status` | Bot running state + health detail | Dashboard Bot Alerts tile |
 | `GET /api/alerts/history?source=&symbol=&side=&page=&page_size=` | Unified labelled history (bot + labelled), 2-day window | Bot Alerts, Alerts page |
 | `GET /api/alerts/insights` | Per-symbol win rate, wins/losses, avg ATR multiple, projected vs actual move | Alerts page insights |
-| `GET /api/alerts/diagnostics` | 12 runtime fields (bot, worker, sources, last poll/candles, profiles, reasons) | Dashboard Diagnostics |
+| `GET /api/alerts/diagnostics` | Runtime fields (bot, worker, sources, last poll/candles, profiles, reasons, delivery health, store) | Dashboard Diagnostics |
 | `GET /api/ui-alerts/today?source=&symbol=&side=&limit=&offset=` | Today's labelled market signals only | Market Signals |
-| `GET /api/dashboard/hero` | `{alert_tokens[≤5], sectors[≤3], picks[≤3], projections[≤3]}` (<5 KB) | Prediction Hero + Today's Alerts |
+| `GET /api/dashboard/hero` | `{alert_tokens[≤5], sectors[≤3], picks[≤3], projections[≤3]}` (<5 KB) | Prediction Hero (`alert_tokens` is retained in the payload but no longer rendered) |
 | `GET /api/news?region=&q=&page=` | Labelled RSS headlines (current month) | News section |
 | `GET /api/chart/*` | Candles, symbols, clock, watchlist, alerts | Chart page, chart grid |
 
@@ -325,7 +332,7 @@ WAL + 90-day prune keeps the file small.
 | `KITE_ALERTS_PREDICTION_PROFILES` | Comma list of model lanes to activate (`nse_model`, `crypto_model`). Empty = none. |
 | `KITE_ALERTS_ALERT_SOURCES` | Labelled chart-alert sources to enable (e.g. `nse_delayed,crypto_showcase,forex`). |
 | `KITE_ALERTS_NOTIFY_SOURCES` | Which of those may raise an in-app notification (external channels never used for labelled sources). |
-| `localStorage.qa_prefs_<source>_<symbol>` | Per-pair Q&A answers (goal / risk / timeframe). |
+| `localStorage.qa_prefs_<source>_<symbol>` | Per-pair Q&A answers (goal / risk / timeframe); display-only today — they do not yet feed the model |
 
 All ML libraries (`lightgbm`, `scikit-learn`, `pandas-ta`, `ccxt`,
 `NeuralForecast`, `freqtrade`) are **optional** — nothing is imported or run
@@ -350,6 +357,8 @@ unless the owner opts in.
 
 - Live behaviour of LightGBM/skforecast/NeuralForecast on real market data
   (needs live data + training; out of scope here).
+- Features 11/12 (`news_sentiment`, `alert_momentum`) are still neutral
+  placeholders, and the Q&A answers are display-only (not yet model inputs).
 - Cold-start bootstrap against live yfinance/Binance (network-dependent; tested
   with mocks only).
 - H2 Vercel hosted deployment (500 errors) — separate, owner-side.

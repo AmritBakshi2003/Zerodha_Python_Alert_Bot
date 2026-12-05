@@ -376,10 +376,9 @@ changes nothing because the rule is not registered. Nine failing-first tests
 unchanged registry/`RULE_IDS`, the absent profile wiring, the disabled defaults
 and the `.env.example` template.
 
-**Still open (recorded, not implemented here):** `mark_delivered()` remains
-unwired to the notifier hub, so `delivered`/`channels` stay empty; a stale/ahead
-durable `last_candle_ts` can still silence a symbol for a session; the
-`/api/alerts/diagnostics` data is not yet rendered as a dashboard panel.
+**Resolved in later phases (see §10.7):** `mark_delivered()` is now wired to the
+notifier hub (`on_delivered`), the stale/ahead `last_candle_ts` guard is fixed,
+and `/api/alerts/diagnostics` is rendered by the dashboard panel (D1/U3).
 
 M7 (this branch, Phase 7): **alert retention trimmed to the current + previous
 IST day**. `ui/multi_source_store.py` now exports
@@ -733,6 +732,10 @@ now implemented.
 | D5 collapsible Diagnostics rows (health checks, pipeline, checklist) | **DONE** (D5, `fix/diagnostics-collapsible`, PR #104) | `ui/static/{index.html,app.js,diagnostics.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,js/diagnostics.test.mjs,e2e_ui/test_diagnostics_toggles_e2e.py}` |
 | D6 collapsible Status data panel (the 11 static Diagnostics rows merged into one card) | **DONE** (D6, this branch) | `ui/static/{index.html,app.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,e2e_ui/test_diagnostics_toggles_e2e.py}` |
 | D7 remove the duplicate Health checklist card below Status data | **DONE** (D7, `fix/remove-duplicate-health-checklist`, PR #108) | `ui/static/{index.html,app.js}`, `tests/{unit/test_diagnostics_panel.py,e2e_ui/test_diagnostics_toggles_e2e.py}` |
+| D8 chart cards survive the 5 s hero poll | **DONE** (D8, `fix/dashboard-remaining-cleanup`) | `ui/static/app.js`, `tests/unit/test_dashboard_cleanup.py` |
+| D9 hero + chart-grid empty states | **DONE** (D9, same PR as D8) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/test_dashboard_cleanup.py` |
+| D10 remove dead `escapeHtml` + Today's Alerts CSS | **DONE** (D10, same PR as D8) | `ui/static/{app.js,styles.css}`, `tests/unit/test_dashboard_cleanup.py` |
+| D11 dashboard docs truth pass | **DONE** (D11, same PR as D8) | `docs/dashboard-and-prediction.md`, `IMPLEMENTATION.md` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -3160,16 +3163,20 @@ Answers feed into prediction model confidence thresholds and indicator weights.
 
 ### 10.2 Failing-First Contract (Dashboard Redesign)
 
-- Static test: `index.html` contains `#today-alerts`, `#bot-alerts-panel`,
-  `.alert-token`, `#chart-grid`, `.chart-add-btn`, `#prediction-hero`.
+- Static test: `index.html` contains `#bot-alerts-tile`, `#chart-grid`,
+  `#chart-add-btn`, `#dashboard-hero`, `#diagnostics-area`, and the empty-state
+  nodes `#sector-empty` / `#picks-empty` / `#projection-empty` /
+  `#chart-grid-empty`.
 - JS test: `refreshDashboardHero()` calls `GET /api/dashboard/hero` and renders
-  alert tokens, sectors, picks, projections.
-- JS test: Chart grid `+` button opens dialog with source/symbol/quantity fields.
-- CSS test: `.navbar-status-pill`, `.dashboard-hero`, `.alert-token`,
-  `.chart-grid`, `.chart-card`, `.prediction-column` present in `styles.css`.
+  sectors, picks and projections; it must not touch `#chart-grid` (the 5 s poll
+  used to wipe user cards). Alert tokens are no longer rendered.
+- JS test: the `chart-add` listener is the only writer of `#chart-grid`, and
+  `syncChartGridEmpty()` keeps the empty hint in step with the card count.
+- CSS test: `.navbar-status-pill`, `.dashboard-hero`, `.chart-grid`,
+  `.chart-card`, `.hero-empty` present in `styles.css`.
 - No `innerHTML` sinks in `app.js`.
-- E2E: Clicking an alert token navigates to `#/chart?symbol=...`.
-- E2E: Clicking `+` opens dialog; selecting source/symbol adds chart card.
+- E2E: clicking `+` opens the dialog; selecting source/symbol adds a card that
+  survives a hero refresh.
 
 ### 10.3 Self-Learning Prediction Engine (LightGBM + SQLite)
 
@@ -3284,6 +3291,7 @@ already enforced).
 | `mark_delivered()` unwired to notifier hub | **DONE (U4)** | `on_delivered` callback wired in `hub.py`, called from `cli/run.py` |
 | Stale/ahead `last_candle_ts` silences symbol | **DONE (U4)** | `engine.seed()` now uses actual newest candle, not stored ahead value |
 | `/api/alerts/diagnostics` not rendered as dashboard panel | **DONE (U3)** | Diagnostics panel added to dashboard with 12 fields |
+| Dashboard chart-grid wipe / empty states / dead code | **DONE (D8–D10)** | `renderDashboardHero` no longer clears `#chart-grid`; hero + grid empty states; dead `escapeHtml`/`.today-alerts` CSS removed |
 | P17/P18 prediction profiles metadata-only | **UNCHANGED** | No model imported or run yet; covered by 10.2–10.3 above |
 | H2 live Vercel deployment failing (500) | **UNCHANGED** | Owner must redeploy and read Vercel runtime logs |
 | Section 8 UNVERIFIED checklist | **UNCHANGED** | All UNVERIFIED items remain; new items in §10.1–10.6 added here |

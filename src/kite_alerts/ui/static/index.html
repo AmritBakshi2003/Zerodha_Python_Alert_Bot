@@ -303,8 +303,11 @@
                 <button type="button" id="chart-add-btn" class="button button-quiet button-small">+</button>
               </div>
               <div class="chart-grid" id="chart-grid">
-                <!-- Chart cards injected by refreshDashboardHero() -->
+                <!-- Chart cards injected by the + dialog -->
               </div>
+              <p class="hero-empty muted small" id="chart-grid-empty">
+                No charts yet — use + to add one.
+              </p>
             </section>
 
             <!-- Prediction Hero -->
@@ -318,18 +321,27 @@
                   <div class="sector-items" id="sector-items">
                     <!-- Sector cards injected by renderDashboardHero() -->
                   </div>
+                  <p class="hero-empty muted small" id="sector-empty" hidden>
+                    No sector sentiment yet — news headlines will populate this.
+                  </p>
                 </div>
                 <div class="watchlist-picks" id="watchlist-picks">
                   <h3 class="hero-subhead">High-Potential Watchlist Picks</h3>
                   <div class="picks-items" id="picks-items">
                     <!-- Pick cards injected by renderDashboardHero() -->
                   </div>
+                  <p class="hero-empty muted small" id="picks-empty" hidden>
+                    No watchlist picks yet — model alerts will populate this.
+                  </p>
                 </div>
                 <div class="eod-projection" id="eod-projection">
                   <h3 class="hero-subhead">EOD Projected Point Move</h3>
                   <div class="projection-items" id="projection-items">
                     <!-- Projection cards injected by renderDashboardHero() -->
                   </div>
+                  <p class="hero-empty muted small" id="projection-empty" hidden>
+                    No EOD projection yet — it appears after the first graded alert.
+                  </p>
                 </div>
               </div>
             </section>
