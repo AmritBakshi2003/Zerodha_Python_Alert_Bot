@@ -207,22 +207,29 @@ function setVital(key, text, detail, hidden, range) {
 function renderVitals(data, latency) {
   const body = data || {};
   const available = body.available !== false;
+  const detail = body.detail || "";
+  const isHosted = detail.includes("hosted mode") || detail.includes("hosted deployment");
   // Fixed axes keep a 1 % wobble from looking like a cliff; the sparkline is a
   // trend line, not an auto-zoomed microscope.
   const ramMax = Number(body.ram_total_gb) > 0 ? Number(body.ram_total_gb) : null;
   const storeMax = Math.max(1024 * 1024, ...(VITALS_SERIES.store.length ? VITALS_SERIES.store : [0]));
+  // When unavailable, show the detail on the metric cards instead of just "unavailable"
+  const cpuText = available && body.cpu_pct !== null && body.cpu_pct !== undefined
+    ? Math.round(body.cpu_pct) + "%"
+    : (isHosted ? "Host vitals not collected in hosted mode" : "unavailable");
+  const ramText = available
+    ? formatGb(body.ram_used_gb) + " / " + formatGb(body.ram_total_gb)
+    : (isHosted ? "Host vitals not collected in hosted mode" : "unavailable");
   setVital(
     "cpu",
-    available && body.cpu_pct !== null && body.cpu_pct !== undefined
-      ? Math.round(body.cpu_pct) + "%"
-      : "unavailable",
-    available && body.threads ? body.threads + " threads" : "",
+    cpuText,
+    available && body.threads ? body.threads + " threads" : (isHosted ? "" : ""),
     !available || body.cpu_pct === null || body.cpu_pct === undefined,
     { min: 0, max: 100 },
   );
   setVital(
     "ram",
-    available ? formatGb(body.ram_used_gb) + " / " + formatGb(body.ram_total_gb) : "unavailable",
+    ramText,
     available ? formatGb(body.ram_free_gb) + " free" : "",
     !available,
     { min: 0, max: ramMax },
@@ -247,9 +254,9 @@ function renderVitals(data, latency) {
   );
   const note = byId("diagnostics-vitals-note");
   if (note) {
-    note.textContent = available ? "" : body.detail || "";
+    note.textContent = available ? "" : detail;
   }
-  renderComputeProfile(body.compute_profile);
+  renderComputeProfile(body.compute_profile, body.detail || "");
 }
 
 /* Auto-Overclock panel. Read-only: the bot does not consume this profile yet,
@@ -262,7 +269,7 @@ const COMPUTE_KNOBS = [
   ["confidence_threshold", "Threshold", (v) => Number(v).toFixed(2)],
 ];
 
-function renderComputeProfile(profile) {
+function renderComputeProfile(profile, detail) {
   const badge = byId("compute-profile-badge");
   const reason = byId("compute-profile-reason");
   const note = byId("compute-profile-note");
@@ -274,10 +281,13 @@ function renderComputeProfile(profile) {
     return;
   }
   const data = profile || null;
+  const isHosted = detail && (detail.includes("hosted mode") || detail.includes("hosted deployment"));
   if (!data) {
-    badge.textContent = "unavailable";
-    badge.className = "diagnostics-compute-badge";
-    reason.textContent = "Host vitals are unavailable, so no profile can be derived.";
+    badge.textContent = isHosted ? "hosted mode" : "unavailable";
+    badge.className = "diagnostics-compute-badge" + (isHosted ? " is-idle" : "");
+    reason.textContent = isHosted
+      ? "Host vitals are not collected in hosted mode."
+      : "Host vitals are unavailable, so no profile can be derived.";
     knobs.replaceChildren();
     if (note) {
       note.textContent = "";
