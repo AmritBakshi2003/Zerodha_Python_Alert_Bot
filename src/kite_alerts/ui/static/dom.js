@@ -62,6 +62,8 @@ export async function api(path, options) {
   }
   if (!response.ok) {
     let message = "Something went wrong (" + response.status + ").";
+    let code = "error";
+    let retry_after = 0;
     if (data && (data.detail || data.message || data.label)) {
       if (typeof data.detail === "string") {
         message = data.detail;
@@ -71,8 +73,16 @@ export async function api(path, options) {
         message = data.label;
       }
     }
+    if (data && data.code) {
+      code = data.code;
+    }
+    if (data && data.retry_after) {
+      retry_after = data.retry_after;
+    }
     const failure = new Error(message);
     failure.status = response.status;
+    failure.code = code;
+    failure.retry_after = retry_after;
     failure.data = data;
     throw failure;
   }
