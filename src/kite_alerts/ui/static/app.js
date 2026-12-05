@@ -1138,7 +1138,11 @@ function renderDelivery(health) {
   const arc = byId("diagnostics-delivery-arc");
   const ring = byId("diagnostics-delivery-ring");
   if (verdict) {
-    verdict.textContent = summary.verdict;
+    // The head stays visible when collapsed, so it carries an explicit level
+    // word plus the count, e.g. "Failed · 2 lost" or "Passed · 100% delivered".
+    const levelWord =
+      { ok: "Passed", warning: "Warning", error: "Failed", idle: "Idle" }[summary.level] || "";
+    verdict.textContent = levelWord ? levelWord + " · " + summary.verdict : summary.verdict;
     verdict.className = "diagnostics-delivery-verdict is-" + summary.level;
   }
   if (detail) {
@@ -1253,6 +1257,7 @@ function bindNewsTabs() {
 function bindDiagnosticsToggles() {
   bindDisclosure("diagnostics-health-toggle", "diagnostics-health-checks");
   bindDisclosure("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps");
+  bindDisclosure("diagnostics-delivery-toggle", "diagnostics-delivery-body");
   bindDisclosure("diagnostics-data-toggle", "diagnostics-data-body");
 }
 

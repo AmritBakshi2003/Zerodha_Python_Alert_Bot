@@ -471,6 +471,14 @@ main:focus { outline: none; }
 .diagnostics-card-head .diagnostics-toggle {
   margin-left: auto;
 }
+/* The Delivery verdict doubles as the collapsed summary, so it sits in the
+ * head at summary size (the ring + detail live in the collapsible body). */
+.diagnostics-card-head .diagnostics-delivery-verdict {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .diagnostics-toggle {
   display: inline-flex;
   align-items: center;

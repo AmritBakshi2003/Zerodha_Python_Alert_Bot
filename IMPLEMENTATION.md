@@ -736,7 +736,8 @@ now implemented.
 | D9 hero + chart-grid empty states | **DONE** (D9, same PR as D8) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/test_dashboard_cleanup.py` |
 | D10 remove dead `escapeHtml` + Today's Alerts CSS | **DONE** (D10, same PR as D8) | `ui/static/{app.js,styles.css}`, `tests/unit/test_dashboard_cleanup.py` |
 | D11 dashboard docs truth pass | **DONE** (D11, same PR as D8) | `docs/dashboard-and-prediction.md`, `IMPLEMENTATION.md` |
-| D12 remove the Chart Watchlist + Prediction Signals UI from the dashboard (backend kept for reuse) | **DONE** (D12, `feat/remove-dashboard-chart-and-hero-ui`) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_dashboard_sections_removed,test_dashboard_redesign,test_dashboard_alert_areas,test_dashboard_cleanup,test_prediction_compaction}.py`, `docs/dashboard-and-prediction.md` |
+| D12 remove the Chart Watchlist + Prediction Signals UI from the dashboard (backend kept for reuse) | **DONE** (D12, `feat/remove-dashboard-chart-and-hero-ui`, PR #110) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_dashboard_sections_removed,test_dashboard_redesign,test_dashboard_alert_areas,test_dashboard_cleanup,test_prediction_compaction}.py`, `docs/dashboard-and-prediction.md` |
+| D13 collapsible Delivery card (toggle in the head, summary stays visible) | **DONE** (D13, `feat/delivery-collapse-toggle`) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/test_diagnostics_panel.py`, `tests/e2e_ui/test_diagnostics_toggles_e2e.py`, `docs/dashboard-and-prediction.md` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).

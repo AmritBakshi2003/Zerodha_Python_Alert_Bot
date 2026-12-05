@@ -89,7 +89,7 @@ Refresh behaviour (`app.js`):
 | # | Section | DOM id | Data source | What it shows |
 |---|---------|--------|-------------|---------------|
 | 1 | Bot Alerts | `#bot-alerts-tile`, `#alert-feed`, `#bot-status-*` | `/api/status` + `/api/alerts/history?source=kite_live` | Bot running state, buy/sell counts, delivered Kite alerts (10/page) |
-| 2 | Diagnostics | `#diagnostics-area` | `/api/alerts/diagnostics` | Health ring + checklist, host vitals, pipeline/delivery and the collapsible Status data panel |
+| 2 | Diagnostics | `#diagnostics-area` | `/api/alerts/diagnostics` | Health ring + checklist, host vitals, pipeline, delivery and the collapsible Status data panel. Four local disclosures (health, pipeline, delivery, status data) start collapsed on every load; the Delivery head keeps a `Passed · …` / `Failed · N …` summary visible. |
 | 3 | Market Signals | `#market-signals-area` | `/api/ui-alerts/today` | Labelled delayed/forex/crypto signals (never merged with bot alerts) |
 | 4 | Market & Industry News | `#news-*`, `#news-feed` | `/api/news` | RSS headlines with trust badge + sentiment |
 
