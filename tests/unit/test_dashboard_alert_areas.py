@@ -119,13 +119,16 @@ class TestMarketSignalsAreLabelledOnly:
 
 
 class TestDashboardStaticMarkup:
-    def test_dashboard_sections_exist(self) -> None:
+    def test_dashboard_keeps_the_bot_alerts_tile(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         assert 'id="bot-alerts-tile"' in html
-        assert 'id="chart-grid"' in html
-        assert 'id="chart-add-btn"' in html
-        assert 'id="dashboard-hero"' in html
-        assert 'id="dashboard-hero-title"' in html
+
+    def test_dashboard_no_longer_ships_chart_grid_or_hero(self) -> None:
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="chart-grid"' not in html
+        assert 'id="chart-add-btn"' not in html
+        assert 'id="dashboard-hero"' not in html
+        assert 'id="dashboard-hero-title"' not in html
 
     def test_bot_alerts_tile_has_no_today_alerts(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -140,16 +143,13 @@ class TestDashboardStaticMarkup:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         assert "Bot not running" not in html
 
-    def test_dashboard_js_has_refresh_dashboard_hero(self) -> None:
+    def test_dashboard_js_no_longer_polls_the_hero(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
-        assert "async function refreshDashboardHero" in js
-        assert "/api/dashboard/hero" in js
+        assert "refreshDashboardHero" not in js
+        assert "/api/dashboard/hero" not in js
 
-    def test_dashboard_css_has_hero_styles(self) -> None:
+    def test_dashboard_css_keeps_the_navbar_pill(self) -> None:
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
-        assert ".dashboard-hero" in css or "#dashboard-hero" in css
-        assert ".alert-token" in css
-        assert ".chart-grid" in css or "#chart-grid" in css
         assert ".navbar-status-pill" in css
 
     def test_no_innerHTML_in_app_js(self) -> None:
