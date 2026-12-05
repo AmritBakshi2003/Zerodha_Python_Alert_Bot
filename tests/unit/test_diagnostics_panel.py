@@ -270,7 +270,7 @@ class TestDiagnosticsPanelJavaScript:
     def test_app_js_renders_the_compute_profile_read_only(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         assert "function renderComputeProfile" in js
-        assert "renderComputeProfile(body.compute_profile)" in js
+        assert "renderComputeProfile(body.compute_profile, body.detail" in js
         for helper in ("gaugeNeedle", "gaugeArc"):
             assert helper in js
         # The panel must never post, patch or toggle the profile.
