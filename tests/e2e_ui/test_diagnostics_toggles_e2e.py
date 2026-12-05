@@ -1,8 +1,8 @@
-"""The four Diagnostics rows start collapsed and open from their arrow button.
+"""The three Diagnostics rows start collapsed and open from their arrow button.
 
-Health strip, pipeline stages, the checklist card and the Status data panel
-each carry a local disclosure. Nothing is persisted: a reload puts every row
-back to collapsed.
+The health strip (which holds the pass/fail checklist), the pipeline stages and
+the Status data panel each carry a local disclosure. Nothing is persisted: a
+reload puts every row back to collapsed.
 """
 
 from __future__ import annotations
@@ -72,6 +72,10 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 )
                 page.wait_for_function(ready)
 
+                # The duplicate Health checklist card below Status data is gone (D7).
+                assert page.locator("#diag-reasons").count() == 0
+                assert page.locator("#diagnostics-checklist-toggle").count() == 0
+
                 health_toggle = page.locator("#diagnostics-health-toggle")
                 health_panel = page.locator("#diagnostics-health-checks")
                 pipeline_toggle = page.locator("#diagnostics-pipeline-toggle")
@@ -118,6 +122,15 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert health_toggle.get_attribute("aria-expanded") == "false"
                 assert not health_panel.is_visible()
                 assert health_toggle.text_content().strip().startswith("Show checks")
+
+                # Keyboard works too: Enter on the focused toggle opens and closes.
+                health_toggle.focus()
+                page.keyboard.press("Enter")
+                assert health_toggle.get_attribute("aria-expanded") == "true"
+                assert health_panel.is_visible()
+                page.keyboard.press("Enter")
+                assert health_toggle.get_attribute("aria-expanded") == "false"
+                assert not health_panel.is_visible()
 
                 # The pipeline lists its four stages only when expanded.
                 pipeline_toggle.click()
