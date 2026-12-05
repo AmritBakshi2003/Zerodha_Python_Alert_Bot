@@ -74,6 +74,23 @@ class TestDiagnosticsPanelStaticMarkup:
         assert html.index('id="diagnostics-vitals"') < html.index('id="diagnostics-pipeline"')
         assert html.index('id="diagnostics-pipeline"') < html.index('id="diagnostics-content"')
 
+    def test_delivery_card_collapses_to_a_meaningful_summary(self) -> None:
+        """The collapsed Delivery card still says pass/fail with a number."""
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        # The verdict lives in the card head, so it stays visible when collapsed.
+        head = html.split('id="diagnostics-delivery"', 1)[1].split(
+            'id="diagnostics-delivery-body"', 1
+        )[0]
+        assert 'id="diagnostics-delivery-verdict"' in head
+        assert 'id="diagnostics-delivery-toggle"' in head
+        # The ring + detail are the collapsible body and start hidden.
+        assert 'id="diagnostics-delivery-body" hidden' in html
+        # renderDelivery prefixes the verdict with an explicit level word.
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        render = js.split("function renderDelivery", 1)[1].split("\nfunction ", 1)[0]
+        for word in ("Passed", "Warning", "Failed", "Idle"):
+            assert word in render
+
     def test_diagnostics_has_compute_profile_panel(self) -> None:
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for marker in [
@@ -97,6 +114,7 @@ class TestDiagnosticsPanelStaticMarkup:
         for toggle, panel in [
             ("diagnostics-health-toggle", "diagnostics-health-checks"),
             ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
+            ("diagnostics-delivery-toggle", "diagnostics-delivery-body"),
             ("diagnostics-data-toggle", "diagnostics-data-body"),
         ]:
             button = html.split(f'id="{toggle}"', 1)[1].split(">", 1)[0]
@@ -217,13 +235,14 @@ class TestDiagnosticsPanelJavaScript:
         for verb in ("fetch(", "api(", "method:", "XMLHttpRequest"):
             assert verb not in render
 
-    def test_app_js_toggles_the_three_diagnostics_rows(self) -> None:
+    def test_app_js_toggles_the_four_diagnostics_rows(self) -> None:
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         assert "function bindDiagnosticsToggles" in js
         assert "function bindDisclosure" in js
         for pair in [
             ("diagnostics-health-toggle", "diagnostics-health-checks"),
             ("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps"),
+            ("diagnostics-delivery-toggle", "diagnostics-delivery-body"),
             ("diagnostics-data-toggle", "diagnostics-data-body"),
         ]:
             assert f'"{pair[0]}", "{pair[1]}"' in js

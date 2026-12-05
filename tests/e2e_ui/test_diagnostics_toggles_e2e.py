@@ -1,8 +1,8 @@
-"""The three Diagnostics rows start collapsed and open from their arrow button.
+"""The four Diagnostics rows start collapsed and open from their arrow button.
 
-The health strip (which holds the pass/fail checklist), the pipeline stages and
-the Status data panel each carry a local disclosure. Nothing is persisted: a
-reload puts every row back to collapsed.
+The health strip (which holds the pass/fail checklist), the pipeline stages, the
+delivery details and the Status data panel each carry a local disclosure. Nothing
+is persisted: a reload puts every row back to collapsed.
 """
 
 from __future__ import annotations
@@ -80,6 +80,8 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 health_panel = page.locator("#diagnostics-health-checks")
                 pipeline_toggle = page.locator("#diagnostics-pipeline-toggle")
                 pipeline_panel = page.locator("#diagnostics-pipeline-steps")
+                delivery_toggle = page.locator("#diagnostics-delivery-toggle")
+                delivery_panel = page.locator("#diagnostics-delivery-body")
                 data_toggle = page.locator("#diagnostics-data-toggle")
                 data_panel = page.locator("#diagnostics-data-body")
 
@@ -87,6 +89,7 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 for toggle, panel in [
                     (health_toggle, health_panel),
                     (pipeline_toggle, pipeline_panel),
+                    (delivery_toggle, delivery_panel),
                     (data_toggle, data_panel),
                 ]:
                     assert toggle.get_attribute("aria-expanded") == "false"
@@ -99,6 +102,12 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 summary = page.locator("#diagnostics-pipeline-summary").text_content().strip()
                 assert summary
                 assert summary != "—"
+                # The collapsed delivery card still says pass/fail, not just "Delivery".
+                delivery_summary = (
+                    page.locator("#diagnostics-delivery-verdict").text_content().strip()
+                )
+                assert delivery_summary
+                assert delivery_summary != "—"
 
                 # Arrow button: opens, then closes again.
                 health_toggle.click()
@@ -140,6 +149,14 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 pipeline_toggle.click()
                 assert not pipeline_panel.is_visible()
 
+                # The delivery details open and close without losing the summary.
+                delivery_toggle.click()
+                assert delivery_toggle.get_attribute("aria-expanded") == "true"
+                assert delivery_panel.is_visible()
+                delivery_toggle.click()
+                assert not delivery_panel.is_visible()
+                assert page.locator("#diagnostics-delivery-verdict").is_visible()
+
                 # The Status data panel lists all eleven rows only when expanded.
                 data_toggle.click()
                 assert data_toggle.get_attribute("aria-expanded") == "true"
@@ -160,6 +177,7 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert health_toggle.get_attribute("aria-expanded") == "false"
                 assert not health_panel.is_visible()
                 assert not pipeline_panel.is_visible()
+                assert not delivery_panel.is_visible()
                 assert not data_panel.is_visible()
             finally:
                 browser.close()
