@@ -1221,8 +1221,9 @@ function renderDashboardHero(data) {
   // Sector radar
   const sectorItems = byId("sector-items");
   if (sectorItems) {
+    const sectors = data.sectors || [];
     clear(sectorItems);
-    (data.sectors || []).slice(0, 3).forEach(function (sector) {
+    sectors.slice(0, 3).forEach(function (sector) {
       const el = document.createElement("div");
       el.className = "sector-item";
       const nameSpan = document.createElement("span");
@@ -1235,13 +1236,15 @@ function renderDashboardHero(data) {
       el.appendChild(scoreSpan);
       sectorItems.appendChild(el);
     });
+    show(byId("sector-empty"), sectors.length === 0);
   }
 
   // Watchlist picks
   const picksItems = byId("picks-items");
   if (picksItems) {
+    const picks = data.picks || [];
     clear(picksItems);
-    (data.picks || []).slice(0, 3).forEach(function (pick) {
+    picks.slice(0, 3).forEach(function (pick) {
       const el = document.createElement("div");
       el.className = "pick-item";
       const symSpan = document.createElement("span");
@@ -1254,13 +1257,15 @@ function renderDashboardHero(data) {
       el.appendChild(scoreSpan);
       picksItems.appendChild(el);
     });
+    show(byId("picks-empty"), picks.length === 0);
   }
 
   // EOD projection
   const projectionItems = byId("projection-items");
   if (projectionItems) {
+    const projections = data.projections || [];
     clear(projectionItems);
-    (data.projections || []).slice(0, 3).forEach(function (proj) {
+    projections.slice(0, 3).forEach(function (proj) {
       const el = document.createElement("div");
       el.className = "projection-item";
       const symSpan = document.createElement("span");
@@ -1273,44 +1278,8 @@ function renderDashboardHero(data) {
       el.appendChild(valSpan);
       projectionItems.appendChild(el);
     });
+    show(byId("projection-empty"), projections.length === 0);
   }
-
-  // Chart grid
-  const chartGrid = byId("chart-grid");
-  if (chartGrid) {
-    clear(chartGrid);
-    (data.chartGrid || []).forEach(function (chart) {
-      const el = document.createElement("div");
-      el.className = "chart-card";
-      const symSpan = document.createElement("span");
-      symSpan.className = "chart-symbol";
-      symSpan.textContent = chart.symbol || "";
-      el.appendChild(symSpan);
-      const srcSpan = document.createElement("span");
-      srcSpan.className = "chart-source";
-      srcSpan.textContent = chart.source || "";
-      el.appendChild(srcSpan);
-      const priceSpan = document.createElement("span");
-      priceSpan.className = "chart-price";
-      priceSpan.textContent = Number(chart.price || 0).toFixed(2);
-      el.appendChild(priceSpan);
-      const removeBtn = document.createElement("button");
-      removeBtn.className = "chart-remove";
-      removeBtn.type = "button";
-      removeBtn.textContent = "×";
-      removeBtn.onclick = function () {
-        el.remove();
-      };
-      el.appendChild(removeBtn);
-      chartGrid.appendChild(el);
-    });
-  }
-}
-
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.textContent;
 }
 
 function bindNewsTabs() {
@@ -1363,6 +1332,15 @@ function bindChartGrid() {
   btn.addEventListener("click", function () {
     openChartAddDialog();
   });
+}
+
+/** Show the chart-grid empty hint only while the grid has no cards. */
+function syncChartGridEmpty() {
+  const grid = byId("chart-grid");
+  if (!grid) {
+    return;
+  }
+  show(byId("chart-grid-empty"), grid.querySelectorAll(".chart-card").length === 0);
 }
 
 /**
@@ -1864,6 +1842,7 @@ function init() {
   bindHistoryControls();
   bindNewsTabs();
   bindChartGrid();
+  syncChartGridEmpty();
   bindDiagnosticsToggles();
   bindMarketSignalControls();
   document.addEventListener("chart-add", function (ev) {
@@ -1900,9 +1879,11 @@ function init() {
     removeBtn.textContent = "×";
     removeBtn.onclick = function () {
       el.remove();
+      syncChartGridEmpty();
     };
     el.appendChild(removeBtn);
     chartGrid.appendChild(el);
+    syncChartGridEmpty();
   });
   const botPrev = byId("bot-alerts-prev");
   const botNext = byId("bot-alerts-next");
