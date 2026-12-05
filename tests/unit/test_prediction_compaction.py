@@ -480,13 +480,3 @@ class TestBrowserCompaction:
         """JavaScript should pause polling when document.hidden is true."""
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         assert "document.hidden" in js or "document.visibilityState" in js
-
-    def test_chart_grid_section_exists(self) -> None:
-        """The dashboard should have a chart grid section."""
-        html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert "chart-grid" in html or "chartGrid" in html
-
-    def test_chart_add_button_exists(self) -> None:
-        """The dashboard should have an add chart button."""
-        html = (STATIC / "index.html").read_text(encoding="utf-8")
-        assert "chart-add" in html.lower() or "add-chart" in html.lower()

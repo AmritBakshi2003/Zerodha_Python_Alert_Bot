@@ -736,6 +736,7 @@ now implemented.
 | D9 hero + chart-grid empty states | **DONE** (D9, same PR as D8) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/test_dashboard_cleanup.py` |
 | D10 remove dead `escapeHtml` + Today's Alerts CSS | **DONE** (D10, same PR as D8) | `ui/static/{app.js,styles.css}`, `tests/unit/test_dashboard_cleanup.py` |
 | D11 dashboard docs truth pass | **DONE** (D11, same PR as D8) | `docs/dashboard-and-prediction.md`, `IMPLEMENTATION.md` |
+| D12 remove the Chart Watchlist + Prediction Signals UI from the dashboard (backend kept for reuse) | **DONE** (D12, `feat/remove-dashboard-chart-and-hero-ui`) | `ui/static/{index.html,app.js,styles.css}`, `tests/unit/{test_dashboard_sections_removed,test_dashboard_redesign,test_dashboard_alert_areas,test_dashboard_cleanup,test_prediction_compaction}.py`, `docs/dashboard-and-prediction.md` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -3123,6 +3124,10 @@ fold, laid out side-by-side instead of stacked vertically.
 
 **10.1.4 User-Defined Chart Grid (+ Button)**
 
+> **Removed from the dashboard in D12.** The markup, JS and CSS were deleted; the
+> backend (`/api/chart/*`) is untouched. This section describes the original
+> design for whoever rebuilds it elsewhere.
+
 - Replaces hardcoded chart list (ATOM, UNI, LTC, BCH).
 - Empty grid initially with a `+` button to add charts.
 - Clicking `+` opens a popout dialog:
@@ -3163,20 +3168,21 @@ Answers feed into prediction model confidence thresholds and indicator weights.
 
 ### 10.2 Failing-First Contract (Dashboard Redesign)
 
-- Static test: `index.html` contains `#bot-alerts-tile`, `#chart-grid`,
-  `#chart-add-btn`, `#dashboard-hero`, `#diagnostics-area`, and the empty-state
-  nodes `#sector-empty` / `#picks-empty` / `#projection-empty` /
-  `#chart-grid-empty`.
-- JS test: `refreshDashboardHero()` calls `GET /api/dashboard/hero` and renders
-  sectors, picks and projections; it must not touch `#chart-grid` (the 5 s poll
-  used to wipe user cards). Alert tokens are no longer rendered.
-- JS test: the `chart-add` listener is the only writer of `#chart-grid`, and
-  `syncChartGridEmpty()` keeps the empty hint in step with the card count.
-- CSS test: `.navbar-status-pill`, `.dashboard-hero`, `.chart-grid`,
-  `.chart-card`, `.hero-empty` present in `styles.css`.
+- Static test: `index.html` contains `#bot-alerts-tile`, `#diagnostics-area`,
+  `#market-signals-area` and `#news-feed`, and does **not** contain `#chart-grid`,
+  `#chart-add-btn`, `#dashboard-hero` or the `#*-empty` hint nodes (D12 removed
+  them).
+- JS test: `app.js` must not call `GET /api/dashboard/hero` and must not define
+  `refreshDashboardHero` / `renderDashboardHero` / `openChartAddDialog` /
+  `openQADialog` / `bindChartGrid` / `syncChartGridEmpty` (D12).
+- CSS test: `.navbar-status-pill` stays; `.dashboard-hero`, `.chart-grid`,
+  `.chart-card`, `.hero-empty` and `.alert-token` are gone (D12).
 - No `innerHTML` sinks in `app.js`.
-- E2E: clicking `+` opens the dialog; selecting source/symbol adds a card that
-  survives a hero refresh.
+- Backend retention test: `/api/dashboard/hero`, `_compute_sector_radar`,
+  `_compute_watchlist_picks`, `_compute_eod_projections` and `/api/chart/*`
+  remain in the routers for the blocks' future home (D12).
+- `tests/unit/test_dashboard_sections_removed.py` is the single source of truth
+  for the removal + retention contract.
 
 ### 10.3 Self-Learning Prediction Engine (LightGBM + SQLite)
 
@@ -3292,6 +3298,7 @@ already enforced).
 | Stale/ahead `last_candle_ts` silences symbol | **DONE (U4)** | `engine.seed()` now uses actual newest candle, not stored ahead value |
 | `/api/alerts/diagnostics` not rendered as dashboard panel | **DONE (U3)** | Diagnostics panel added to dashboard with 12 fields |
 | Dashboard chart-grid wipe / empty states / dead code | **DONE (D8–D10)** | `renderDashboardHero` no longer clears `#chart-grid`; hero + grid empty states; dead `escapeHtml`/`.today-alerts` CSS removed |
+| Chart Watchlist + Prediction Signals UI on the dashboard | **DONE (D12)** | Blocks removed from `index.html`/`app.js`/`styles.css` to be rebuilt elsewhere; `/api/dashboard/hero` and `/api/chart/*` retained |
 | P17/P18 prediction profiles metadata-only | **UNCHANGED** | No model imported or run yet; covered by 10.2–10.3 above |
 | H2 live Vercel deployment failing (500) | **UNCHANGED** | Owner must redeploy and read Vercel runtime logs |
 | Section 8 UNVERIFIED checklist | **UNCHANGED** | All UNVERIFIED items remain; new items in §10.1–10.6 added here |
