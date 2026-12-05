@@ -58,10 +58,6 @@ from ..core.errors import ConfigError
 from ..news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 from ..news.store import NewsStore
 from ..news.worker import NewsWorker
-from ..observability.logging import setup_logging
-
-# Module-level flag to ensure logging is configured only once
-_logging_configured = False
 from ..prediction.profiles import enabled_prediction_profiles
 from .alert_worker import SourceAlertWorker
 from .chart.service import ChartService
@@ -621,22 +617,6 @@ def create_app(
             if context.feed is not None:
                 context.feed.stop()
 
-        # Close context stores to release SQLite file locks (Windows temp dir compatibility)
-        if context.news_store is not None:
-            context.news_store.close()
-        if context.ui_alert_store is not None:
-            context.ui_alert_store.close()
-
-        # Force garbage collection to release file handles on Windows
-        import gc
-        gc.collect()
-
-        # Longer delay to allow Windows to release file handles before temp dir cleanup
-        await asyncio.sleep(1.0)
-
-        # Close logging handlers to release file locks (Windows compatibility)
-        logging.shutdown()
-
     app = FastAPI(
         title="kite-alerts dashboard",
         version=context.version,
@@ -645,33 +625,6 @@ def create_app(
         openapi_url=None,
         lifespan=lifespan,
     )
-
-    # Configure logging once per process to avoid duplicate handlers and file locking
-    global _logging_configured
-    if not _logging_configured:
-        # Detect if log_dir would be in a temp directory (e.g., tests using TemporaryDirectory)
-        # to avoid file locking issues during temp directory cleanup on Windows.
-        use_file_logging = True
-        if context.settings is not None:
-            obs = context.settings.observability
-            log_dir = obs.log_dir
-            try:
-                # Check if log_dir is inside the system temp directory
-                temp_dir = Path(tempfile.gettempdir()).resolve()
-                if log_dir.resolve().is_relative_to(temp_dir):
-                    use_file_logging = False
-            except (OSError, ValueError):
-                pass
-            setup_logging(
-                level="INFO",
-                log_dir=obs.log_dir if use_file_logging else None,
-                json_logs=obs.log_json,
-                console=not context.hosted,
-            )
-        else:
-            setup_logging(level="INFO", console=not context.hosted)
-        _logging_configured = True
-
     app.add_middleware(SecurityMiddleware, allowed_hosts=allowed_hosts)
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
