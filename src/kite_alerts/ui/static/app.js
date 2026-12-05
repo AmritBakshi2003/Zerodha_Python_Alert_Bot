@@ -128,7 +128,6 @@ function startDashboardTimer() {
       refreshMarketSignals();
       refreshNews();
       refreshDiagnostics();
-      refreshDashboardHero();
     }
   }, 5000);
 }
@@ -393,7 +392,6 @@ function showPage(route, focus) {
     refreshMarketSignals();
     refreshNews();
     refreshDiagnostics();
-    refreshDashboardHero();
     startDashboardTimer();
     startVitalsTimer();
   } else {
@@ -1204,84 +1202,6 @@ function renderDiagnosticsChecklist(listEl, data) {
 }
 
 
-/* Dashboard hero — renders /api/dashboard/hero */
-async function refreshDashboardHero() {
-  try {
-    const data = await api("/api/dashboard/hero");
-    renderDashboardHero(data);
-  } catch (error) {
-    console.debug("Dashboard hero refresh failed:", error);
-  }
-}
-
-function renderDashboardHero(data) {
-  // Alert tokens are no longer rendered here: the top tile shows the bot's
-  // delivered alerts; labelled crypto signals live in the Market Signals area.
-
-  // Sector radar
-  const sectorItems = byId("sector-items");
-  if (sectorItems) {
-    const sectors = data.sectors || [];
-    clear(sectorItems);
-    sectors.slice(0, 3).forEach(function (sector) {
-      const el = document.createElement("div");
-      el.className = "sector-item";
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "sector-name";
-      nameSpan.textContent = sector.name || "";
-      el.appendChild(nameSpan);
-      const scoreSpan = document.createElement("span");
-      scoreSpan.className = "sector-score";
-      scoreSpan.textContent = sector.score || 0;
-      el.appendChild(scoreSpan);
-      sectorItems.appendChild(el);
-    });
-    show(byId("sector-empty"), sectors.length === 0);
-  }
-
-  // Watchlist picks
-  const picksItems = byId("picks-items");
-  if (picksItems) {
-    const picks = data.picks || [];
-    clear(picksItems);
-    picks.slice(0, 3).forEach(function (pick) {
-      const el = document.createElement("div");
-      el.className = "pick-item";
-      const symSpan = document.createElement("span");
-      symSpan.className = "pick-symbol";
-      symSpan.textContent = pick.symbol || "";
-      el.appendChild(symSpan);
-      const scoreSpan = document.createElement("span");
-      scoreSpan.className = "pick-score";
-      scoreSpan.textContent = pick.score || 0;
-      el.appendChild(scoreSpan);
-      picksItems.appendChild(el);
-    });
-    show(byId("picks-empty"), picks.length === 0);
-  }
-
-  // EOD projection
-  const projectionItems = byId("projection-items");
-  if (projectionItems) {
-    const projections = data.projections || [];
-    clear(projectionItems);
-    projections.slice(0, 3).forEach(function (proj) {
-      const el = document.createElement("div");
-      el.className = "projection-item";
-      const symSpan = document.createElement("span");
-      symSpan.className = "projection-symbol";
-      symSpan.textContent = proj.symbol || "";
-      el.appendChild(symSpan);
-      const valSpan = document.createElement("span");
-      valSpan.className = "projection-value";
-      valSpan.textContent = proj.range || "";
-      el.appendChild(valSpan);
-      projectionItems.appendChild(el);
-    });
-    show(byId("projection-empty"), projections.length === 0);
-  }
-}
-
 function bindNewsTabs() {
   ["india", "world"].forEach(function (region) {
     const button = byId("news-" + region);
@@ -1324,25 +1244,6 @@ function bindNewsTabs() {
   }
 }
 
-function bindChartGrid() {
-  const btn = byId("chart-add-btn");
-  if (!btn) {
-    return;
-  }
-  btn.addEventListener("click", function () {
-    openChartAddDialog();
-  });
-}
-
-/** Show the chart-grid empty hint only while the grid has no cards. */
-function syncChartGridEmpty() {
-  const grid = byId("chart-grid");
-  if (!grid) {
-    return;
-  }
-  show(byId("chart-grid-empty"), grid.querySelectorAll(".chart-card").length === 0);
-}
-
 /**
  * The three Diagnostics disclosures: health checks, pipeline stages and the
  * Status data panel. All start collapsed on every load (no persistence) and
@@ -1372,228 +1273,6 @@ function bindDisclosure(toggleId, panelId) {
         : toggle.dataset.labelHide || "Hide";
     }
   });
-}
-
-function openQADialog(source, symbol, qty) {
-  const dialog = document.createElement("div");
-  dialog.className = "chart-add-dialog";
-  const overlay = document.createElement("div");
-  overlay.className = "dialog-overlay";
-  const panel = document.createElement("div");
-  panel.className = "dialog-panel";
-
-  const h3 = document.createElement("h3");
-  h3.textContent = "Prediction Settings";
-  panel.appendChild(h3);
-
-  const p = document.createElement("p");
-  p.className = "muted small";
-  p.textContent = "Configure prediction preferences for " + symbol + " (" + source + ")";
-  panel.appendChild(p);
-
-  const form = document.createElement("div");
-  form.className = "dialog-form";
-
-  // Question 1: Primary Goal
-  const goalLabel = document.createElement("label");
-  goalLabel.textContent = "What's your primary goal?";
-  const goalSelect = document.createElement("select");
-  goalSelect.className = "dialog-select";
-  [
-    { value: "scalp", label: "Scalp trade (seconds–minutes)" },
-    { value: "swing", label: "Swing hold (hours–days)" },
-    { value: "invest", label: "Long-term invest (weeks–months)" },
-    { value: "monitor", label: "Monitoring only" },
-  ].forEach(function (o) {
-    const opt = document.createElement("option");
-    opt.value = o.value;
-    opt.textContent = o.label;
-    goalSelect.appendChild(opt);
-  });
-  form.appendChild(goalLabel);
-  form.appendChild(goalSelect);
-
-  // Question 2: Risk Tolerance
-  const riskLabel = document.createElement("label");
-  riskLabel.textContent = "Risk tolerance?";
-  const riskSelect = document.createElement("select");
-  riskSelect.className = "dialog-select";
-  [
-    { value: "conservative", label: "Conservative" },
-    { value: "moderate", label: "Moderate" },
-    { value: "aggressive", label: "Aggressive" },
-  ].forEach(function (o) {
-    const opt = document.createElement("option");
-    opt.value = o.value;
-    opt.textContent = o.label;
-    riskSelect.appendChild(opt);
-  });
-  form.appendChild(riskLabel);
-  form.appendChild(riskSelect);
-
-  // Question 3: Timeframe
-  const tfLabel = document.createElement("label");
-  tfLabel.textContent = "Timeframe?";
-  const tfSelect = document.createElement("select");
-  tfSelect.className = "dialog-select";
-  [
-    { value: "intraday", label: "Intraday" },
-    { value: "daily", label: "Daily" },
-    { value: "weekly", label: "Weekly" },
-  ].forEach(function (o) {
-    const opt = document.createElement("option");
-    opt.value = o.value;
-    opt.textContent = o.label;
-    tfSelect.appendChild(opt);
-  });
-  form.appendChild(tfLabel);
-  form.appendChild(tfSelect);
-
-  // Buttons
-  const btnBar = document.createElement("div");
-  btnBar.className = "dialog-buttons";
-  const confirmBtn = document.createElement("button");
-  confirmBtn.type = "button";
-  confirmBtn.className = "button";
-  confirmBtn.textContent = "Apply & Add Chart";
-  const cancelBtn = document.createElement("button");
-  cancelBtn.type = "button";
-  cancelBtn.className = "button button-quiet";
-  cancelBtn.textContent = "Cancel";
-  btnBar.appendChild(confirmBtn);
-  btnBar.appendChild(cancelBtn);
-  form.appendChild(btnBar);
-
-  panel.appendChild(h3);
-  panel.appendChild(p);
-  panel.appendChild(form);
-  overlay.appendChild(panel);
-  dialog.appendChild(overlay);
-  document.body.appendChild(dialog);
-
-  confirmBtn.onclick = function () {
-    const preferences = {
-      goal: goalSelect.value,
-      risk: riskSelect.value,
-      timeframe: tfSelect.value,
-    };
-    // Store preferences for this symbol+source
-    const key = "qa_prefs_" + source + "_" + symbol;
-    localStorage.setItem(key, JSON.stringify(preferences));
-    // Emit event for chart grid to pick up
-    const ev = new CustomEvent("chart-add", {
-      detail: { source: source, symbol: symbol, qty: qty, preferences: preferences },
-      bubbles: true,
-    });
-    document.dispatchEvent(ev);
-    document.body.removeChild(dialog);
-  };
-
-  cancelBtn.onclick = function () {
-    document.body.removeChild(dialog);
-  };
-
-  overlay.onclick = function (e) {
-    if (e.target === overlay) {
-      document.body.removeChild(dialog);
-    }
-  };
-}
-
-function openChartAddDialog() {
-  const dialog = document.createElement("div");
-  dialog.className = "chart-add-dialog";
-  // Will be built with DOM methods below
-  const overlay = document.createElement("div");
-  overlay.className = "dialog-overlay";
-  const panel = document.createElement("div");
-  panel.className = "dialog-panel";
-
-  const h3 = document.createElement("h3");
-  h3.textContent = "Add Chart";
-  panel.appendChild(h3);
-
-  const form = document.createElement("div");
-  form.className = "dialog-form";
-
-  // Source select
-  const sourceLabel = document.createElement("label");
-  sourceLabel.textContent = "Source";
-  const sourceSelect = document.createElement("select");
-  sourceSelect.className = "dialog-select";
-  ["delayed", "crypto_showcase", "forex"].forEach(function (s) {
-    const opt = document.createElement("option");
-    opt.value = s;
-    opt.textContent = s.replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-    sourceSelect.appendChild(opt);
-  });
-  form.appendChild(sourceLabel);
-  form.appendChild(sourceSelect);
-
-  // Symbol input
-  const symLabel = document.createElement("label");
-  symLabel.textContent = "Symbol";
-  const symInput = document.createElement("input");
-  symInput.type = "text";
-  symInput.className = "dialog-input";
-  symInput.placeholder = "e.g. RELIANCE";
-  form.appendChild(symLabel);
-  form.appendChild(symInput);
-
-  // Quantity input
-  const qtyLabel = document.createElement("label");
-  qtyLabel.textContent = "Quantity";
-  const qtyInput = document.createElement("input");
-  qtyInput.type = "number";
-  qtyInput.className = "dialog-input";
-  qtyInput.value = 1;
-  qtyInput.min = 1;
-  qtyInput.max = 10;
-  form.appendChild(qtyLabel);
-  form.appendChild(qtyInput);
-
-  // Buttons
-  const btnBar = document.createElement("div");
-  btnBar.className = "dialog-buttons";
-  const addBtn = document.createElement("button");
-  addBtn.type = "button";
-  addBtn.className = "button";
-  addBtn.textContent = "Add Chart";
-  const cancelBtn = document.createElement("button");
-  cancelBtn.type = "button";
-  cancelBtn.className = "button button-quiet";
-  cancelBtn.textContent = "Cancel";
-  btnBar.appendChild(addBtn);
-  btnBar.appendChild(cancelBtn);
-  form.appendChild(btnBar);
-
-  panel.appendChild(h3);
-  panel.appendChild(form);
-  overlay.appendChild(panel);
-  dialog.appendChild(overlay);
-  document.body.appendChild(dialog);
-
-  addBtn.onclick = function () {
-    const source = sourceSelect.value;
-    const symbol = symInput.value.trim();
-    const qty = parseInt(qtyInput.value, 10) || 1;
-    if (!symbol) {
-      return;
-    }
-    // Close the first dialog and open the Q&A flow
-    document.body.removeChild(dialog);
-    openQADialog(source, symbol, qty);
-  };
-
-  cancelBtn.onclick = function () {
-    document.body.removeChild(dialog);
-  };
-
-  overlay.onclick = function (e) {
-    if (e.target === overlay) {
-      document.body.removeChild(dialog);
-    }
-  };
 }
 
 /* ------------------------------------------------------------------ history */
@@ -1841,50 +1520,8 @@ function init() {
   startConnectionChipRotation();
   bindHistoryControls();
   bindNewsTabs();
-  bindChartGrid();
-  syncChartGridEmpty();
   bindDiagnosticsToggles();
   bindMarketSignalControls();
-  document.addEventListener("chart-add", function (ev) {
-    const d = ev.detail;
-    const chartGrid = byId("chart-grid");
-    if (!chartGrid) {
-      return;
-    }
-    const el = document.createElement("div");
-    el.className = "chart-card";
-    const symSpan = document.createElement("span");
-    symSpan.className = "chart-symbol";
-    symSpan.textContent = d.symbol || "";
-    el.appendChild(symSpan);
-    const srcSpan = document.createElement("span");
-    srcSpan.className = "chart-source";
-    srcSpan.textContent = d.source || "";
-    el.appendChild(srcSpan);
-    const priceSpan = document.createElement("span");
-    priceSpan.className = "chart-price";
-    priceSpan.textContent = "--.--";
-    el.appendChild(priceSpan);
-    // Show preferences if available
-    if (d.preferences) {
-      const prefsSpan = document.createElement("span");
-      prefsSpan.className = "chart-prefs";
-      prefsSpan.title = "Goal: " + d.preferences.goal + ", Risk: " + d.preferences.risk + ", TF: " + d.preferences.timeframe;
-      prefsSpan.textContent = "🎯 " + d.preferences.goal[0].toUpperCase() + d.preferences.goal.slice(1) + " / " + d.preferences.risk[0].toUpperCase() + d.preferences.risk.slice(1) + " / " + d.preferences.timeframe[0].toUpperCase() + d.preferences.timeframe.slice(1);
-      el.appendChild(prefsSpan);
-    }
-    const removeBtn = document.createElement("button");
-    removeBtn.className = "chart-remove";
-    removeBtn.type = "button";
-    removeBtn.textContent = "×";
-    removeBtn.onclick = function () {
-      el.remove();
-      syncChartGridEmpty();
-    };
-    el.appendChild(removeBtn);
-    chartGrid.appendChild(el);
-    syncChartGridEmpty();
-  });
   const botPrev = byId("bot-alerts-prev");
   const botNext = byId("bot-alerts-next");
   if (botPrev) { botPrev.addEventListener("click", function () { if (botAlertsPage > 1) { loadBotAlerts(botAlertsPage - 1); } }); }
