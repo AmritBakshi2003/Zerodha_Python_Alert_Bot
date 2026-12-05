@@ -35,7 +35,7 @@ def chart_router(context: UiContext) -> APIRouter:
             )
 
     def chart_failure(exc: ChartError) -> JSONResponse:
-        return _error(exc.status, exc.message, exc.code)
+        return _error(exc.status, exc.message, exc.code, exc.retry_after)
 
     def _ensure_feed_for(source: str, symbol: str) -> None:
         """Selecting a live symbol is what starts/extends the ticker (F1)."""

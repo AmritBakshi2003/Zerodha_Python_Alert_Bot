@@ -408,7 +408,9 @@ class ChartService:
             else:
                 series = source.fetch(info.symbol, interval, settings)
         except SourceError as exc:
-            raise ChartError(exc.message, status=503, code=exc.code) from None
+            raise ChartError(
+                exc.message, status=503, code=exc.code, retry_after=exc.retry_after
+            ) from None
         except ChartError:
             raise
         except Exception as exc:

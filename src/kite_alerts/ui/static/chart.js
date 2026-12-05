@@ -103,6 +103,12 @@ const state = {
   watchlistSymbols: [],
   /** Guards against duplicate in-flight alert enable/disable requests. */
   alertRequestInFlight: false,
+  /** Tracks consecutive failures for exponential backoff. */
+  failureCount: 0,
+  /** Current backoff interval in ms (0 = no backoff). */
+  backoffMs: 0,
+  /** Max backoff cap in ms. */
+  maxBackoffMs: 60000,
 };
 
 /* --------------------------------------------------------------- persistence */
@@ -1392,11 +1398,28 @@ async function loadChart() {
         || requested.interval !== state.interval) {
       return;
     }
+    // Success: reset failure count and backoff
+    state.failureCount = 0;
+    state.backoffMs = 0;
     setData(payload);
     state.clockSeconds = payload.market ? Number(payload.market.countdown_seconds) || 0 : state.clockSeconds;
     renderClock({ market: payload.market });
   } catch (error) {
-    message(error.message, "error");
+    const isRateLimited = error.code === "rate_limited";
+    const tone = isRateLimited ? "warning" : "error";
+    message(error.message, tone);
+    // Track failures for exponential backoff
+    if (isRateLimited) {
+      state.failureCount += 1;
+      // Use server's retry_after if available, else exponential backoff with jitter
+      const serverRetry = error.retry_after || 0;
+      const backoff = serverRetry > 0 ? serverRetry * 1000 : Math.min(state.maxBackoffMs, 2000 * Math.pow(2, state.failureCount - 1));
+      state.backoffMs = backoff + Math.floor(Math.random() * 1000); // jitter
+    } else {
+      // Non-rate-limit errors don't increase backoff
+      state.failureCount = 0;
+      state.backoffMs = 0;
+    }
     if (state.payload) {
       const stale = byId("chart-stale");
       stale.textContent = "Showing the last data received at " +
@@ -1488,7 +1511,16 @@ async function pollLive() {
     renderSignal();
     renderClock({ market: data.market });
   } catch (error) {
+    const isRateLimited = error.code === "rate_limited";
     message(error.message, "warning");
+    if (isRateLimited) {
+      state.failureCount += 1;
+      const serverRetry = error.retry_after || 0;
+      const backoff = serverRetry > 0 ? serverRetry * 1000 : Math.min(state.maxBackoffMs, 2000 * Math.pow(2, state.failureCount - 1));
+      state.backoffMs = backoff + Math.floor(Math.random() * 1000);
+      // Restart polling with new backoff interval
+      startLivePolling();
+    }
   }
 }
 
@@ -1618,10 +1650,12 @@ function startLivePolling() {
     return;
   }
 
-  const interval = pollIntervalMs(state.source);
-  if (!interval) {
+  const baseInterval = pollIntervalMs(state.source);
+  if (!baseInterval) {
     return;
   }
+  // Apply exponential backoff if there have been rate-limit failures
+  const interval = state.backoffMs > 0 ? state.backoffMs : baseInterval;
   state.liveTimer = window.setInterval(pollLive, interval);
 }
 

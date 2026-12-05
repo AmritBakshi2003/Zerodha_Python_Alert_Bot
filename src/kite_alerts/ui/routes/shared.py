@@ -118,8 +118,13 @@ def _ndjson(timeline: DemoTimeline) -> Iterator[str]:
         yield json.dumps(event, separators=(",", ":"), allow_nan=False) + "\n"
 
 
-def _error(status: int, message: str, code: str = "error") -> JSONResponse:
-    return JSONResponse({"ok": False, "code": code, "message": message}, status_code=status)
+def _error(
+    status: int, message: str, code: str = "error", retry_after: float = 0.0
+) -> JSONResponse:
+    payload: dict[str, Any] = {"ok": False, "code": code, "message": message}
+    if retry_after > 0:
+        payload["retry_after"] = retry_after
+    return JSONResponse(payload, status_code=status)
 
 
 def _practice_payload(timeline: DemoTimeline, version: str) -> dict[str, Any]:

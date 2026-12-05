@@ -112,8 +112,16 @@ class SourceError(Exception):
 class ChartError(Exception):
     """Validation or orchestration failure for a chart route."""
 
-    def __init__(self, message: str, *, status: int = 422, code: str = "invalid"):
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int = 422,
+        code: str = "invalid",
+        retry_after: float = 0.0,
+    ):
         self.message = message
         self.status = status
         self.code = code
+        self.retry_after = retry_after
         super().__init__(message)
