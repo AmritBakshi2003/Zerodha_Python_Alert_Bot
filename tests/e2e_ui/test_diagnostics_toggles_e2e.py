@@ -1,8 +1,8 @@
-"""The four Diagnostics rows start collapsed and open from their arrow button.
+"""The three Diagnostics rows start collapsed and open from their arrow button.
 
-Health strip, pipeline stages, the checklist card and the Status data panel
-each carry a local disclosure. Nothing is persisted: a reload puts every row
-back to collapsed.
+The health strip (which holds the pass/fail checklist), the pipeline stages and
+the Status data panel each carry a local disclosure. Nothing is persisted: a
+reload puts every row back to collapsed.
 """
 
 from __future__ import annotations
@@ -72,12 +72,14 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 )
                 page.wait_for_function(ready)
 
+                # The duplicate Health checklist card below Status data is gone (D7).
+                assert page.locator("#diag-reasons").count() == 0
+                assert page.locator("#diagnostics-checklist-toggle").count() == 0
+
                 health_toggle = page.locator("#diagnostics-health-toggle")
                 health_panel = page.locator("#diagnostics-health-checks")
                 pipeline_toggle = page.locator("#diagnostics-pipeline-toggle")
                 pipeline_panel = page.locator("#diagnostics-pipeline-steps")
-                checklist_toggle = page.locator("#diagnostics-checklist-toggle")
-                checklist_panel = page.locator("#diagnostics-reasons-list")
                 data_toggle = page.locator("#diagnostics-data-toggle")
                 data_panel = page.locator("#diagnostics-data-body")
 
@@ -85,7 +87,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 for toggle, panel in [
                     (health_toggle, health_panel),
                     (pipeline_toggle, pipeline_panel),
-                    (checklist_toggle, checklist_panel),
                     (data_toggle, data_panel),
                 ]:
                     assert toggle.get_attribute("aria-expanded") == "false"
@@ -122,6 +123,15 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert not health_panel.is_visible()
                 assert health_toggle.text_content().strip().startswith("Show checks")
 
+                # Keyboard works too: Enter on the focused toggle opens and closes.
+                health_toggle.focus()
+                page.keyboard.press("Enter")
+                assert health_toggle.get_attribute("aria-expanded") == "true"
+                assert health_panel.is_visible()
+                page.keyboard.press("Enter")
+                assert health_toggle.get_attribute("aria-expanded") == "false"
+                assert not health_panel.is_visible()
+
                 # The pipeline lists its four stages only when expanded.
                 pipeline_toggle.click()
                 assert pipeline_toggle.get_attribute("aria-expanded") == "true"
@@ -129,15 +139,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert page.locator("#diagnostics-pipeline-steps .diagnostics-step").count() == 4
                 pipeline_toggle.click()
                 assert not pipeline_panel.is_visible()
-
-                # Keyboard: Enter on the focused button opens the checklist.
-                checklist_toggle.focus()
-                page.keyboard.press("Enter")
-                assert checklist_toggle.get_attribute("aria-expanded") == "true"
-                assert checklist_panel.is_visible()
-                assert page.locator("#diagnostics-reasons-list .diagnostics-check").count() == 6
-                checklist_toggle.click()
-                assert not checklist_panel.is_visible()
 
                 # The Status data panel lists all eleven rows only when expanded.
                 data_toggle.click()
@@ -159,7 +160,6 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert health_toggle.get_attribute("aria-expanded") == "false"
                 assert not health_panel.is_visible()
                 assert not pipeline_panel.is_visible()
-                assert not checklist_panel.is_visible()
                 assert not data_panel.is_visible()
             finally:
                 browser.close()

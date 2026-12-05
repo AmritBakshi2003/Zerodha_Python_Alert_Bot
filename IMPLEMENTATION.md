@@ -732,6 +732,7 @@ now implemented.
 | D4 pipeline + delivery donut (read-only, bot-report based) | **DONE** (D4, `fix/diagnostics-pipeline`, PR #103) | `ui/status.py` (`notification_health`), `ui/routes/alerts.py`, `ui/static/{diagnostics.js,app.js,index.html,styles.css}`, `tests/{js/diagnostics.test.mjs,unit/{test_diagnostics_pipeline,test_diagnostics_panel}.py}` |
 | D5 collapsible Diagnostics rows (health checks, pipeline, checklist) | **DONE** (D5, `fix/diagnostics-collapsible`, PR #104) | `ui/static/{index.html,app.js,diagnostics.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,js/diagnostics.test.mjs,e2e_ui/test_diagnostics_toggles_e2e.py}` |
 | D6 collapsible Status data panel (the 11 static Diagnostics rows merged into one card) | **DONE** (D6, this branch) | `ui/static/{index.html,app.js,styles.css}`, `tests/{unit/test_diagnostics_panel.py,e2e_ui/test_diagnostics_toggles_e2e.py}` |
+| D7 remove the duplicate Health checklist card below Status data | **DONE** (D7, `fix/remove-duplicate-health-checklist`, PR #108) | `ui/static/{index.html,app.js}`, `tests/{unit/test_diagnostics_panel.py,e2e_ui/test_diagnostics_toggles_e2e.py}` |
 
 Phase assignment record (N5, per owner instruction): F18 → **P2** (merged);
 F21, F22 → **P2b** (PR #26); F23, F25 → **P3** (PR #27).
@@ -2797,15 +2798,16 @@ disclosures were added, all **collapsed on every load** (no `localStorage`):
 | --- | --- | --- |
 | Health strip | ring, verdict, checked-at, `Show checks` | every check with ✓/! **and the hint explaining each failure** |
 | Pipeline | `Pipeline`, a one-line summary (`1 error`), `Show stages` | Feed → Evaluator → Alert store → Notifier |
-| Health checklist | `Health checklist`, `Show checklist` | the same pass/fail list |
 
 Details that matter:
 
 * Real `<button aria-expanded aria-controls>` controls; the chevron rotates and
   is disabled under `prefers-reduced-motion`. Keyboard works (Enter/Space) and
   the existing `:focus-visible` ring applies.
-* The strip panel and the checklist card are rendered by the **same**
-  `renderDiagnosticsChecklist()`, so the two views cannot disagree.
+* The pass/fail checklist has a **single** renderer,
+  `renderDiagnosticsChecklist()`, and a single host: the health strip arrow. The
+  duplicate card that D5 also populated was removed in D7 (below), so there is
+  no second view that could disagree.
 * The collapsed pipeline still carries `pipelineSummary()`: the worst level wins
   (error > warning > unknown) and counts are named (`1 error · 1 warning`), so a
   closed row cannot look calm while a stage is broken.
@@ -2816,7 +2818,7 @@ Details that matter:
 * `.diagnostics-flow` gained `align-items: start`: with the stages collapsed the
   pipeline card would otherwise stretch to the delivery card's height and show a
   large empty box.
-* Collapsed rows are not remembered — a reload resets all three, as requested.
+* Collapsed rows are not remembered — a reload resets every row, as requested.
 
 **Failing-first evidence.** On the base commit the three toggle ids, the
 `hidden` panels, `pipelineSummary`, `bindDiagnosticsToggles`, the shared-renderer
@@ -2834,9 +2836,10 @@ Settings."). Expanding the pipeline listed the four stages; the checklist card
 listed the same six rows. The e2e test also clicks, presses Enter and reloads to
 prove the state resets. Zero console errors.
 
-**Known duplication (accepted).** The strip arrow and the checklist card open
-the same six-row list. The owner asked for both; if it feels redundant later,
-the checklist card can be dropped without touching the strip.
+**Known duplication (accepted, then removed).** The strip arrow and the
+checklist card opened the same six-row list; the owner asked for both at the
+time. D7 dropped the checklist card, leaving the strip arrow as the only host
+(see below).
 
 ### D6 — collapsible Status data panel (this branch)
 
@@ -2856,8 +2859,9 @@ cards that always occupied space. They are now merged into one collapsible
 Details:
 
 * The `Source freshness` chips stay as their own card above (visual, rendered
-  by `renderDiagnosticsFreshness`), and the Health checklist stays as its own
-  collapsible card from D5 — only the eleven static data rows were merged.
+  by `renderDiagnosticsFreshness`). The pass/fail Health checklist lives behind
+  the health strip arrow (D5); its duplicate card was removed in D7, so only the
+  eleven static data rows were merged here.
 * The outer card keeps the `.diagnostics-item` card treatment; the inner rows
   are flattened (no nested card borders, `border-bottom` separators only) via
   `.diagnostics-data-body .diagnostics-item`.
@@ -2878,6 +2882,36 @@ ruff/format/black/mypy/check_imports clean.
 collapsed on load; expanding Status data shows all eleven rows with live values
 (e.g. `Bot running = No`, `Worker active = Yes`, `Active sources =
 crypto_showcase`, `UI store = Available`). Zero console errors.
+
+### D7 — remove the duplicate Health checklist card (this branch)
+
+**Status: implemented on `fix/remove-duplicate-health-checklist`; PR #108.
+Dashboard-only, frontend-only, no endpoint change.**
+
+Owner request: the pass/fail Health checklist appeared twice on the Dashboard —
+once behind the health strip arrow (D5) and once as its own "Health checklist"
+card below the Status data panel. The two showed the same six rows. D7 keeps the
+canonical list under the health strip and deletes the duplicate card.
+
+Details:
+
+* `index.html`: the `#diag-reasons` card, its `#diagnostics-checklist-toggle`
+  button and the `#diagnostics-reasons-list` list are gone. The Health strip
+  still owns `#diagnostics-health-checks` (the single host).
+* `app.js`: the `reasonsList` population and the extra checklist
+  `bindDisclosure` call are removed, leaving three disclosures (health strip,
+  pipeline stages, Status data). The `renderDiagnosticsChecklist()` renderer is
+  called exactly once.
+* Nothing is persisted; every row still starts collapsed on each load.
+
+**Failing-first evidence.** On the base commit (`e51a5b8`) the removed ids
+(`#diag-reasons`, `#diagnostics-checklist-toggle`,
+`#diagnostics-reasons-list`) and the second `renderDiagnosticsChecklist()` call
+were still present. The updated unit test
+`test_health_strip_uses_one_renderer` fails there with `assert 2 == 1` (two
+renderer calls) and passes after the change; the e2e test now also asserts the
+removed ids are absent, so it fails on the base markup. Div balance stays even
+(143/143) after the deletion.
 
 ---
 

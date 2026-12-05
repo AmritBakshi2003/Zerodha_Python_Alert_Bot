@@ -1058,16 +1058,11 @@ function renderDiagnostics(data) {
   renderDiagnosticsFreshness(data);
   // Pipeline stages + delivery donut (D4)
   renderPipeline(data);
-  // Health checklist (replaces the plain reasons list), shown in the
-  // checklist card and behind the health strip arrow — one renderer, so the
-  // two views can never disagree.
+  // Health checklist (replaces the plain reasons list), shown behind the
+  // health strip arrow — one renderer, one host, so nothing can disagree.
   const stripChecks = byId("diagnostics-health-checks");
   if (stripChecks) {
     renderDiagnosticsChecklist(stripChecks, data);
-  }
-  const reasonsList = byId("diagnostics-reasons-list");
-  if (reasonsList) {
-    renderDiagnosticsChecklist(reasonsList, data);
   }
 }
 
@@ -1372,13 +1367,13 @@ function bindChartGrid() {
 
 /**
  * The three Diagnostics disclosures: health checks, pipeline stages and the
- * checklist card. All start collapsed on every load (no persistence) and only
- * flip `hidden`/`aria-expanded` locally — no request, no storage, no mutation.
+ * Status data panel. All start collapsed on every load (no persistence) and
+ * only flip `hidden`/`aria-expanded` locally — no request, no storage, no
+ * mutation.
  */
 function bindDiagnosticsToggles() {
   bindDisclosure("diagnostics-health-toggle", "diagnostics-health-checks");
   bindDisclosure("diagnostics-pipeline-toggle", "diagnostics-pipeline-steps");
-  bindDisclosure("diagnostics-checklist-toggle", "diagnostics-reasons-list");
   bindDisclosure("diagnostics-data-toggle", "diagnostics-data-body");
 }
 
