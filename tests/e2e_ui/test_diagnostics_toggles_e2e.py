@@ -157,16 +157,23 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
                 assert not delivery_panel.is_visible()
                 assert page.locator("#diagnostics-delivery-verdict").is_visible()
 
-                # The Status data panel lists all eleven rows only when expanded.
+                # The Status data panel lists all 18 rows only when expanded (11 original + 7 new).
                 data_toggle.click()
                 assert data_toggle.get_attribute("aria-expanded") == "true"
                 assert data_panel.is_visible()
                 assert data_toggle.text_content().strip().startswith("Hide status data")
                 rows = page.locator("#diagnostics-data-body .diagnostics-item")
-                assert rows.count() == 11
+                assert rows.count() == 18
                 labels = rows.locator(".diagnostics-label").all_text_contents()
                 assert "Bot running" in labels
                 assert "UI store" in labels
+                assert "UI store reason" in labels
+                assert "News store" in labels
+                assert "News store reason" in labels
+                assert "Source worker" in labels
+                assert "Worker reason" in labels
+                assert "News worker" in labels
+                assert "News worker reason" in labels
                 data_toggle.click()
                 assert not data_panel.is_visible()
 

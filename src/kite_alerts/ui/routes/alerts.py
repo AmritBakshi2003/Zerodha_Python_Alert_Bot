@@ -219,6 +219,31 @@ def alerts_router(context: UiContext) -> APIRouter:
             reasons.append("The labelled alert store is unavailable.")
         if profiles and not any(source.endswith("_model") for source in active):
             reasons.append("Prediction profiles are enabled but are not wired to a source yet.")
+
+        # Determine why stores/workers are unavailable (especially in hosted mode)
+        ui_store_available = context.ui_alert_store is not None
+        ui_store_unavailable_reason = (
+            "Hosted mode: read-only filesystem" if context.hosted and not ui_store_available else ""
+        )
+        news_store_available = context.news_store is not None
+        news_store_unavailable_reason = (
+            "Hosted mode: read-only filesystem"
+            if context.hosted and not news_store_available
+            else ""
+        )
+        worker_active = worker is not None
+        worker_unavailable_reason = (
+            "Hosted mode: no labelled alert store available"
+            if context.hosted and not worker_active
+            else ""
+        )
+        news_worker_active = context.news_worker is not None
+        news_worker_unavailable_reason = (
+            "Hosted mode: no news store available"
+            if context.hosted and not news_worker_active
+            else ""
+        )
+
         return {
             "ok": True,
             "checked_at": status.checked_at,
@@ -232,8 +257,14 @@ def alerts_router(context: UiContext) -> APIRouter:
             "notify_sources": list(notify),
             "prediction_profiles": list(profiles),
             "source_worker_active": worker_active,
+            "source_worker_unavailable_reason": worker_unavailable_reason,
             "bot_store_available": context.history.path.exists(),
-            "ui_store_available": context.ui_alert_store is not None,
+            "ui_store_available": ui_store_available,
+            "ui_store_unavailable_reason": ui_store_unavailable_reason,
+            "news_store_available": news_store_available,
+            "news_store_unavailable_reason": news_store_unavailable_reason,
+            "news_worker_active": news_worker_active,
+            "news_worker_unavailable_reason": news_worker_unavailable_reason,
             "reasons": reasons,
             # D4: the delivery donut and the pipeline's last stage. Additive and
             # read-only; ``available: false`` when the bot cannot report.

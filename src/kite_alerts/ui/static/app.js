@@ -1060,6 +1060,51 @@ function renderDiagnostics(data) {
     uiStore.classList.toggle("is-ok", data.ui_store_available);
     uiStore.classList.toggle("is-error", !data.ui_store_available);
   }
+  // UI store unavailable reason
+  const uiStoreReason = byId("diag-ui-store-reason");
+  if (uiStoreReason) {
+    uiStoreReason.textContent = data.ui_store_unavailable_reason || "";
+    uiStoreReason.classList.toggle("is-muted", !data.ui_store_unavailable_reason);
+  }
+  // News store
+  const newsStore = byId("diag-news-store");
+  if (newsStore) {
+    newsStore.textContent = data.news_store_available ? "Available" : "Unavailable";
+    newsStore.classList.toggle("is-ok", data.news_store_available);
+    newsStore.classList.toggle("is-error", !data.news_store_available);
+  }
+  // News store unavailable reason
+  const newsStoreReason = byId("diag-news-store-reason");
+  if (newsStoreReason) {
+    newsStoreReason.textContent = data.news_store_unavailable_reason || "";
+    newsStoreReason.classList.toggle("is-muted", !data.news_store_unavailable_reason);
+  }
+  // Source worker
+  const workerStatus = byId("diag-worker-status");
+  if (workerStatus) {
+    workerStatus.textContent = data.source_worker_active ? "Active" : "Inactive";
+    workerStatus.classList.toggle("is-ok", data.source_worker_active);
+    workerStatus.classList.toggle("is-error", !data.source_worker_active);
+  }
+  // Worker unavailable reason
+  const workerReason = byId("diag-worker-reason");
+  if (workerReason) {
+    workerReason.textContent = data.source_worker_unavailable_reason || "";
+    workerReason.classList.toggle("is-muted", !data.source_worker_unavailable_reason);
+  }
+  // News worker
+  const newsWorker = byId("diag-news-worker");
+  if (newsWorker) {
+    newsWorker.textContent = data.news_worker_active ? "Active" : "Inactive";
+    newsWorker.classList.toggle("is-ok", data.news_worker_active);
+    newsWorker.classList.toggle("is-error", !data.news_worker_active);
+  }
+  // News worker unavailable reason
+  const newsWorkerReason = byId("diag-news-worker-reason");
+  if (newsWorkerReason) {
+    newsWorkerReason.textContent = data.news_worker_unavailable_reason || "";
+    newsWorkerReason.classList.toggle("is-muted", !data.news_worker_unavailable_reason);
+  }
   // Health ring + verdict
   renderDiagnosticsHealth(data);
   // Source freshness chips
