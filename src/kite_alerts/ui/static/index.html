@@ -17,20 +17,15 @@
       <strong>Read-only demo</strong>
       <span id="hosted-banner-text"></span>
     </div>
-
     <div class="layout">
       <aside class="sidebar">
-        <div class="brand">
+        <div class="brand" id="brand-mark" role="button" tabindex="0" aria-label="Toggle sidebar" aria-expanded="false" tabindex="0">
           <span class="brand-mark" aria-hidden="true">KA</span>
           <div>
             <p class="brand-name">Kite Alerts</p>
             <p class="brand-note">Alerts only</p>
           </div>
-          <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="Collapse sidebar" aria-expanded="false" title="Toggle sidebar">
-            <svg class="sidebar-toggle-icon chevron" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          </button>
         </div>
-
         <nav aria-label="Pages">
           <ul class="side-nav">
             <li><a href="#/chart" data-route="chart" title="Chart"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 3 3 21"></polyline></svg><span class="nav-text">Chart</span></a></li>
@@ -83,7 +78,6 @@
               </div>
               <span class="source-badge" id="chart-badge" data-badge="DELAYED">DELAYED</span>
             </div>
-
             <div class="chart-strip" aria-label="Chart status">
               <p class="strip-item"><span class="status-dot" id="chart-bot-dot" data-state="stopped"
                 aria-hidden="true"></span><span id="chart-bot-status">Bot: checking…</span></p>
@@ -93,7 +87,6 @@
               <p class="strip-item" id="chart-alert-count">Alerts: 0</p>
               <span class="constraint-chip">Alerts only — no orders</span>
             </div>
-
             <details class="chart-alert-panel">
               <summary>Latest alerts <span class="muted small" id="chart-alert-summary"></span><span class="chart-alert-latest" id="chart-alert-latest" data-side=""></span></summary>
               <p class="muted small chart-alert-line" id="chart-alert-detail"></p>
@@ -156,7 +149,6 @@
                   <label class="check-inline"><input type="checkbox" id="chart-log"> Log scale</label>
                 </div>
               </div>
-
               <p class="chart-source-note" id="chart-source-note"></p>
 
               <details class="indicator-box" id="indicator-box">
@@ -192,7 +184,6 @@
                   <div class="skeleton skeleton-indicator" id="skeleton-volume"></div>
                 </div>
               </div>
-
               <div class="chart-freshness">
                 <p id="chart-freshness">Loading the latest candle…</p>
                 <p id="chart-checked" class="muted small"></p>
@@ -253,7 +244,6 @@
                 <p class="notice notice-quiet small" id="clock-notice" hidden></p>
               </article>
             </div>
-
             <div class="badge-legend" aria-label="Data honesty badges">
               <span>Badges used on this page:</span>
               <span class="source-badge" data-badge="DELAYED">DELAYED</span>
@@ -269,7 +259,6 @@
               <h1 id="dashboard-title">Dashboard</h1>
               <p class="page-note">Refreshes every few seconds while this page is open.</p>
             </div>
-
             <!-- Unified Bot Alerts tile: status + delivered alerts + counter -->
             <section id="bot-alerts-tile" class="bot-alerts-tile" aria-labelledby="bot-alerts-title">
               <div class="bot-alerts-header">
@@ -291,7 +280,6 @@
                   <span class="small muted" id="counts-date"></span>
                 </p>
               </div>
-
               <ul class="bot-alerts-list" id="alert-feed" aria-live="polite" aria-label="Latest bot alerts">
                 <li class="bot-alerts-empty muted small" id="feed-empty" hidden></li>
               </ul>
@@ -579,7 +567,6 @@
                 </div>
               </section>
             </div>
-
           </section>
 
             <!-- ----------------------------------------------------------- practice -->
@@ -592,7 +579,6 @@
                 No account, no internet, and nothing is saved to your alert history.
               </p>
             </div>
-
             <article class="card welcome" id="welcome" hidden>
               <div class="welcome-head">
                 <h2>New here? Three small steps</h2>
@@ -614,7 +600,6 @@
                   Play, pause and change speed. Each alert card shows which rules agreed at that candle.
                 </p>
               </div>
-
               <div class="demo-controls" role="group" aria-label="Demo playback controls">
                 <button type="button" id="demo-play" class="button">Play</button>
                 <button type="button" id="demo-pause" class="button button-quiet" disabled>Pause</button>
@@ -629,7 +614,6 @@
                 </label>
                 <span class="progress" id="demo-progress">Loading…</span>
               </div>
-
               <ul class="legend" aria-label="Chart legend">
                 <li><span class="swatch swatch-ema-fast" aria-hidden="true"></span>EMA 9</li>
                 <li><span class="swatch swatch-ema-slow" aria-hidden="true"></span>EMA 21</li>
@@ -675,7 +659,6 @@
                 This history is read-only and kept for the last two days.
               </p>
             </div>
-
             <div class="filters">
               <label for="history-symbol">Symbol
                 <select id="history-symbol">
@@ -700,7 +683,6 @@
               </label>
               <button type="button" id="history-refresh" class="button button-quiet">Refresh</button>
             </div>
-
             <div class="table-wrap">
               <table>
                 <caption>Labelled alerts, newest first (last two days)</caption>
@@ -724,7 +706,6 @@
               <span id="history-page" class="muted small"></span>
               <button type="button" id="history-next" class="button button-quiet" disabled>Next</button>
             </div>
-
             <section class="alert-insights" id="alert-insights" aria-labelledby="insights-title">
               <div class="alert-area-head">
                 <h2 class="subhead" id="insights-title">Alert History Insights</h2>
@@ -774,7 +755,6 @@
                 Secret fields are never shown again once saved.
               </p>
             </div>
-
             <p class="notice" id="settings-warning" hidden></p>
             <p class="notice notice-quiet" id="settings-applies" hidden></p>
             <p class="notice notice-quiet" id="alert-sources-note" hidden></p>
@@ -828,7 +808,6 @@
                 <span>You have unsaved changes</span>
                 <button type="button" class="button button-quiet button-small" id="unsaved-discard">Discard changes</button>
               </div>
-
               <div class="save-bar">
                 <button type="submit" id="settings-save" class="button">Save settings</button>
                 <button type="button" id="settings-check" class="button button-quiet">Check settings</button>
@@ -846,7 +825,6 @@
                   these add a phone or a team channel.
                 </p>
               </div>
-
               <div class="guide-grid">
                 <div class="guide-card">
                   <h3>Telegram</h3>
@@ -862,7 +840,6 @@
                   <p class="test-status" id="telegram-status" role="status"></p>
                   <p class="small muted">The chat id is saved automatically. If it did not stick, press Save settings.</p>
                 </div>
-
                 <div class="guide-card">
                   <h3>Slack</h3>
                   <ol class="guide-steps">
@@ -873,7 +850,6 @@
                   <p class="small muted">The URL is stored write-only and never shown again.</p>
                 </div>
               </div>
-
               <h3 class="subhead">Send a test</h3>
               <p class="muted">
                 Sends one clearly labelled TEST message through every configured channel.
@@ -897,7 +873,6 @@
                 and never automates the login.
               </p>
             </div>
-
             <article class="card connect-status" id="connect-status-card">
               <div>
                 <h2 id="connect-status">Checking your connection…</h2>
@@ -992,7 +967,6 @@
                 </details>
               </article>
             </div>
-
             <article class="panel" id="data-plan">
               <div class="panel-head">
                 <h2>What data can this account use?</h2>
@@ -1016,7 +990,6 @@
               <h1 id="help-title">Help &amp; about</h1>
               <p class="page-note">What this tool is, and what to do on your first day.</p>
             </div>
-
             <dl class="about-list">
               <dt>Version</dt>
               <dd id="about-version">…</dd>
@@ -1081,5 +1054,6 @@
     <div id="ui-tooltip" class="ui-tooltip" role="tooltip" hidden></div>
   </body>
 </html>
+
 
 

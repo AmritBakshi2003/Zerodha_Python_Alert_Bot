@@ -1579,7 +1579,7 @@ const SIDEBAR_STORAGE_KEY = "kiteAlertsSidebarCollapsed";
 
 function initSidebarToggle() {
   const sidebar = document.querySelector(".sidebar");
-  const toggle = byId("sidebar-toggle");
+  const toggle = byId("brand-mark");
   if (!sidebar || !toggle) {
     return;
   }
@@ -1645,3 +1645,4 @@ if (document.readyState === "loading") {
 } else {
   init();
 }
+
