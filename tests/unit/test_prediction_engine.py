@@ -60,6 +60,23 @@ class TestFeatureExtraction:
         assert len(features) == 12
         assert all(v == 0.0 for v in features)
 
+    def test_characterization_matches_the_pinned_baseline(self) -> None:
+        """Pin the exact vector so moving ATR/ADX cannot change the engine."""
+        assert extract_features(_frame(60)) == [
+            0.5563161538185266,
+            1.0,
+            0.5061988697577794,
+            1.0,
+            0.5,
+            0.018885741265344664,
+            0.5,
+            0.5239594318334667,
+            0.5590000000000002,
+            0.1638888888888889,
+            0.5,
+            0.5,
+        ]
+
 
 class TestEodGrading:
     def test_grade_eod_writes_eod_atr_multiple(self, tmp_path: Path, monkeypatch) -> None:

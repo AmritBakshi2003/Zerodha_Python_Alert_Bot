@@ -31,6 +31,10 @@ from ...core.calendar import TradingCalendar, calendar_from_config
 from ...core.clock import IST, SystemClock, to_ist
 from ...indicators import ema, macd, opening_range, rsi
 from ...strategy.evaluator import evaluate
+from .projection import (
+    ProjectionInputs,
+    build_projection,
+)
 from .sources import (
     INTERVALS,
     TIMEFRAMES,
@@ -859,6 +863,73 @@ class ChartService:
             self._write_extras(extras)
             self._watch_cache = None
         return self.watchlist(source_id)
+
+    def projection(
+        self,
+        source_id: str,
+        symbol: str,
+        interval: str | int = "5m",
+        *,
+        outcomes: tuple[int, ...] = (),
+    ) -> dict[str, Any]:
+        """The Tier-0 end-of-day volatility range for one chart symbol."""
+        source = self.resolve_source(source_id)
+        timeframe = self.validate_interval(interval)
+        settings = self.settings_provider()
+        now = self.clock.now()
+        calendar = self._calendar(settings)
+        if not source.session_based:
+            return build_projection(
+                ProjectionInputs(
+                    candles=(),
+                    calendar=calendar,
+                    now=now,
+                    session_based=False,
+                )
+            )
+        if not source.enabled:
+            disabled = self.source_info(source.id)
+            detail = f"{disabled.label} is not available right now."
+            if disabled.reason or disabled.notice:
+                detail = f"{detail} {disabled.reason or disabled.notice}"
+            raise ChartError(detail, status=422, code="source_disabled")
+
+        info, series = self._series(
+            source, symbol, timeframe.bar_minutes, settings, timeframe=timeframe
+        )
+        clean, _ = filter_candle_sanity(series.candles)
+        benchmark_return = self._benchmark_return(source, info.symbol, settings)
+        return build_projection(
+            ProjectionInputs(
+                candles=clean,
+                calendar=calendar,
+                now=now,
+                session_based=True,
+                stale=series.stale,
+                stale_note=series.message,
+                benchmark_return=benchmark_return,
+                outcomes=outcomes,
+            )
+        )
+
+    def _benchmark_return(
+        self,
+        source: ChartSource,
+        symbol: str,
+        settings: Settings | None,
+    ) -> float | None:
+        """Today's NIFTY return as a fraction, or ``None`` when unavailable."""
+        if source.id not in ("nse_live", "nse_delayed") or symbol == "NSE:NIFTY 50":
+            return None
+        try:
+            series = source.fetch("NSE:NIFTY 50", 5, settings)
+            benchmark, _ = filter_candle_sanity(series.candles)
+            change = change_percent_detail(benchmark)
+            if change.value is None:
+                return None
+            return float(change.value) / 100.0
+        except Exception:
+            return None
 
     def watchlist(self, source_id: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)
