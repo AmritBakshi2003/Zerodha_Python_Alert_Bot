@@ -149,6 +149,44 @@ def chart_router(context: UiContext) -> APIRouter:
         except ChartError as exc:
             return chart_failure(exc)
 
+    @router.get("/api/chart/grid-eod")
+    def chart_grid_eod(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+        interval: Annotated[str, Query(max_length=8)] = "5m",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        try:
+            return JSONResponse(context.chart.grid_eod(source, interval=interval))
+        except ChartError as exc:
+            return chart_failure(exc)
+
+    @router.get("/api/chart/insights")
+    def chart_insights(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+        symbol: Annotated[str, Query(max_length=80)] = "NSE:RELIANCE",
+        sector: Annotated[str, Query(max_length=40)] = "",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        resolved = context.resolve_alert_source(source)
+        store = context.ui_alert_store
+        rows = store.chart_alerts(resolved, symbol, limit=200) if store is not None else []
+        history_report = context.history.alert_insights() if context.history is not None else {}
+        try:
+            return JSONResponse(
+                context.chart.insights(
+                    source,
+                    symbol,
+                    sector=sector,
+                    news_store=context.news_store,
+                    alert_rows=rows,
+                    history_report=history_report,
+                )
+            )
+        except ChartError as exc:
+            return chart_failure(exc)
+
     @router.get("/api/chart/watchlist")
     def chart_watchlist(
         source: Annotated[str, Query(max_length=32)] = "nse_delayed",

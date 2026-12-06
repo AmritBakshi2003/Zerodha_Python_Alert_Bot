@@ -30,7 +30,9 @@ from ...config.settings import Settings, StrategyParams
 from ...core.calendar import TradingCalendar, calendar_from_config
 from ...core.clock import IST, SystemClock, to_ist
 from ...indicators import ema, macd, opening_range, rsi
+from ...prediction.engine import calculate_atr_normalized_target
 from ...strategy.evaluator import evaluate
+from .insights import build_insights
 from .projection import (
     ProjectionInputs,
     build_projection,
@@ -1033,6 +1035,127 @@ class ChartService:
                 tile["reason"] = "Not available right now."
             tiles.append(tile)
         return tiles
+
+    def grid_eod(self, source_id: str, interval: str | int = "5m") -> dict[str, Any]:
+        """Up to six watchlist cards with today's path and the Tier-0 range."""
+        watch = self.watchlist(source_id)
+        cards: list[dict[str, Any]] = []
+        for item in watch["items"][:6]:
+            card: dict[str, Any] = {
+                "symbol": item["symbol"],
+                "label": item.get("label", item["symbol"]),
+                "change_pct": item.get("change_pct"),
+                "sparkline": list(item.get("sparkline") or []),
+                "current": item.get("last"),
+                "state": "unavailable",
+                "degraded_reason": item.get("reason", ""),
+                "ranges": None,
+                "delta_atr_multiple": None,
+                "tier": None,
+            }
+            if not item.get("supported") or item.get("last") is None:
+                cards.append(card)
+                continue
+            try:
+                projection = self.projection(source_id, item["symbol"], interval=interval)
+            except ChartError as exc:
+                card["degraded_reason"] = exc.message
+                cards.append(card)
+                continue
+            ranges = projection.get("ranges")
+            guardrails = projection.get("guardrails") or {}
+            atr = guardrails.get("atr")
+            delta = None
+            if ranges and atr:
+                middle = (ranges["80"]["low"] + ranges["80"]["high"]) / 2.0
+                if float(atr) > 0:
+                    delta = calculate_atr_normalized_target(
+                        float(projection.get("current") or 0.0),
+                        middle,
+                        float(atr),
+                        round(float(ranges.get("remaining_minutes", 0.0))),
+                    )
+            card.update(
+                {
+                    "current": projection.get("current"),
+                    "ranges": ranges,
+                    "delta_atr_multiple": None if delta is None else round(delta, 3),
+                    "state": projection.get("state", "unavailable"),
+                    "degraded_reason": projection.get("degraded_reason", ""),
+                    "tier": projection.get("tier"),
+                    "tier_id": projection.get("tier_id"),
+                    "data_age_seconds": projection.get("data_age_seconds"),
+                    "calibration": projection.get("calibration"),
+                }
+            )
+            cards.append(card)
+        return {
+            "ok": True,
+            "source": watch.get("source"),
+            "badge": watch.get("badge"),
+            "as_of": self.clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "tier": next((card["tier"] for card in cards if card.get("tier")), None),
+            "notice": "estimate, not advice",
+            "sample_size": len(cards),
+            "state": "ok" if any(card.get("ranges") for card in cards) else "insufficient_data",
+            "degraded_reason": "",
+            "cards": cards,
+        }
+
+    def insights(
+        self,
+        source_id: str,
+        symbol: str,
+        *,
+        sector: str = "",
+        news_store: Any = None,
+        alert_rows: list[dict[str, Any]] | None = None,
+        history_report: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """At most three deterministic insights with evidence arrays."""
+        payload = self.candles(source_id, symbol, interval="5m", limit=300)
+        sector_row: dict[str, Any] | None = None
+        if sector:
+            try:
+                board = self.sectors(source_id, news_store=news_store)
+            except ChartError:
+                board = {}
+            needle = sector.strip().lower()
+            for row in board.get("sectors", []):
+                if needle in {str(row.get("id", "")).lower(), str(row.get("name", "")).lower()}:
+                    sector_row = row
+                    break
+        news: list[dict[str, Any]] = []
+        if news_store is not None:
+            base = symbol.split(":")[-1].lower()
+            try:
+                recent = list(news_store.recent(limit=100))
+            except Exception:
+                recent = []
+            for item in recent:
+                tickers = {str(value).lower() for value in item.get("matched_tickers") or []}
+                if base in tickers:
+                    news.append(item)
+        win_rate: dict[str, Any] | None = None
+        for row in (history_report or {}).get("symbol_insights", []):
+            if row.get("symbol") == symbol:
+                win_rate = row
+                break
+        today = self.clock.now().astimezone(IST).date().isoformat()
+        alert_count = sum(1 for row in alert_rows or [] if str(row.get("ts", "")).startswith(today))
+        return build_insights(
+            {
+                "symbol": symbol,
+                "signal": payload.get("signal"),
+                "market": payload.get("market"),
+                "freshness": payload.get("freshness"),
+                "alert_count": alert_count,
+                "win_rate": win_rate,
+                "sector": sector_row,
+                "news": news,
+                "as_of": self.clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        )
 
     def watchlist(self, source_id: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)

@@ -31,6 +31,7 @@ import pandas as pd
 from ...core.calendar import TradingCalendar
 from ...core.clock import IST, to_ist
 from ...indicators import adx as adx_value
+from ...indicators import atr as atr_value
 from ...indicators import ema
 from ...prediction.engine import (
     calculate_benchmark_relative_strength,
@@ -243,6 +244,7 @@ def _guardrails(
     threshold = consecutive_loss_circuit_breaker(list(outcomes), 0.5)
     return {
         "adx": adx,
+        "atr": round(float(atr_value(frame["high"], frame["low"], frame["close"])), 4),
         "regime": regime,
         "alpha": alpha,
         "hour_alignment_pct": alignment,
