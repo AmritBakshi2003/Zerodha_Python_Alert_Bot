@@ -148,6 +148,36 @@ body.is-hosted #watchlist-status {
 }
 .sidebar.collapsed .side-nav a {
   padding: 0.5rem;
+  border-radius: 8px;
+}
+.sidebar.collapsed .side-nav a:hover {
+  background: var(--chip);
+}
+.sidebar.collapsed .side-nav a:hover .nav-icon {
+  color: var(--accent);
+  transform: scale(1.1);
+}
+.sidebar.collapsed .side-nav a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Tooltip for collapsed mode */
+.sidebar.collapsed .side-nav a[title]:hover::after {
+  content: attr(title);
+  position: fixed;
+  left: 72px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  z-index: 1000;
+  pointer-events: none;
 }
 
 .brand { display: flex; align-items: center; gap: 0.65rem; padding: 0 0.35rem; position: relative; }
@@ -181,13 +211,28 @@ body.is-hosted #watchlist-status {
 
 .nav-icon {
   flex-shrink: 0;
+  width: 18px;
+  height: 18px;
   margin-right: 0.5rem;
   color: var(--muted);
+  transition: color 0.15s ease, transform 0.15s ease;
 }
 .side-nav a {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  padding: 0.48rem 0.7rem;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--text);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.side-nav a:hover {
+  background: var(--chip);
+  color: var(--text);
+}
+.side-nav a:hover .nav-icon {
+  color: var(--accent);
 }
 .brand-mark {
   display: grid;
