@@ -147,6 +147,77 @@ class TestPageContent:
             assert phrase.lower() in help_page.lower()
 
 
+class TestSidebarCollapse:
+    """Sidebar collapses to icon-only on toggle; state persisted in localStorage."""
+
+    def test_sidebar_toggle_button_exists(self) -> None:
+        """Sidebar has a toggle button with an arrow icon."""
+        text = html()
+        assert 'id="sidebar-toggle"' in text
+        assert "aria-label" in text
+        # Button should contain an arrow icon (chevron)
+        toggle_section = text.split('id="sidebar-toggle"', 1)[1][:200]
+        assert "<svg" in toggle_section or "chevron" in toggle_section.lower()
+
+    def test_nav_links_have_icons_and_text_spans(self) -> None:
+        """Each nav link contains an SVG icon and a text span."""
+        text = html()
+        for route in ROUTES:
+            link_section = text.split(f'data-route="{route}"', 1)[1].split("</a>", 1)[0]
+            # Each link should have an SVG icon
+            assert "<svg" in link_section, f"Route {route} missing icon"
+            # Link text should be wrapped in a span for hiding in collapsed mode
+            assert 'class="nav-text"' in link_section, f"Route {route} missing nav-text span"
+
+    def test_brand_has_toggle_button_near_it(self) -> None:
+        """The brand area contains the sidebar toggle button."""
+        text = html()
+        brand_start = text.find('class="brand"')
+        assert brand_start >= 0
+        # Start depth at 1 because we're inside the opening <div class="brand">
+        depth = 1
+        for i, _ch in enumerate(text[brand_start:]):
+            substr5 = text[brand_start + i : brand_start + i + 5]
+            substr11 = text[brand_start + i : brand_start + i + 11]
+            if substr5 == "<div>" or substr11 == '<div class="':
+                depth += 1
+            elif text[brand_start + i : brand_start + i + 6] == "</div>":
+                depth -= 1
+                if depth == 0:
+                    brand_section = text[brand_start : brand_start + i + 6]
+                    break
+        else:
+            brand_section = text[brand_start:]
+        assert 'id="sidebar-toggle"' in brand_section
+
+    def test_css_has_collapsed_sidebar_rule(self) -> None:
+        """CSS defines the collapsed sidebar state."""
+        css = module("styles.css")
+        assert ".sidebar.collapsed" in css
+        assert "width" in css.split(".sidebar.collapsed", 1)[1].split("}", 1)[0]
+
+    def test_css_hides_nav_text_when_collapsed(self) -> None:
+        """CSS hides nav-text spans when sidebar is collapsed."""
+        css = module("styles.css")
+        # Search entire CSS for the collapsed nav-text rule
+        assert ".sidebar.collapsed .nav-text" in css
+        assert "display: none" in css
+
+    def test_js_has_sidebar_toggle_logic(self) -> None:
+        """app.js has the sidebar toggle logic with localStorage persistence."""
+        js = module("app.js")
+        assert "sidebar-toggle" in js or "sidebarToggle" in js
+        assert "localStorage" in js
+        assert "collapsed" in js
+
+    def test_toggle_button_has_chevron_icon(self) -> None:
+        """The toggle button contains a chevron SVG arrow."""
+        html_text = html()
+        toggle_section = html_text.split('id="sidebar-toggle"', 1)[1].split("</button>", 1)[0]
+        assert "<svg" in toggle_section
+        assert "chevron" in toggle_section.lower() or "arrow" in toggle_section.lower()
+
+
 class TestStaticHygiene:
     def test_modules_are_served_and_imported(self) -> None:
         app = module("app.js")
