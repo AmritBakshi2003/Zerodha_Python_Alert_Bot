@@ -1573,11 +1573,39 @@ function renderInsights(data) {
   });
 }
 
+/* ------------------------------------------------------ sidebar collapse */
+
+const SIDEBAR_STORAGE_KEY = "kiteAlertsSidebarCollapsed";
+
+function initSidebarToggle() {
+  const sidebar = document.querySelector(".sidebar");
+  const toggle = byId("sidebar-toggle");
+  if (!sidebar || !toggle) {
+    return;
+  }
+
+  // Read saved state
+  const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+  if (saved === "true") {
+    sidebar.classList.add("collapsed");
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.setAttribute("aria-label", "Expand sidebar");
+  }
+
+  toggle.addEventListener("click", function () {
+    const isCollapsed = sidebar.classList.toggle("collapsed");
+    toggle.setAttribute("aria-expanded", isCollapsed ? "true" : "false");
+    toggle.setAttribute("aria-label", isCollapsed ? "Expand sidebar" : "Collapse sidebar");
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, isCollapsed ? "true" : "false");
+  });
+}
+
 /* --------------------------------------------------------------------- init */
 
 function init() {
   newsCache = cachedNews(newsRegion);
   startConnectionChipRotation();
+  initSidebarToggle();
   bindHistoryControls();
   bindNewsTabs();
   bindDiagnosticsToggles();

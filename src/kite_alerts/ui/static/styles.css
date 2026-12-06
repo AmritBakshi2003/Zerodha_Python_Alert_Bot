@@ -123,9 +123,72 @@ body.is-hosted #watchlist-status {
   padding: 1.2rem 0.9rem 1rem;
   background: var(--panel);
   border-right: 1px solid var(--border);
+  transition: width 0.2s ease, padding 0.2s ease;
+}
+.sidebar.collapsed {
+  width: 64px;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+.sidebar.collapsed .brand-name,
+.sidebar.collapsed .brand-note,
+.sidebar.collapsed .nav-text,
+.sidebar.collapsed .side-foot {
+  display: none;
+}
+.sidebar.collapsed .brand {
+  justify-content: center;
+  padding: 0;
+}
+.sidebar.collapsed .sidebar-toggle {
+  margin: 0 auto;
+}
+.sidebar.collapsed .side-nav {
+  justify-content: center;
+}
+.sidebar.collapsed .side-nav a {
+  padding: 0.5rem;
 }
 
-.brand { display: flex; align-items: center; gap: 0.65rem; padding: 0 0.35rem; }
+.brand { display: flex; align-items: center; gap: 0.65rem; padding: 0 0.35rem; position: relative; }
+
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.2s ease;
+}
+.sidebar-toggle:hover {
+  background: var(--chip);
+  color: var(--text);
+}
+.sidebar-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sidebar.collapsed .sidebar-toggle {
+  transform: rotate(180deg);
+}
+
+.nav-icon {
+  flex-shrink: 0;
+  margin-right: 0.5rem;
+  color: var(--muted);
+}
+.side-nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .brand-mark {
   display: grid;
   place-items: center;
@@ -1457,6 +1520,29 @@ code {
     border-bottom: 1px solid var(--border);
     padding: 0.8rem 1rem;
     gap: 0.7rem;
+  }
+  .sidebar.collapsed {
+    width: auto;
+    padding: 0.8rem 1rem;
+  }
+  .sidebar.collapsed .brand-name,
+  .sidebar.collapsed .brand-note,
+  .sidebar.collapsed .nav-text,
+  .sidebar.collapsed .side-foot {
+    display: inline;
+  }
+  .sidebar.collapsed .brand {
+    justify-content: flex-start;
+    padding: 0;
+  }
+  .sidebar.collapsed .sidebar-toggle {
+    margin: 0;
+  }
+  .sidebar.collapsed .side-nav {
+    justify-content: flex-start;
+  }
+  .sidebar.collapsed .side-nav a {
+    padding: 0.35rem 0.6rem;
   }
   .side-nav { display: flex; flex-wrap: wrap; gap: 0.15rem; }
   .side-nav a { padding: 0.35rem 0.6rem; }
