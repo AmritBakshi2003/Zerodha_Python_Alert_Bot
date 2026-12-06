@@ -151,13 +151,16 @@ class TestSidebarCollapse:
     """Sidebar collapses to icon-only on toggle; state persisted in localStorage."""
 
     def test_sidebar_toggle_button_exists(self) -> None:
-        """Sidebar has a toggle button with an arrow icon."""
+        """The KA brand logo is the sidebar toggle and is exposed as a button."""
         text = html()
-        assert 'id="sidebar-toggle"' in text
+        assert 'id="brand-mark"' in text
+        assert 'role="button"' in text
         assert "aria-label" in text
-        # Button should contain an arrow icon (chevron)
-        toggle_section = text.split('id="sidebar-toggle"', 1)[1][:200]
-        assert "<svg" in toggle_section or "chevron" in toggle_section.lower()
+        assert "aria-expanded" in text
+        assert 'tabindex="0"' in text
+        # The toggle should live inside the brand block.
+        brand_section = text.split('class="brand"', 1)[1][:400]
+        assert 'id="brand-mark"' in brand_section
 
     def test_nav_links_have_icons_and_text_spans(self) -> None:
         """Each nav link contains an SVG icon and a text span."""
@@ -170,7 +173,7 @@ class TestSidebarCollapse:
             assert 'class="nav-text"' in link_section, f"Route {route} missing nav-text span"
 
     def test_brand_has_toggle_button_near_it(self) -> None:
-        """The brand area contains the sidebar toggle button."""
+        """The brand block itself is the sidebar toggle button."""
         text = html()
         brand_start = text.find('class="brand"')
         assert brand_start >= 0
@@ -188,7 +191,9 @@ class TestSidebarCollapse:
                     break
         else:
             brand_section = text[brand_start:]
-        assert 'id="sidebar-toggle"' in brand_section
+        # The brand element carries the toggle id and accessible state.
+        assert 'id="brand-mark"' in brand_section
+        assert "aria-expanded" in brand_section
 
     def test_css_has_collapsed_sidebar_rule(self) -> None:
         """CSS defines the collapsed sidebar state."""
@@ -204,18 +209,24 @@ class TestSidebarCollapse:
         assert "display: none" in css
 
     def test_js_has_sidebar_toggle_logic(self) -> None:
-        """app.js has the sidebar toggle logic with localStorage persistence."""
+        """app.js wires the brand logo to the collapse state and localStorage."""
         js = module("app.js")
-        assert "sidebar-toggle" in js or "sidebarToggle" in js
+        assert "brand-mark" in js
         assert "localStorage" in js
         assert "collapsed" in js
+        # The grid column width must follow the collapse state.
+        assert 'setProperty("--sidebar"' in js
 
-    def test_toggle_button_has_chevron_icon(self) -> None:
-        """The toggle button contains a chevron SVG arrow."""
-        html_text = html()
-        toggle_section = html_text.split('id="sidebar-toggle"', 1)[1].split("</button>", 1)[0]
-        assert "<svg" in toggle_section
-        assert "chevron" in toggle_section.lower() or "arrow" in toggle_section.lower()
+    def test_toggle_is_keyboard_accessible_and_updates_grid_width(self) -> None:
+        """The brand toggle responds to Enter/Space and resizes the grid column."""
+        js = module("app.js")
+        init = js.split("function initSidebarToggle", 1)[1].split("\nfunction ", 1)[0]
+        assert 'addEventListener("click"' in init
+        assert 'addEventListener("keydown"' in init
+        assert 'event.key === "Enter"' in init
+        assert 'event.key === " "' in init
+        assert '"64px"' in init
+        assert '"250px"' in init
 
 
 class TestStaticHygiene:
