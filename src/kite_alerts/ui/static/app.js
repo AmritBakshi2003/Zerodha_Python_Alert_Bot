@@ -1573,11 +1573,49 @@ function renderInsights(data) {
   });
 }
 
+/* ------------------------------------------------------ sidebar collapse */
+
+const SIDEBAR_STORAGE_KEY = "kiteAlertsSidebarCollapsed";
+
+function initSidebarToggle() {
+  const sidebar = document.querySelector(".sidebar");
+  const toggle = byId("brand-mark");
+  if (!sidebar || !toggle) {
+    return;
+  }
+
+  function applyCollapsed(isCollapsed) {
+    sidebar.classList.toggle("collapsed", isCollapsed);
+    // aria-expanded describes the sidebar: true when labels are visible.
+    toggle.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+    toggle.setAttribute("aria-label", isCollapsed ? "Expand sidebar" : "Collapse sidebar");
+    // Keep the grid column width in sync so the content column expands.
+    document.documentElement.style.setProperty("--sidebar", isCollapsed ? "64px" : "250px");
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, isCollapsed ? "true" : "false");
+  }
+
+  // Restore the saved state on load.
+  applyCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true");
+
+  function flip() {
+    applyCollapsed(!sidebar.classList.contains("collapsed"));
+  }
+
+  toggle.addEventListener("click", flip);
+  toggle.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      flip();
+    }
+  });
+}
+
 /* --------------------------------------------------------------------- init */
 
 function init() {
   newsCache = cachedNews(newsRegion);
   startConnectionChipRotation();
+  initSidebarToggle();
   bindHistoryControls();
   bindNewsTabs();
   bindDiagnosticsToggles();

@@ -147,6 +147,88 @@ class TestPageContent:
             assert phrase.lower() in help_page.lower()
 
 
+class TestSidebarCollapse:
+    """Sidebar collapses to icon-only on toggle; state persisted in localStorage."""
+
+    def test_sidebar_toggle_button_exists(self) -> None:
+        """The KA brand logo is the sidebar toggle and is exposed as a button."""
+        text = html()
+        assert 'id="brand-mark"' in text
+        assert 'role="button"' in text
+        assert "aria-label" in text
+        assert "aria-expanded" in text
+        assert 'tabindex="0"' in text
+        # The toggle should live inside the brand block.
+        brand_section = text.split('class="brand"', 1)[1][:400]
+        assert 'id="brand-mark"' in brand_section
+
+    def test_nav_links_have_icons_and_text_spans(self) -> None:
+        """Each nav link contains an SVG icon and a text span."""
+        text = html()
+        for route in ROUTES:
+            link_section = text.split(f'data-route="{route}"', 1)[1].split("</a>", 1)[0]
+            # Each link should have an SVG icon
+            assert "<svg" in link_section, f"Route {route} missing icon"
+            # Link text should be wrapped in a span for hiding in collapsed mode
+            assert 'class="nav-text"' in link_section, f"Route {route} missing nav-text span"
+
+    def test_brand_has_toggle_button_near_it(self) -> None:
+        """The brand block itself is the sidebar toggle button."""
+        text = html()
+        brand_start = text.find('class="brand"')
+        assert brand_start >= 0
+        # Start depth at 1 because we're inside the opening <div class="brand">
+        depth = 1
+        for i, _ch in enumerate(text[brand_start:]):
+            substr5 = text[brand_start + i : brand_start + i + 5]
+            substr11 = text[brand_start + i : brand_start + i + 11]
+            if substr5 == "<div>" or substr11 == '<div class="':
+                depth += 1
+            elif text[brand_start + i : brand_start + i + 6] == "</div>":
+                depth -= 1
+                if depth == 0:
+                    brand_section = text[brand_start : brand_start + i + 6]
+                    break
+        else:
+            brand_section = text[brand_start:]
+        # The brand element carries the toggle id and accessible state.
+        assert 'id="brand-mark"' in brand_section
+        assert "aria-expanded" in brand_section
+
+    def test_css_has_collapsed_sidebar_rule(self) -> None:
+        """CSS defines the collapsed sidebar state."""
+        css = module("styles.css")
+        assert ".sidebar.collapsed" in css
+        assert "width" in css.split(".sidebar.collapsed", 1)[1].split("}", 1)[0]
+
+    def test_css_hides_nav_text_when_collapsed(self) -> None:
+        """CSS hides nav-text spans when sidebar is collapsed."""
+        css = module("styles.css")
+        # Search entire CSS for the collapsed nav-text rule
+        assert ".sidebar.collapsed .nav-text" in css
+        assert "display: none" in css
+
+    def test_js_has_sidebar_toggle_logic(self) -> None:
+        """app.js wires the brand logo to the collapse state and localStorage."""
+        js = module("app.js")
+        assert "brand-mark" in js
+        assert "localStorage" in js
+        assert "collapsed" in js
+        # The grid column width must follow the collapse state.
+        assert 'setProperty("--sidebar"' in js
+
+    def test_toggle_is_keyboard_accessible_and_updates_grid_width(self) -> None:
+        """The brand toggle responds to Enter/Space and resizes the grid column."""
+        js = module("app.js")
+        init = js.split("function initSidebarToggle", 1)[1].split("\nfunction ", 1)[0]
+        assert 'addEventListener("click"' in init
+        assert 'addEventListener("keydown"' in init
+        assert 'event.key === "Enter"' in init
+        assert 'event.key === " "' in init
+        assert '"64px"' in init
+        assert '"250px"' in init
+
+
 class TestStaticHygiene:
     def test_modules_are_served_and_imported(self) -> None:
         app = module("app.js")
