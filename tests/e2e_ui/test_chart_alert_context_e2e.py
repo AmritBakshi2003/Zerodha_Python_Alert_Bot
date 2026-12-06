@@ -98,11 +98,27 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
                 page.goto(f"http://127.0.0.1:{port}/#/chart", wait_until="load")
                 page.locator("#chart-source").wait_for(state="visible")
 
+                # Wait for the chart JS to finish loading and populate symbol options.
+                page.wait_for_function(
+                    "() => document.querySelectorAll('#chart-symbol option').length > 1"
+                )
+
                 def summary(source: str, symbol: str) -> str:
                     page.locator("#chart-source").select_option(source)
-                    page.wait_for_timeout(300)
-                    page.locator("#chart-symbol").select_option(symbol)
-                    page.wait_for_timeout(700)
+                    # Wait for the new source's symbols to load into the selector.
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#chart-symbol option').length > 1"
+                    )
+                    # Wait for the alert API response triggered by the symbol change.
+                    with page.expect_response("**/api/chart/alerts*"):
+                        page.locator("#chart-symbol").select_option(symbol)
+                    # Wait for the summary to render after the response.
+                    page.wait_for_function(
+                        "() => (document.getElementById('chart-alert-summary')?.textContent || '')"
+                        ".includes('alert today') || "
+                        "(document.getElementById('chart-alert-summary')?.textContent || '')"
+                        ".includes('No alerts')"
+                    )
                     return (page.locator("#chart-alert-summary").text_content() or "").strip()
 
                 nse = summary("nse_delayed", "NSE:TITAN")
@@ -129,7 +145,19 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
                 playwright.stop()
         finally:
             server.should_exit = True
-            thread.join(timeout=5.0)
+            thread.join(timeout=10.0)
+            # Wait for the server port to fully close before closing stores,
+            # so in-flight requests can't hit a closed database.
+            _deadline = time.monotonic() + 10.0
+            while time.monotonic() < _deadline:
+                try:
+                    _sock = socket.create_connection(("127.0.0.1", port), timeout=0.3)
+                    _sock.close()
+                    time.sleep(0.05)
+                except OSError:
+                    break
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()
@@ -192,11 +220,17 @@ def test_toggle_state_survives_a_browser_reload(monkeypatch: pytest.MonkeyPatch)
                     page.wait_for_timeout(400)
 
                 wait_for_chart_init()
-                button.click()
-                page.wait_for_function(
-                    "() => document.getElementById('chart-alert-enable')"
-                    ".textContent.trim() === 'Disable alerts for this chart'"
-                )
+                # Wait for the POST to /api/alerts/sources to complete
+                with page.expect_response(
+                    lambda r: r.url.endswith("/api/alerts/sources") and r.request.method == "POST"
+                ) as response_info:
+                    button.click()
+                    page.wait_for_function(
+                        "() => document.getElementById('chart-alert-enable')"
+                        ".textContent.trim() === 'Disable alerts for this chart'"
+                    )
+                response = response_info.value
+                assert response.ok, f"POST /api/alerts/sources failed with {response.status()}"
                 assert context.alert_pairs() == ["nse_delayed:NSE:TITAN"]
                 # Bell icon visible when alerts enabled
                 bell = page.locator("#chart-alert-icon")
@@ -243,7 +277,19 @@ def test_toggle_state_survives_a_browser_reload(monkeypatch: pytest.MonkeyPatch)
                 playwright.stop()
         finally:
             server.should_exit = True
-            thread.join(timeout=5.0)
+            thread.join(timeout=10.0)
+            # Wait for the server port to fully close before closing stores,
+            # so in-flight requests can't hit a closed database.
+            _deadline = time.monotonic() + 10.0
+            while time.monotonic() < _deadline:
+                try:
+                    _sock = socket.create_connection(("127.0.0.1", port), timeout=0.3)
+                    _sock.close()
+                    time.sleep(0.05)
+                except OSError:
+                    break
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()

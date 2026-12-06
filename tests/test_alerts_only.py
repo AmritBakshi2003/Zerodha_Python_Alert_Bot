@@ -215,3 +215,17 @@ def test_c4_live_feed_and_simulator_are_scanned_and_alerts_isolated() -> None:
         assert "alert_store" not in text
         assert "notifiers" not in text
         assert "send_alert" not in text
+
+
+def test_c5_chart_zone_files_are_scanned() -> None:
+    """The new chart zone's Python, JS and help JSON are all in the guard."""
+    root = Path(kite_alerts.__file__).parent / "ui"
+    chart_files = {path.name for path in (root / "chart").glob("*.py")}
+    assert {"projection.py", "sectors.py", "insights.py"} <= chart_files
+    names = {path.name for path in ui_asset_files()}
+    assert {"chart_zone.js", "chart_zone_model.js", "chart-zone.json"} <= names
+    # The help registry is inert JSON; nothing in it may name an order API.
+    for name in _FORBIDDEN:
+        assert name not in (root / "static" / "help" / "chart-zone.json").read_text(
+            encoding="utf-8"
+        )

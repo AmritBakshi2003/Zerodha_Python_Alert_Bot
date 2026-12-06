@@ -7,6 +7,8 @@ so their known-value tests do not need a network or a clock.
 from __future__ import annotations
 
 import datetime as dt
+import math
+from dataclasses import dataclass
 
 import pandas as pd
 
@@ -167,18 +169,117 @@ def heikin_ashi(candles: tuple[Candle, ...] | list[Candle]) -> tuple[dict[str, f
     return tuple(rows)
 
 
-def change_percent(candles: tuple[Candle, ...]) -> float | None:
-    """Change from the first close of the latest session to the last close."""
-    if len(candles) < 2:
+@dataclass(frozen=True, slots=True)
+class ChangePercent:
+    """A day's change plus whether the base was only the session open."""
+
+    value: float | None
+    approx: bool = False
+
+
+def _session_date(candle: Candle) -> dt.date:
+    return dt.datetime.fromtimestamp(candle.time, tz=IST).date()
+
+
+def previous_session_close(
+    candles: tuple[Candle, ...] | list[Candle],
+    *,
+    before: dt.date | None = None,
+) -> float | None:
+    """Last close of the most recent session before ``before`` (or the last one)."""
+    if not candles:
         return None
+    cutoff = before or _session_date(candles[-1])
+    previous: Candle | None = None
+    for candle in candles:
+        if _session_date(candle) < cutoff:
+            previous = candle
+    if previous is None:
+        return None
+    return previous.close
+
+
+def change_percent_detail(
+    candles: tuple[Candle, ...] | list[Candle],
+    *,
+    previous_close: float | None = None,
+) -> ChangePercent:
+    """Change vs the previous session close, with an explicit ``approx`` fallback.
+
+    The previous close can come from the same series (the normal case) or from a
+    separately fetched daily series. Only when neither exists do we fall back to
+    the latest session's open and mark the result approximate.
+    """
+    if not candles:
+        return ChangePercent(None)
     last = candles[-1]
-    latest_day = dt.datetime.fromtimestamp(last.time, tz=IST).date()
-    session = [
-        candle
-        for candle in candles
-        if dt.datetime.fromtimestamp(candle.time, tz=IST).date() == latest_day
-    ]
-    base = session[0].close if session else candles[0].close
-    if base == 0:
-        return None
-    return (last.close - base) / base * 100.0
+    base = previous_session_close(candles)
+    approx = False
+    if base is None or not math.isfinite(base) or base <= 0:
+        if previous_close is not None and math.isfinite(previous_close) and previous_close > 0:
+            base = previous_close
+        else:
+            latest_day = _session_date(last)
+            session = [candle for candle in candles if _session_date(candle) == latest_day]
+            base = session[0].open if session else None
+            approx = True
+    if base is None or not math.isfinite(base) or base <= 0 or not math.isfinite(last.close):
+        return ChangePercent(None, approx)
+    return ChangePercent((last.close - base) / base * 100.0, approx)
+
+
+def change_percent(
+    candles: tuple[Candle, ...] | list[Candle],
+    *,
+    previous_close: float | None = None,
+) -> float | None:
+    """Change from the previous session close to the last close."""
+    return change_percent_detail(candles, previous_close=previous_close).value
+
+
+def filter_candle_sanity(
+    candles: tuple[Candle, ...] | list[Candle],
+    *,
+    max_outlier_pct: float = 25.0,
+) -> tuple[tuple[Candle, ...], int]:
+    """Drop malformed candles and one-off outliers, returning ``(kept, count)``.
+
+    A candle is malformed when any price is non-positive/non-finite or the high is
+    below the low. A close is an outlier only when it is more than
+    ``max_outlier_pct`` away from the median of its two neighbours on each side.
+    A genuine gap or circuit move persists across neighbours, so its median moves
+    with it and it is kept.
+    """
+    valid: list[Candle] = []
+    dropped = 0
+    for candle in candles:
+        prices = (candle.open, candle.high, candle.low, candle.close)
+        if (
+            any(not math.isfinite(price) or price <= 0 for price in prices)
+            or candle.high < candle.low
+        ):
+            dropped += 1
+            continue
+        valid.append(candle)
+
+    if max_outlier_pct <= 0 or len(valid) < 5:
+        return tuple(valid), dropped
+
+    kept: list[Candle] = []
+    for index, candle in enumerate(valid):
+        if index < 2 or index > len(valid) - 3:
+            kept.append(candle)
+            continue
+        neighbours = (
+            valid[index - 2].close,
+            valid[index - 1].close,
+            valid[index + 1].close,
+            valid[index + 2].close,
+        )
+        median = sorted(neighbours)[len(neighbours) // 2 - 1 : len(neighbours) // 2 + 1]
+        baseline = sum(median) / 2.0
+        if baseline > 0 and abs(candle.close - baseline) / baseline * 100.0 > max_outlier_pct:
+            dropped += 1
+            continue
+        kept.append(candle)
+    return tuple(kept), dropped

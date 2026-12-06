@@ -6,7 +6,7 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -19,6 +19,28 @@ from .shared import WatchlistSymbol, _error
 
 if TYPE_CHECKING:
     from ..app import UiContext
+
+
+def _symbol_outcomes(context: Any, symbol: str) -> tuple[int, ...]:
+    """Graded win/loss outcomes for the loss-breaker guardrail.
+
+    The history reader only exposes aggregate wins and losses, so this is the
+    recent aggregate, not a time-ordered sequence; the projection panel labels
+    it as such.
+    """
+    history = getattr(context, "history", None)
+    if history is None:
+        return ()
+    try:
+        report = history.alert_insights()
+    except Exception:
+        return ()
+    for row in report.get("symbol_insights", []):
+        if row.get("symbol") == symbol:
+            wins = int(row.get("wins", 0) or 0)
+            losses = int(row.get("losses", 0) or 0)
+            return (1,) * wins + (0,) * losses
+    return ()
 
 
 def chart_router(context: UiContext) -> APIRouter:
@@ -99,6 +121,71 @@ def chart_router(context: UiContext) -> APIRouter:
         chart_guard()
         assert context.chart is not None
         return JSONResponse(context.chart.clock_payload())
+
+    @router.get("/api/chart/projection")
+    def chart_projection(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+        symbol: Annotated[str, Query(max_length=80)] = "NSE:RELIANCE",
+        interval: Annotated[str, Query(max_length=8)] = "5m",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        try:
+            outcomes = _symbol_outcomes(context, symbol)
+            return JSONResponse(
+                context.chart.projection(source, symbol, interval=interval, outcomes=outcomes)
+            )
+        except ChartError as exc:
+            return chart_failure(exc)
+
+    @router.get("/api/chart/sectors")
+    def chart_sectors(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        try:
+            return JSONResponse(context.chart.sectors(source, news_store=context.news_store))
+        except ChartError as exc:
+            return chart_failure(exc)
+
+    @router.get("/api/chart/grid-eod")
+    def chart_grid_eod(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+        interval: Annotated[str, Query(max_length=8)] = "5m",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        try:
+            return JSONResponse(context.chart.grid_eod(source, interval=interval))
+        except ChartError as exc:
+            return chart_failure(exc)
+
+    @router.get("/api/chart/insights")
+    def chart_insights(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+        symbol: Annotated[str, Query(max_length=80)] = "NSE:RELIANCE",
+        sector: Annotated[str, Query(max_length=40)] = "",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        resolved = context.resolve_alert_source(source)
+        store = context.ui_alert_store
+        rows = store.chart_alerts(resolved, symbol, limit=200) if store is not None else []
+        history_report = context.history.alert_insights() if context.history is not None else {}
+        try:
+            return JSONResponse(
+                context.chart.insights(
+                    source,
+                    symbol,
+                    sector=sector,
+                    news_store=context.news_store,
+                    alert_rows=rows,
+                    history_report=history_report,
+                )
+            )
+        except ChartError as exc:
+            return chart_failure(exc)
 
     @router.get("/api/chart/watchlist")
     def chart_watchlist(

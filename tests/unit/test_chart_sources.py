@@ -494,15 +494,28 @@ class TestChartService:
 
         root = Path(__file__).resolve().parents[2] / "src" / "kite_alerts" / "ui" / "chart"
         imported: list[str] = []
+        # The projection reuses only the engine's pure guardrail maths. Anything
+        # that trains, writes model files, grades, notifies or persists stays out.
+        allowed_engine_names = {
+            "calculate_atr_normalized_target",
+            "calculate_benchmark_relative_strength",
+            "classify_market_regime",
+            "consecutive_loss_circuit_breaker",
+            "isotonic_calibrate",
+        }
         for path in root.glob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     imported.extend(alias.name for alias in node.names)
                 elif isinstance(node, ast.ImportFrom) and node.module:
+                    if node.module.endswith("prediction.engine"):
+                        extra = {alias.name for alias in node.names} - allowed_engine_names
+                        assert not extra, f"{path.name} imports engine writers: {sorted(extra)}"
+                        continue
                     imported.append(node.module)
         joined = "\n".join(imported)
-        for name in ("engine", "notifiers", "persistence"):
+        for name in ("notifiers", "persistence"):
             assert name not in joined
         assert "record_alert" not in joined
         assert "send_alert" not in joined

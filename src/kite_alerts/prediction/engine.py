@@ -24,6 +24,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ..indicators import adx as adx_value
+from ..indicators import atr as atr_value
+
 IST = "Asia/Kolkata"
 
 
@@ -125,39 +128,16 @@ def extract_features(frame: pd.DataFrame) -> list[float]:
     # --- Feature 6: ATR(14) ---
     atr14 = 0.5
     if n >= 15:
-        high_low = highs - lows
-        high_close = np.abs(highs - closes.shift(1))
-        low_close = np.abs(lows - closes.shift(1))
-        true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
-        atr = true_range.ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]
-        if closes.iloc[-1] > 0:
-            atr14 = float(np.clip(atr / closes.iloc[-1], 0.0, 1.0))
+        average_range = atr_value(highs, lows, closes)
+        if closes.iloc[-1] > 0 and not pd.isna(average_range):
+            atr14 = float(np.clip(average_range / closes.iloc[-1], 0.0, 1.0))
 
     # --- Feature 7: ADX(14) ---
     adx14 = 0.5
     if n >= 15:
-        plus_dm = highs.diff().where((highs.diff() > lows.diff().abs()) & (highs.diff() > 0), 0.0)
-        minus_dm = (
-            lows.diff().abs().where((lows.diff().abs() > highs.diff()) & (lows.diff() < 0), 0.0)
-        )
-        tr = true_range if "true_range" in dir() else None
-        # Recompute TR properly
-        tr = pd.concat(
-            [highs - lows, (highs - closes.shift(1)).abs(), (lows - closes.shift(1)).abs()],
-            axis=1,
-        ).max(axis=1)
-        plus_di = 100 * (
-            plus_dm.ewm(alpha=1 / 14, adjust=False).mean()
-            / tr.ewm(alpha=1 / 14, adjust=False).mean()
-        )
-        minus_di = 100 * (
-            minus_dm.ewm(alpha=1 / 14, adjust=False).mean()
-            / tr.ewm(alpha=1 / 14, adjust=False).mean()
-        )
-        dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di)
-        adx = dx.ewm(alpha=1 / 14, adjust=False).mean()
-        if len(adx) >= 1 and not pd.isna(adx.iloc[-1]):
-            adx14 = float(np.clip(adx.iloc[-1] / 100.0, 0.0, 1.0))
+        directional = adx_value(highs, lows, closes)
+        if not pd.isna(directional):
+            adx14 = float(np.clip(directional / 100.0, 0.0, 1.0))
 
     # --- Feature 8: Trend alignment (1h) ---
     trend_alignment_1h = 0.5
