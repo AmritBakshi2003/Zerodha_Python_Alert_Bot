@@ -594,7 +594,7 @@ async function refreshInsights(selection) {
   } catch (error) {
     const list = byId("insight-list");
     clear(list);
-    byId("insights-note").textContent =
+    byId("chart-insights-note").textContent =
       error && error.message ? error.message : "Insights unavailable.";
   }
 }
@@ -604,7 +604,7 @@ function renderInsights(payload) {
   clear(list);
   const insights = Array.isArray(payload.insights) ? payload.insights : [];
   insights.forEach((insight) => list.appendChild(insightRow(insight)));
-  const note = byId("insights-note");
+  const note = byId("chart-insights-note");
   if (!insights.length) {
     note.textContent = degradedText(payload) || "No usable data yet, so no insight is shown.";
     return;
