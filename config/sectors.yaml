@@ -1,0 +1,44 @@
+# Chart page sector board — constituents for the NSE sector tiles.
+#
+# These are a sensible Nifty-50-style default, not an official NSE feed.
+# VERIFY the constituents against NSE before relying on the board: the app
+# never scrapes NSE and never fetches constituents at runtime. Update `as_of`
+# whenever this file is edited. Symbols not resolvable by the delayed source
+# are skipped and reduce the reported coverage.
+as_of: "2026-10-01"
+source: "Hand-maintained Nifty-50-style sectors; verify against NSE."
+threshold: 0.65
+sectors:
+  - id: banking
+    name: Banking
+    symbols: [NSE:HDFCBANK, NSE:ICICIBANK, NSE:SBIN, NSE:KOTAKBANK, NSE:AXISBANK, NSE:INDUSINDBK]
+  - id: it
+    name: IT
+    symbols: [NSE:TCS, NSE:INFY, NSE:WIPRO, NSE:HCLTECH, NSE:TECHM, NSE:LTIM]
+  - id: auto
+    name: Auto
+    symbols: [NSE:MARUTI, NSE:M&M, NSE:TATAMOTORS, NSE:BAJAJ-AUTO, NSE:EICHERMOT, NSE:HEROMOTOCO]
+  - id: pharma
+    name: Pharma
+    symbols: [NSE:SUNPHARMA, NSE:DRREDDY, NSE:CIPLA, NSE:DIVISLAB, NSE:APOLLOHOSP]
+  - id: fmcg
+    name: FMCG
+    symbols: [NSE:HINDUNILVR, NSE:ITC, NSE:NESTLEIND, NSE:BRITANNIA, NSE:TATACONSUM]
+  - id: energy
+    name: Energy
+    symbols: [NSE:RELIANCE, NSE:ONGC, NSE:BPCL, NSE:IOC, NSE:POWERGRID, NSE:NTPC]
+  - id: metals
+    name: Metals
+    symbols: [NSE:TATASTEEL, NSE:HINDALCO, NSE:JSWSTEEL, NSE:COALINDIA, NSE:VEDL]
+  - id: realty
+    name: Realty
+    symbols: [NSE:DLF, NSE:GODREJPROP, NSE:OBEROIRLTY, NSE:PRESTIGE, NSE:PHOENIXLTD]
+  - id: infra
+    name: Infra
+    symbols: [NSE:LT, NSE:ADANIPORTS, NSE:ULTRACEMCO, NSE:GRASIM, NSE:SHREECEM]
+  - id: psu_bank
+    name: PSU Bank
+    symbols: [NSE:BANKBARODA, NSE:PNB, NSE:CANBK, NSE:UNIONBANK, NSE:INDIANB]
+  - id: financials
+    name: Financials
+    symbols: [NSE:BAJFINANCE, NSE:BAJAJFINSV, NSE:SBILIFE, NSE:HDFCLIFE, NSE:ICICIGI]

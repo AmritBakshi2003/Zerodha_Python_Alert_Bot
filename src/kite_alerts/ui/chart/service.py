@@ -35,6 +35,7 @@ from .projection import (
     ProjectionInputs,
     build_projection,
 )
+from .sectors import SectorBoard, load_sector_config
 from .sources import (
     INTERVALS,
     TIMEFRAMES,
@@ -43,7 +44,7 @@ from .sources import (
     default_sources,
     resolve_timeframe,
 )
-from .symbols import is_safe_symbol, resolve_nse_symbol
+from .symbols import crypto_symbols, forex_symbols, is_safe_symbol, resolve_nse_symbol
 from .transforms import (
     age_text,
     change_percent_detail,
@@ -238,6 +239,8 @@ class ChartService:
     _daily_cache: dict[tuple[str, str], tuple[float, float | None]] = field(
         default_factory=dict, init=False
     )
+    _sector_boards: dict[str, SectorBoard] = field(default_factory=dict, init=False)
+    sectors_config_path: Path | None = None
     _calendar_cache: tuple[tuple[object, ...], TradingCalendar] | None = field(
         default=None, init=False
     )
@@ -930,6 +933,106 @@ class ChartService:
             return float(change.value) / 100.0
         except Exception:
             return None
+
+    def sectors(
+        self,
+        source_id: str,
+        *,
+        news_store: Any = None,
+        config_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """The read-only sector boom board for one NSE source."""
+        source = self.resolve_source(source_id)
+        if source.id not in ("nse_live", "nse_delayed"):
+            raise ChartError(
+                "The sector board is available for NSE sources only.",
+                status=422,
+                code="unsupported_source",
+            )
+        if not source.enabled:
+            disabled = self.source_info(source.id)
+            detail = f"{disabled.label} is not available right now."
+            if disabled.reason or disabled.notice:
+                detail = f"{detail} {disabled.reason or disabled.notice}"
+            raise ChartError(detail, status=422, code="source_disabled")
+        settings = self.settings_provider()
+        board = self._sector_boards.get(source.id)
+        if board is None:
+            path = config_path or self.sectors_config_path or self._default_sectors_path()
+            try:
+                config = load_sector_config(path)
+            except (OSError, ValueError) as exc:
+                return {
+                    "ok": False,
+                    "source": source.id,
+                    "badge": source.badge,
+                    "state": "unavailable",
+                    "degraded_reason": f"Sector config unavailable: {exc}",
+                    "sectors": [],
+                    "showcase": self._showcase_tiles(settings),
+                    "ranked": False,
+                }
+
+            def fetch(symbol: str) -> tuple[Any, ...]:
+                series = source.fetch(symbol, 5, settings)
+                return tuple(series.candles)
+
+            def news() -> list[dict[str, Any]]:
+                if news_store is None:
+                    return []
+                return list(news_store.recent(limit=100))
+
+            board = SectorBoard(
+                config=config,
+                fetch=fetch,
+                clock=lambda: self.clock.now().timestamp(),
+                news_provider=news,
+            )
+            self._sector_boards[source.id] = board
+        payload = board.payload()
+        payload.update(
+            source=source.id,
+            badge=source.badge,
+            showcase=self._showcase_tiles(settings),
+        )
+        return payload
+
+    @staticmethod
+    def _default_sectors_path() -> Path:
+        return Path(__file__).resolve().parents[4] / "config" / "sectors.yaml"
+
+    def _showcase_tiles(self, settings: Settings | None) -> list[dict[str, Any]]:
+        """Crypto/forex are info-only: change only, never scored or ranked."""
+        tiles: list[dict[str, Any]] = []
+        choices = (
+            ("crypto_showcase", crypto_symbols(), "Crypto showcase"),
+            ("forex", forex_symbols(), "Forex"),
+        )
+        for source_id, symbols, label in choices:
+            source = self.sources.get(source_id)
+            if source is None or not symbols:
+                continue
+            symbol_info = symbols[0]
+            tile: dict[str, Any] = {
+                "id": source_id,
+                "label": label,
+                "symbol": symbol_info.symbol,
+                "symbol_label": symbol_info.label,
+                "badge": source.badge,
+                "state": "info_only",
+                "notice": "Change only. Not scored, not ranked, not a NSE sector.",
+            }
+            try:
+                series = source.fetch(symbol_info.symbol, 5, settings)
+                clean, _ = filter_candle_sanity(series.candles)
+                tile["change_pct"] = change_percent_detail(clean).value
+                tile["stale"] = series.stale
+            except Exception:
+                tile["change_pct"] = None
+                tile["stale"] = False
+                tile["reason"] = "Not available right now."
+            tiles.append(tile)
+        return tiles
 
     def watchlist(self, source_id: str) -> dict[str, Any]:
         source = self.resolve_source(source_id)

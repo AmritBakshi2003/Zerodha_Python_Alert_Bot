@@ -138,6 +138,17 @@ def chart_router(context: UiContext) -> APIRouter:
         except ChartError as exc:
             return chart_failure(exc)
 
+    @router.get("/api/chart/sectors")
+    def chart_sectors(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        try:
+            return JSONResponse(context.chart.sectors(source, news_store=context.news_store))
+        except ChartError as exc:
+            return chart_failure(exc)
+
     @router.get("/api/chart/watchlist")
     def chart_watchlist(
         source: Annotated[str, Query(max_length=32)] = "nse_delayed",
