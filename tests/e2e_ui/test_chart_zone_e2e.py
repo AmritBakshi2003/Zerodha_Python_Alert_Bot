@@ -231,7 +231,17 @@ def test_chart_zone_renders_and_help_works(monkeypatch: pytest.MonkeyPatch) -> N
                 playwright.stop()
         finally:
             server.should_exit = True
-            thread.join(timeout=5.0)
+            thread.join(timeout=10.0)
+            # Wait for the server port to fully close before closing stores,
+            # so in-flight requests can't hit a closed database.
+            _deadline = time.monotonic() + 10.0
+            while time.monotonic() < _deadline:
+                try:
+                    _sock = socket.create_connection(("127.0.0.1", port), timeout=0.3)
+                    _sock.close()
+                    time.sleep(0.05)
+                except OSError:
+                    break
             if context.news_worker is not None:
                 context.news_worker.enabled = False
             context.ui_alert_store.close()

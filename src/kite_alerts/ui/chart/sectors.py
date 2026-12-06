@@ -118,10 +118,9 @@ def sector_news_tone(
     """Low-confidence keyword tone, used only when >= 2 sources agree."""
     terms = {sector.name.lower(), sector.id.lower()}
     terms.update(symbol.split(":", 1)[-1].lower() for symbol in sector.symbols)
-    extra = set()
-    for term in terms:
-        extra.update(_word_tokens(term))
-    terms.update(extra)
+
+    expanded_terms = {token for term in tuple(terms) for token in _word_tokens(term)}
+    terms.update(expanded_terms)
     matched: list[dict[str, Any]] = []
     sources: set[str] = set()
     for item in items:
