@@ -1240,6 +1240,7 @@ function toggleChartWatchlist() {
     (added ? "Removed from watchlist: " : "Added to watchlist: ") + label + " / " + symbol,
     "ok"
   );
+  broadcastSelection();
 }
 
 async function loadWatchlist() {
@@ -1272,6 +1273,7 @@ async function loadWatchlist() {
       });
     }
   } catch { /* ignore server errors on Vercel / read-only deployments */ }
+  broadcastSelection();
 }
 
 function removeWatchlist(symbol) {
@@ -1283,6 +1285,7 @@ function removeWatchlist(symbol) {
   saveWatchlistToStorage(state.source, state.watchlistSymbols);
   renderWatchlistFromStorage();
   enrichWatchlistFromServer(state.source);
+  broadcastSelection();
 }
 
 /* ---------------------------------------------------------------------- clock */
@@ -2064,6 +2067,18 @@ async function initChart() {
   // Opt-ins are explicit: only the alert button may enable a pair. Enabling
   // here silently re-armed a pair the user had disabled before a reload.
   startLivePolling();
+}
+
+export function chartSelection() {
+  return { source: state.source, symbol: state.symbol, interval: state.interval };
+}
+
+function broadcastSelection() {
+  try {
+    window.dispatchEvent(new CustomEvent("chart:selection", { detail: chartSelection() }));
+  } catch (error) {
+    /* Older browsers without CustomEvent: the 60 s timer still refreshes. */
+  }
 }
 
 export async function onShowChart() {

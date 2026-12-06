@@ -218,8 +218,12 @@ class TestProjectionEndpoint:
         body = response.json()
         assert body["tier_id"] == "tier0"
         assert body["tier"] == "VOLATILITY RANGE (not a prediction)"
+        assert "VERIFIED" not in body["tier"]
         assert body["notice"] == "estimate, not advice"
+        assert body["badge"] == "DELAYED"
+        assert body["source"] == "nse_delayed"
         assert body["as_of"].startswith("2026-11-16")
+        assert isinstance(body["as_of_epoch"], (int, float))
         assert "data_age_seconds" in body
         assert body["state"] in {
             "ok",

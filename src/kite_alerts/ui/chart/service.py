@@ -884,7 +884,7 @@ class ChartService:
         now = self.clock.now()
         calendar = self._calendar(settings)
         if not source.session_based:
-            return build_projection(
+            payload = build_projection(
                 ProjectionInputs(
                     candles=(),
                     calendar=calendar,
@@ -892,6 +892,8 @@ class ChartService:
                     session_based=False,
                 )
             )
+            payload.update(source=source.id, badge=source.badge)
+            return payload
         if not source.enabled:
             disabled = self.source_info(source.id)
             detail = f"{disabled.label} is not available right now."
@@ -904,7 +906,7 @@ class ChartService:
         )
         clean, _ = filter_candle_sanity(series.candles)
         benchmark_return = self._benchmark_return(source, info.symbol, settings)
-        return build_projection(
+        payload = build_projection(
             ProjectionInputs(
                 candles=clean,
                 calendar=calendar,
@@ -916,6 +918,8 @@ class ChartService:
                 outcomes=outcomes,
             )
         )
+        payload.update(source=source.id, badge=source.badge)
+        return payload
 
     def _benchmark_return(
         self,

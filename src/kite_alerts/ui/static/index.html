@@ -214,6 +214,91 @@
               <p class="chart-stale" id="chart-stale" hidden></p>
             </article>
 
+            <!-- -------------------------------------------- chart new zone (CH1) -->
+            <section class="chart-zone" id="chart-zone"
+                     aria-label="End-of-day projection, sectors, grid and insights">
+              <div class="chart-zone-top">
+                <article class="panel zone-panel projection-panel" id="projection-panel"
+                         data-help-id="projection-panel">
+                  <div class="panel-head">
+                    <div>
+                      <h2>Live vs projected EOD</h2>
+                      <p class="panel-note" id="projection-tier">VOLATILITY RANGE (not a prediction)</p>
+                    </div>
+                    <div class="zone-head-right">
+                      <span class="source-badge" id="projection-badge" data-badge="DELAYED">DELAYED</span>
+                      <button type="button" class="help-toggle" data-help-for="projection-panel"
+                              aria-expanded="false" aria-label="Explain the projection panel">?</button>
+                    </div>
+                  </div>
+                  <p class="help-text" data-help-text="projection-panel" hidden></p>
+                  <p class="zone-line" id="projection-live">Loading the projection…</p>
+                  <p class="zone-sub" id="projection-state"></p>
+                  <div class="projection-cone" id="projection-cone" role="img" tabindex="0"
+                       aria-label="Projected end-of-day range"></div>
+                  <div class="zone-metrics" id="projection-metrics"></div>
+                  <p class="zone-note" id="projection-calibration"></p>
+                  <p class="zone-note muted" id="projection-quality"></p>
+                  <div class="zone-why" id="projection-why"></div>
+                </article>
+
+                <article class="panel zone-panel sector-panel" id="sector-board"
+                         data-help-id="sector-board">
+                  <div class="panel-head">
+                    <div>
+                      <h2>Sector boom board</h2>
+                      <p class="panel-note">Median change, breadth and relative strength.</p>
+                    </div>
+                    <div class="zone-head-right">
+                      <button type="button" class="help-toggle" data-help-for="sector-board"
+                              aria-expanded="false" aria-label="Explain the sector board">?</button>
+                    </div>
+                  </div>
+                  <p class="help-text" data-help-text="sector-board" hidden></p>
+                  <ol class="sector-list" id="sector-list"></ol>
+                  <div class="sector-showcase" id="sector-showcase"></div>
+                  <p class="zone-note muted" id="sector-note">Loading sectors…</p>
+                </article>
+              </div>
+
+              <div class="chart-zone-bottom">
+                <article class="panel zone-panel grid-panel" id="grid-eod"
+                         data-help-id="grid-eod">
+                  <div class="panel-head">
+                    <div>
+                      <h2>Today vs expected EOD</h2>
+                      <p class="panel-note">Your watchlist, up to six cards. Estimates, not advice.</p>
+                    </div>
+                    <div class="zone-head-right">
+                      <button type="button" class="button button-quiet button-small" id="grid-add">+ add chart</button>
+                      <button type="button" class="help-toggle" data-help-for="grid-eod"
+                              aria-expanded="false" aria-label="Explain the end-of-day grid">?</button>
+                    </div>
+                  </div>
+                  <p class="help-text" data-help-text="grid-eod" hidden></p>
+                  <div class="grid-cards" id="grid-cards"></div>
+                  <p class="zone-note muted" id="grid-note"></p>
+                </article>
+              </div>
+
+              <article class="panel zone-panel insights-panel" id="chart-insights"
+                       data-help-id="chart-insights">
+                <div class="panel-head">
+                  <div>
+                    <h2>What stands out</h2>
+                    <p class="panel-note">At most three deterministic insights, each with evidence.</p>
+                  </div>
+                  <div class="zone-head-right">
+                    <button type="button" class="help-toggle" data-help-for="chart-insights"
+                            aria-expanded="false" aria-label="Explain the insights panel">?</button>
+                  </div>
+                </div>
+                <p class="help-text" data-help-text="chart-insights" hidden></p>
+                <ul class="insight-list" id="insight-list"></ul>
+                <p class="zone-note muted" id="insights-note">Loading insights…</p>
+              </article>
+            </section>
+
             <div class="chart-lower">
               <article class="panel signal-panel">
                 <div class="panel-head">

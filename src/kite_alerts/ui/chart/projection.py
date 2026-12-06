@@ -267,6 +267,8 @@ def build_projection(inputs: ProjectionInputs) -> dict[str, Any]:
         "tier_id": "tier0",
         "tier1": model_gate,
         "as_of": as_of,
+        "as_of_epoch": round(now.timestamp(), 3),
+        "session_close": info.closes_at,
         "data_age_seconds": None if age is None else round(age, 1),
         "sample_size": len(sessions),
         "method": (
