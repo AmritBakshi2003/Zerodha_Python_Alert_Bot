@@ -1080,11 +1080,11 @@ function renderDiagnostics(data) {
     newsStoreReason.classList.toggle("is-muted", !data.news_store_unavailable_reason);
   }
   // Source worker
-  const workerActive = byId("diag-worker-status");
-  if (workerActive) {
-    workerActive.textContent = data.source_worker_active ? "Active" : "Inactive";
-    workerActive.classList.toggle("is-ok", data.source_worker_active);
-    workerActive.classList.toggle("is-error", !data.source_worker_active);
+  const workerStatus = byId("diag-worker-status");
+  if (workerStatus) {
+    workerStatus.textContent = data.source_worker_active ? "Active" : "Inactive";
+    workerStatus.classList.toggle("is-ok", data.source_worker_active);
+    workerStatus.classList.toggle("is-error", !data.source_worker_active);
   }
   // Worker unavailable reason
   const workerReason = byId("diag-worker-reason");
