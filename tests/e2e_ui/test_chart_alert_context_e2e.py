@@ -98,11 +98,27 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
                 page.goto(f"http://127.0.0.1:{port}/#/chart", wait_until="load")
                 page.locator("#chart-source").wait_for(state="visible")
 
+                # Wait for the chart JS to finish loading and populate symbol options.
+                page.wait_for_function(
+                    "() => document.querySelectorAll('#chart-symbol option').length > 1"
+                )
+
                 def summary(source: str, symbol: str) -> str:
                     page.locator("#chart-source").select_option(source)
-                    page.wait_for_timeout(300)
-                    page.locator("#chart-symbol").select_option(symbol)
-                    page.wait_for_timeout(700)
+                    # Wait for the new source's symbols to load into the selector.
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#chart-symbol option').length > 1"
+                    )
+                    # Wait for the alert API response triggered by the symbol change.
+                    with page.expect_response("**/api/chart/alerts*"):
+                        page.locator("#chart-symbol").select_option(symbol)
+                    # Wait for the summary to render after the response.
+                    page.wait_for_function(
+                        "() => (document.getElementById('chart-alert-summary')?.textContent || '')"
+                        ".includes('alert today') || "
+                        "(document.getElementById('chart-alert-summary')?.textContent || '')"
+                        ".includes('No alerts')"
+                    )
                     return (page.locator("#chart-alert-summary").text_content() or "").strip()
 
                 nse = summary("nse_delayed", "NSE:TITAN")
