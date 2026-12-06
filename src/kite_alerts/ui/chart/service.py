@@ -42,10 +42,12 @@ from .sources import (
 from .symbols import is_safe_symbol, resolve_nse_symbol
 from .transforms import (
     age_text,
-    change_percent,
+    change_percent_detail,
+    filter_candle_sanity,
     heikin_ashi,
     ist_label,
     ist_time_label,
+    previous_session_close,
     to_frame,
 )
 from .types import ChartError, SourceError, SourceInfo, SourceSeries, SymbolInfo
@@ -229,6 +231,9 @@ class ChartService:
         default_factory=threading.RLock, init=False, repr=False
     )
     _watch_cache: tuple[str, float, dict[str, Any]] | None = field(default=None, init=False)
+    _daily_cache: dict[tuple[str, str], tuple[float, float | None]] = field(
+        default_factory=dict, init=False
+    )
     _calendar_cache: tuple[tuple[object, ...], TradingCalendar] | None = field(
         default=None, init=False
     )
@@ -478,6 +483,42 @@ class ChartService:
             return (str(path), -1, -1)
         return (resolved, stat.st_mtime_ns, stat.st_size)
 
+    def _previous_close(
+        self,
+        source: ChartSource,
+        symbol: str,
+        settings: Settings | None,
+        *,
+        before: dt.date,
+    ) -> float | None:
+        """Previous session close from the same provider's daily candles.
+
+        Cached for a minute because a ten-symbol watchlist would otherwise ask
+        the provider for ten extra daily series on every refresh. Any failure is
+        non-fatal: the caller falls back to the session open and marks the value
+        approximate.
+        """
+        key = (source.id, symbol)
+        now = time.monotonic()
+        cached = self._daily_cache.get(key)
+        if cached is not None and now - cached[0] < 60.0:
+            return cached[1]
+        value: float | None = None
+        try:
+            timeframe = resolve_timeframe("30D")
+            accepts_timeframe = "timeframe" in inspect.signature(source.fetch).parameters
+            series = (
+                source.fetch(symbol, 1440, settings, timeframe=timeframe)
+                if accepts_timeframe
+                else source.fetch(symbol, 1440, settings)
+            )
+            clean, _ = filter_candle_sanity(series.candles)
+            value = previous_session_close(clean, before=before)
+        except Exception:
+            value = None
+        self._daily_cache[key] = (now, value)
+        return value
+
     def candles(
         self,
         source_id: str,
@@ -508,14 +549,22 @@ class ChartService:
             source, symbol, timeframe.bar_minutes, settings, timeframe=timeframe
         )
         params = self._params(settings)
+        clean_candles, dropped = filter_candle_sanity(series.candles)
+        if not clean_candles:
+            raise ChartError(
+                "Every candle from this source failed the data-quality check. "
+                "Try again or pick another symbol.",
+                status=503,
+                code="invalid_data",
+            )
 
-        frame = to_frame(series.candles)
+        frame = to_frame(clean_candles)
         indicators = indicator_frame(frame, params)
         combined = pd.concat([frame, indicators], axis=1)
         visible = combined.tail(limit).copy()
         ha_values = {
             int(row["time"]): row
-            for row in heikin_ashi(series.candles[-len(visible) :] if len(visible) else ())
+            for row in heikin_ashi(clean_candles[-len(visible) :] if len(visible) else ())
         }
 
         candles: list[dict[str, Any]] = []
@@ -546,7 +595,7 @@ class ChartService:
             )
 
         now = self.clock.now()
-        last_epoch = series.candles[-1].time
+        last_epoch = clean_candles[-1].time
         age_seconds = max(0.0, now.timestamp() - last_epoch)
         market = self.market_clock(now)
         session_based = source.session_based
@@ -578,7 +627,8 @@ class ChartService:
             # the chart timeframe never changes the meaning of the five rules.
             try:
                 native = source.fetch(info.symbol, 1, settings)
-                native_frame = to_frame(native.candles)
+                native_clean, _ = filter_candle_sanity(native.candles)
+                native_frame = to_frame(native_clean)
                 signal_frame = pd.concat(
                     [native_frame, indicator_frame(native_frame, params)], axis=1
                 ).tail(max(200, params.max_bars))
@@ -629,6 +679,10 @@ class ChartService:
                     if series.stale_since
                     else ""
                 ),
+                "quality": {
+                    "dropped": dropped,
+                    "text": f"data quality: {dropped} candles ignored" if dropped else "",
+                },
             },
             "market": market,
             "stale": series.stale,
@@ -870,20 +924,36 @@ class ChartService:
                     }
                 )
                 continue
-            closes = [candle.close for candle in series.candles[-30:]]
+            clean, dropped = filter_candle_sanity(series.candles)
+            if not clean:
+                items.append(
+                    {
+                        "symbol": info.symbol,
+                        "label": info.label,
+                        "supported": True,
+                        "removable": info.symbol in added,
+                        "reason": "No candle passed the data-quality check.",
+                    }
+                )
+                continue
+            last_epoch = clean[-1].time
+            last_day = dt.datetime.fromtimestamp(last_epoch, tz=IST).date()
+            previous = self._previous_close(source, info.symbol, settings, before=last_day)
+            change = change_percent_detail(clean, previous_close=previous)
+            closes = [candle.close for candle in clean[-30:]]
             items.append(
                 {
                     "symbol": info.symbol,
                     "label": info.label,
                     "supported": True,
                     "removable": info.symbol in added,
-                    "last": series.candles[-1].close,
-                    "change_pct": change_percent(series.candles),
+                    "last": clean[-1].close,
+                    "change_pct": change.value,
+                    "change_approx": change.approx,
+                    "dropped": dropped,
                     "sparkline": closes,
                     "stale": series.stale,
-                    "age_text": age_text(
-                        max(0.0, self.clock.now().timestamp() - series.candles[-1].time)
-                    ),
+                    "age_text": age_text(max(0.0, self.clock.now().timestamp() - last_epoch)),
                     "reason": series.message,
                 }
             )

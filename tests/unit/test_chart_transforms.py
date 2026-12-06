@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pandas as pd
 import pytest
 
@@ -17,6 +19,8 @@ from kite_alerts.ui.chart.symbols import (
 from kite_alerts.ui.chart.transforms import (
     age_text,
     change_percent,
+    change_percent_detail,
+    filter_candle_sanity,
     from_frame,
     heikin_ashi,
     ist_label,
@@ -25,6 +29,29 @@ from kite_alerts.ui.chart.transforms import (
 )
 from kite_alerts.ui.chart.types import Candle
 from unit.ui_support_c3 import make_candles, make_frame
+
+
+def _candle(
+    day: int,
+    hour: int,
+    minute: int,
+    close: float,
+    *,
+    open_: float | None = None,
+    high: float | None = None,
+    low: float | None = None,
+) -> Candle:
+    """One 5-minute IST candle with sane OHLC unless overridden."""
+    stamp = dt.datetime(2026, 11, day, hour, minute, tzinfo=IST)
+    open_value = close if open_ is None else open_
+    return Candle(
+        time=int(stamp.timestamp()),
+        open=open_value,
+        high=close + 1.0 if high is None else high,
+        low=close - 1.0 if low is None else low,
+        close=close,
+        volume=1000.0,
+    )
 
 
 class TestTimeAndCandles:
@@ -171,10 +198,87 @@ class TestIndicatorParity:
         pd.testing.assert_series_equal(result["macd_signal"], signal, check_names=False)
         pd.testing.assert_series_equal(result["macd_hist"], histogram, check_names=False)
 
-    def test_change_percent_uses_latest_session_first_close(self) -> None:
-        frame = make_frame(periods=10)
-        candles = from_frame(frame)
-        assert change_percent(candles) == pytest.approx(
-            (candles[-1].close - candles[0].close) / candles[0].close * 100
+
+class TestChangePercent:
+    def test_uses_previous_session_close_not_first_close(self) -> None:
+        """The NIFTY +411% case: a low first print must not be the base."""
+        previous = tuple(_candle(16, 15, 25 + index, 25_600.0 + index) for index in range(3))
+        latest = (
+            # A bad first print (the old base) followed by normal prices.
+            _candle(17, 9, 15, 5_000.0, open_=5_000.0),
+            _candle(17, 9, 20, 25_600.0),
+            _candle(17, 9, 25, 25_610.0),
         )
-        assert change_percent(candles[:1]) is None
+        assert change_percent(previous + latest) == pytest.approx(
+            (25_610.0 - (25_600.0 + 2)) / (25_600.0 + 2) * 100
+        )
+
+    def test_supplied_previous_close_is_used(self) -> None:
+        candles = (_candle(17, 9, 15, 110.0, open_=100.0),)
+        assert change_percent(candles, previous_close=100.0) == pytest.approx(10.0)
+        assert change_percent_detail(candles, previous_close=100.0).approx is False
+
+    def test_single_session_falls_back_to_session_open(self) -> None:
+        candles = (
+            _candle(17, 9, 15, 100.0, open_=100.0),
+            _candle(17, 9, 20, 105.0),
+        )
+        detail = change_percent_detail(candles)
+        assert detail.value == pytest.approx(5.0)
+        assert detail.approx is True
+
+    def test_weekend_uses_friday_close(self) -> None:
+        friday = (_candle(13, 15, 25, 200.0), _candle(13, 15, 30, 202.0))
+        monday = (_candle(16, 9, 15, 210.0), _candle(16, 9, 20, 212.0))
+        assert change_percent(friday + monday) == pytest.approx((212.0 - 202.0) / 202.0 * 100)
+
+    def test_no_candles_returns_none(self) -> None:
+        assert change_percent(()) is None
+        assert change_percent_detail(()).value is None
+
+
+class TestCandleSanity:
+    def test_drops_non_positive_and_high_below_low(self) -> None:
+        candles = (
+            _candle(17, 9, 15, 100.0),
+            _candle(17, 9, 20, 0.0),
+            _candle(17, 9, 25, 101.0, high=99.0, low=102.0),
+            _candle(17, 9, 30, 102.0),
+        )
+        kept, dropped = filter_candle_sanity(candles)
+        assert dropped == 2
+        assert [candle.close for candle in kept] == [100.0, 102.0]
+
+    def test_drops_single_outlier_close(self) -> None:
+        candles = tuple(_candle(17, 9, 15 + index, 25_600.0 + index) for index in range(6))
+        poisoned = (
+            *candles[:3],
+            _candle(17, 9, 33, 5_000.0),
+            *candles[3:],
+        )
+        kept, dropped = filter_candle_sanity(poisoned)
+        assert dropped == 1
+        assert 5_000.0 not in [candle.close for candle in kept]
+
+    def test_keeps_legitimate_gap_up(self) -> None:
+        candles = (
+            *(_candle(17, 9, 15 + index, 100.0) for index in range(4)),
+            *(_candle(17, 9, 40 + index, 105.0) for index in range(4)),
+        )
+        kept, dropped = filter_candle_sanity(candles)
+        assert dropped == 0
+        assert len(kept) == len(candles)
+
+    def test_keeps_twenty_percent_circuit_move(self) -> None:
+        candles = (
+            *(_candle(17, 9, 15 + index, 100.0) for index in range(4)),
+            *(_candle(17, 9, 40 + index, 120.0) for index in range(4)),
+        )
+        kept, dropped = filter_candle_sanity(candles)
+        assert dropped == 0
+        assert len(kept) == len(candles)
+
+    def test_single_session_and_short_series_are_safe(self) -> None:
+        assert filter_candle_sanity(()) == ((), 0)
+        one = (_candle(17, 9, 15, 100.0),)
+        assert filter_candle_sanity(one) == (one, 0)
