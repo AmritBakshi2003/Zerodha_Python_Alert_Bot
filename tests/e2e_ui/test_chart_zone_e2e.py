@@ -232,6 +232,8 @@ def test_chart_zone_renders_and_help_works(monkeypatch: pytest.MonkeyPatch) -> N
         finally:
             server.should_exit = True
             thread.join(timeout=5.0)
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()

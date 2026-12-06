@@ -130,6 +130,8 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
         finally:
             server.should_exit = True
             thread.join(timeout=5.0)
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()
@@ -192,11 +194,17 @@ def test_toggle_state_survives_a_browser_reload(monkeypatch: pytest.MonkeyPatch)
                     page.wait_for_timeout(400)
 
                 wait_for_chart_init()
-                button.click()
-                page.wait_for_function(
-                    "() => document.getElementById('chart-alert-enable')"
-                    ".textContent.trim() === 'Disable alerts for this chart'"
-                )
+                # Wait for the POST to /api/alerts/sources to complete
+                with page.expect_response(
+                    lambda r: r.url.endswith("/api/alerts/sources") and r.request.method == "POST"
+                ) as response_info:
+                    button.click()
+                    page.wait_for_function(
+                        "() => document.getElementById('chart-alert-enable')"
+                        ".textContent.trim() === 'Disable alerts for this chart'"
+                    )
+                response = response_info.value
+                assert response.ok, f"POST /api/alerts/sources failed with {response.status()}"
                 assert context.alert_pairs() == ["nse_delayed:NSE:TITAN"]
                 # Bell icon visible when alerts enabled
                 bell = page.locator("#chart-alert-icon")
@@ -244,6 +252,8 @@ def test_toggle_state_survives_a_browser_reload(monkeypatch: pytest.MonkeyPatch)
         finally:
             server.should_exit = True
             thread.join(timeout=5.0)
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()

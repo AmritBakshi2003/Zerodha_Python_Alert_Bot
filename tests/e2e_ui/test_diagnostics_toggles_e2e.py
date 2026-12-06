@@ -192,6 +192,8 @@ def test_diagnostics_rows_toggle_open_and_closed() -> None:
         finally:
             server.should_exit = True
             thread.join(timeout=5.0)
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()

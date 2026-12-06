@@ -80,6 +80,8 @@ def test_symbol_picker_survives_a_transient_502() -> None:
         finally:
             server.should_exit = True
             thread.join(timeout=5.0)
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             if context.ui_alert_store is not None:
                 context.ui_alert_store.close()
             if context.news_store is not None:

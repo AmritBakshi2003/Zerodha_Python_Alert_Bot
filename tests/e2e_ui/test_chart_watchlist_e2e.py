@@ -131,6 +131,8 @@ def test_watchlist_toggle_updates_panel_locally_without_server_writes(
         finally:
             server.should_exit = True
             thread.join(timeout=5.0)
+            if context.news_worker is not None:
+                context.news_worker.enabled = False
             context.ui_alert_store.close()
             if context.news_store is not None:
                 context.news_store.close()
