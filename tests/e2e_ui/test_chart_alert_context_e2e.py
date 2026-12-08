@@ -216,7 +216,10 @@ def test_toggle_state_survives_a_browser_reload(monkeypatch: pytest.MonkeyPatch)
                 assert bell.get_attribute("data-on") == "true"
 
                 # Disabling must survive the reload too.
-                button.click()
+                with page.expect_response("**/api/alerts/sources", timeout=5000) as resp_info:
+                    button.click()
+                    resp = resp_info.value
+                    assert resp.ok
                 page.wait_for_function(
                     "() => document.getElementById('chart-alert-enable')"
                     ".textContent.trim() === 'Enable alerts for this chart'"
