@@ -113,11 +113,14 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
                     with page.expect_response("**/api/chart/alerts*"):
                         page.locator("#chart-symbol").select_option(symbol)
                     # Wait for the summary to render after the response.
+                    # Use a source-specific string to avoid returning early from previous content.
+                    if source == "crypto_showcase":
+                        expected_fragment = "Crypto showcase"
+                    else:
+                        expected_fragment = "Delayed NSE"
                     page.wait_for_function(
                         "() => (document.getElementById('chart-alert-summary')?.textContent || '')"
-                        ".includes('alert today') || "
-                        "(document.getElementById('chart-alert-summary')?.textContent || '')"
-                        ".includes('No alerts')"
+                        f".includes('{expected_fragment}')"
                     )
                     return (page.locator("#chart-alert-summary").text_content() or "").strip()
 
