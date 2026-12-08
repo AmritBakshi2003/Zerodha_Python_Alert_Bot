@@ -62,6 +62,16 @@ hidden for daily+ bars. Alerts and the prediction engine keep the fixed 5m/15m
 paths. Full gate green: full suite passing, coverage **89.85%** (floor 85%),
 ruff/format, black, mypy, alerts-only, node --check clean.
 
+CP3 / CH1 sector boom (this branch, `fix/chart-sector-boom`): new
+`GET /api/chart/zone/sector-boom` endpoint — region (default "india") plus limit —
+returns ranked NSE sectors with sentiment score, trend badge and mover count.
+Reuses `NewsStore.recent()`, `sentiment_of()`, `trust_for()` and `watchlist()` for
+per-sector movers; distinct from the existing candle-based `/api/chart/sectors`.
+Failing-first: 7 `TestSectorBoomEndpoint` tests added in
+`tests/unit/test_chart_sectors.py`. Full gate green: full suite passing, coverage
+**88.47%** (floor 85%), ruff check, ruff format --check, black --check, mypy,
+alerts-only scanner clean.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,

@@ -30,6 +30,8 @@ from ...config.settings import Settings, StrategyParams
 from ...core.calendar import TradingCalendar, calendar_from_config
 from ...core.clock import IST, SystemClock, to_ist
 from ...indicators import ema, macd, opening_range, rsi
+from ...news.sentiment import sentiment_of
+from ...news.trust import trust_for
 from ...prediction.engine import calculate_atr_normalized_target
 from ...strategy.evaluator import evaluate
 from .insights import build_insights
@@ -37,7 +39,7 @@ from .projection import (
     ProjectionInputs,
     build_projection,
 )
-from .sectors import SectorBoard, load_sector_config
+from .sectors import MIN_RANKED_SECTORS, Sector, SectorBoard, load_sector_config
 from .sources import (
     INTERVALS,
     TIMEFRAMES,
@@ -1002,6 +1004,123 @@ class ChartService:
             showcase=self._showcase_tiles(settings),
         )
         return payload
+
+    def sector_boom(
+        self,
+        source_id: str,
+        *,
+        region: str = "india",
+        limit: int = 50,
+        news_store: Any = None,
+    ) -> dict[str, Any]:
+        """News-driven sector boom board for one NSE source.
+
+        Groups recent news items by sector using ``config/sectors.yaml``
+        (matched_tickers → sector), computes a sentiment score per sector from
+        headline sentiment, derives a badge via ``trust_for()``, and reports a
+        mover count from the watchlist. Read-only and display-only: never an
+        alert trigger and never sent to any external channel.
+        """
+        source = self.resolve_source(source_id)
+        if source.id not in ("nse_live", "nse_delayed"):
+            raise ChartError(
+                "The sector boom board is available for NSE sources only.",
+                status=422,
+                code="unsupported_source",
+            )
+        if not source.enabled:
+            disabled = self.source_info(source.id)
+            detail = f"{disabled.label} is not available right now."
+            if disabled.reason or disabled.notice:
+                detail = f"{detail} {disabled.reason or disabled.notice}"
+            raise ChartError(detail, status=422, code="source_disabled")
+
+        # Load sector config
+        config_path = self.sectors_config_path or self._default_sectors_path()
+        try:
+            config = load_sector_config(config_path)
+        except (OSError, ValueError) as exc:
+            return {
+                "ok": False,
+                "source": source.id,
+                "badge": source.badge,
+                "state": "unavailable",
+                "degraded_reason": f"Sector config unavailable: {exc}",
+                "sectors": [],
+                "ranked": False,
+            }
+
+        # Get news items for the region, bounded to the chart clock's month
+        now = self.clock.now()
+        items = list(news_store.recent(region=region, limit=limit, now=now)) if news_store else []
+
+        # Build symbol → sector mapping
+        symbol_to_sector: dict[str, Sector] = {}
+        for sector in config.sectors:
+            for symbol in sector.symbols:
+                symbol_to_sector[symbol] = sector
+
+        # Group news by sector via matched_tickers
+        sector_items: dict[str, list[dict[str, Any]]] = {sector.id: [] for sector in config.sectors}
+        for item in items:
+            for ticker in item.get("matched_tickers", []):
+                matched_sector = symbol_to_sector.get(ticker)
+                if matched_sector is not None:
+                    sector_items[matched_sector.id].append(item)
+
+        # Get watchlist symbols for mover counts
+        watchlist_result = self.watchlist(source_id)
+        watchlist_symbols = {item["symbol"] for item in watchlist_result.get("items", [])}
+
+        # Build sector rows
+        rows: list[dict[str, Any]] = []
+        for sector in config.sectors:
+            sector_news = sector_items[sector.id]
+            if not sector_news:
+                continue
+
+            # Sentiment score from headline sentiment (BULLISH=+1, BEARISH=-1, NEUTRAL=0)
+            sentiments = [sentiment_of(item.get("title", "")) for item in sector_news]
+            bullish = sum(1 for s in sentiments if s == "BULLISH")
+            bearish = sum(1 for s in sentiments if s == "BEARISH")
+            total = len(sentiments)
+            sentiment_score = (bullish - bearish) / total if total else 0.0
+
+            # Badge via trust_for: best (lowest) tier among matching items,
+            # corroboration from the number of agreeing items
+            tiers = [item.get("tier", 3) for item in sector_news]
+            best_tier = min(tiers)
+            badge, score = trust_for(best_tier, corroboration=len(sector_news) - 1)
+
+            # Mover count: how many sector symbols are in the watchlist
+            mover_count = sum(1 for symbol in sector.symbols if symbol in watchlist_symbols)
+
+            rows.append(
+                {
+                    "id": sector.id,
+                    "name": sector.name,
+                    "sentiment_score": round(sentiment_score, 3),
+                    "badge": badge,
+                    "score": score,
+                    "mover_count": mover_count,
+                    "news_count": total,
+                }
+            )
+
+        # Rank by sentiment score descending
+        rows.sort(key=lambda r: -r["sentiment_score"])
+        for index, row in enumerate(rows, start=1):
+            row["rank"] = index
+
+        return {
+            "ok": True,
+            "source": source.id,
+            "badge": source.badge,
+            "region": region,
+            "ranked": len(rows) >= MIN_RANKED_SECTORS,
+            "sectors": rows,
+            "notice": "Display-only. News tone is low confidence and never an alert trigger.",
+        }
 
     @staticmethod
     def _default_sectors_path() -> Path:

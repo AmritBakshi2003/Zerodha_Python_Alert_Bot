@@ -149,6 +149,26 @@ def chart_router(context: UiContext) -> APIRouter:
         except ChartError as exc:
             return chart_failure(exc)
 
+    @router.get("/api/chart/zone/sector-boom")
+    def chart_sector_boom(
+        source: Annotated[str, Query(max_length=32)] = "nse_delayed",
+        region: Annotated[str, Query(max_length=32)] = "india",
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> JSONResponse:
+        chart_guard()
+        assert context.chart is not None
+        try:
+            return JSONResponse(
+                context.chart.sector_boom(
+                    source,
+                    region=region,
+                    limit=limit,
+                    news_store=context.news_store,
+                )
+            )
+        except ChartError as exc:
+            return chart_failure(exc)
+
     @router.get("/api/chart/grid-eod")
     def chart_grid_eod(
         source: Annotated[str, Query(max_length=32)] = "nse_delayed",
