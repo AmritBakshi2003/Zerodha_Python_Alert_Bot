@@ -113,11 +113,15 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
                     with page.expect_response("**/api/chart/alerts*"):
                         page.locator("#chart-symbol").select_option(symbol)
                     # Wait for the summary to render after the response.
-                    # Use a source-specific string to avoid returning early from previous content.
+                    # Use a source+symbol-specific string so we don't return early
+                    # on a stale summary from a previous symbol (e.g. "Crypto showcase (BTC)"
+                    # when we asked for LTC). The source change handler's refreshAlerts()
+                    # can write a summary for the first symbol of the new source before
+                    # select_option(symbol) triggers the symbol-specific refresh.
                     if source == "crypto_showcase":
-                        expected_fragment = "Crypto showcase"
+                        expected_fragment = "Crypto showcase (LTC)"
                     else:
-                        expected_fragment = "Delayed NSE"
+                        expected_fragment = "Delayed NSE (NSE:TITAN)"
                     page.wait_for_function(
                         "() => (document.getElementById('chart-alert-summary')?.textContent || '')"
                         f".includes('{expected_fragment}')"
