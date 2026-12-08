@@ -1,0 +1,30 @@
+{
+  "projection-panel": {
+    "title": "Live vs projected EOD",
+    "what": "A volatility envelope for the rest of today's NSE session, centred on the latest price with no drift and no direction.",
+    "data_source": "Delayed NSE 5-minute candles, the shared trading calendar and the MAD-robust 5-minute return spread.",
+    "status": "live when the provider is fresh; marked stale, closed, choppy or insufficient when it is not",
+    "where_used": "Chart page, row A. Ranges are estimates, not advice and not a single price target."
+  },
+  "sector-board": {
+    "title": "Sector boom board",
+    "what": "Equal-weighted median change, breadth and relative strength for hand-maintained NSE sector constituents.",
+    "data_source": "config/sectors.yaml plus the delayed NSE candles already cached for the chart. Keyword news tone is low confidence and weighted at most 15%.",
+    "status": "display-only; ranking needs at least five sectors with data and coverage is shown on every row",
+    "where_used": "Chart page, row A. Crypto and forex appear as separate info-only tiles and are never scored."
+  },
+  "grid-eod": {
+    "title": "Today vs expected EOD",
+    "what": "Up to six watchlist cards, each with today's sparkline and the same end-of-day volatility range as the projection panel.",
+    "data_source": "The existing chart watchlist, its server candles and the Tier-0 projection.",
+    "status": "display-only; pinned order is stored in this browser only, with one localStorage key",
+    "where_used": "Chart page, row B. '+ add chart' reuses the existing Add to Watchlist flow."
+  },
+  "chart-insights": {
+    "title": "What stands out",
+    "what": "At most three deterministic sentences filled from numbers already on this page, each with an evidence drawer and a link to its source panel.",
+    "data_source": "The signal meter, sector board, graded alert history, watchlist alerts and tagged news.",
+    "status": "read-only and template-based; missing data emits no sentence rather than a guess",
+    "where_used": "Chart page, below the grid. Nothing here is advice."
+  }
+}

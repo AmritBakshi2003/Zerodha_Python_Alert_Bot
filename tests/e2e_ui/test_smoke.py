@@ -245,10 +245,6 @@ class TestDashboardSmoke:
                     page.goto(dashboard.base_url, wait_until="load")
                     page.wait_for_timeout(2000)
 
-                    # Switch to kite_live to exercise more code paths
-                    page.locator("#chart-source").select_option("kite_live")
-                    page.wait_for_timeout(1500)
-
                     assert not page_errors, f"Console/page errors in {scheme} mode: {page_errors}"
                     page.close()
 

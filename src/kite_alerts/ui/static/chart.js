@@ -953,8 +953,9 @@ function renderFreshness() {
     return;
   }
   const fresh = payload.freshness;
+  const quality = fresh.quality && fresh.quality.text ? " " + fresh.quality.text + "." : "";
   byId("chart-freshness").textContent =
-    "Latest candle " + fresh.latest_time + " IST, " + fresh.age_text + ".";
+    "Latest candle " + fresh.latest_time + " IST, " + fresh.age_text + "." + quality;
   byId("chart-checked").textContent = "Last checked " + fresh.checked_at + ".";
   let delay = "";
   if (payload.source === "nse_delayed" && fresh.delay_seconds !== null) {
@@ -1056,6 +1057,11 @@ function renderWatchlist(data) {
         "watch-change " + (change >= 0 ? "is-up" : "is-down"),
         (change >= 0 ? "+" : "") + change.toFixed(2) + "%",
       ));
+      if (row.change_approx) {
+        const approx = make("span", "watch-approx muted small", "approx");
+        approx.title = "No previous session close was available; this uses the session open.";
+        load.appendChild(approx);
+      }
       load.appendChild(sparkline(row.sparkline, change >= 0));
       load.appendChild(make("span", "watch-age muted small", row.age_text || ""));
     } else if (row.supported) {
@@ -1234,6 +1240,7 @@ function toggleChartWatchlist() {
     (added ? "Removed from watchlist: " : "Added to watchlist: ") + label + " / " + symbol,
     "ok"
   );
+  broadcastSelection();
 }
 
 async function loadWatchlist() {
@@ -1266,6 +1273,7 @@ async function loadWatchlist() {
       });
     }
   } catch { /* ignore server errors on Vercel / read-only deployments */ }
+  broadcastSelection();
 }
 
 function removeWatchlist(symbol) {
@@ -1277,6 +1285,7 @@ function removeWatchlist(symbol) {
   saveWatchlistToStorage(state.source, state.watchlistSymbols);
   renderWatchlistFromStorage();
   enrichWatchlistFromServer(state.source);
+  broadcastSelection();
 }
 
 /* ---------------------------------------------------------------------- clock */
@@ -2058,6 +2067,18 @@ async function initChart() {
   // Opt-ins are explicit: only the alert button may enable a pair. Enabling
   // here silently re-armed a pair the user had disabled before a reload.
   startLivePolling();
+}
+
+export function chartSelection() {
+  return { source: state.source, symbol: state.symbol, interval: state.interval };
+}
+
+function broadcastSelection() {
+  try {
+    window.dispatchEvent(new CustomEvent("chart:selection", { detail: chartSelection() }));
+  } catch (error) {
+    /* Older browsers without CustomEvent: the 60 s timer still refreshes. */
+  }
 }
 
 export async function onShowChart() {

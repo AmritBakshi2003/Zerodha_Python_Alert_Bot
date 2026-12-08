@@ -10,6 +10,7 @@ import { initConnect, onShowConnect } from "./connect.js";
 import { initPractice, onShowPractice } from "./practice.js";
 import { initSettings, onShowSettings } from "./settings.js";
 import { onShowChart } from "./chart.js";
+import { onShowChartZone } from "./chart_zone.js";
 import { HOSTED_BANNER_TEXT, isHosted, navRouteVisible } from "./hosted.js";
 import {
   SEARCH_PRESETS,
@@ -411,6 +412,7 @@ function showPage(route, focus) {
 
   if (route === "chart") {
     onShowChart();
+    onShowChartZone();
   }
   if (route === "alerts") {
     loadHistory(historyState.page);

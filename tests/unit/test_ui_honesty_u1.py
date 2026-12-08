@@ -11,7 +11,9 @@ STATIC = Path(__file__).resolve().parents[2] / "src" / "kite_alerts" / "ui" / "s
 
 def test_every_dom_id_is_unique() -> None:
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    ids = re.findall(r'id="([^"]+)"', html)
+    # Match real id attributes only: ``data-help-id="..."`` is not an element id
+    # and must not be counted as a duplicate.
+    ids = re.findall(r'(?<![\w-])id="([^"]+)"', html)
     duplicates = [name for name, count in Counter(ids).items() if count > 1]
     assert not duplicates, f"duplicate DOM ids: {duplicates}"
 
