@@ -297,12 +297,15 @@ class TestSectorsEndpoint:
         assert response.status_code == 200
         assert response.json()["state"] == "unavailable"
 
-    def test_crypto_source_is_rejected(self, tmp_path: Path) -> None:
+    def test_crypto_source_works_for_sectors(self, tmp_path: Path) -> None:
         context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
         with make_chart_client(context) as client:
             response = client.get("/api/chart/sectors", params={"source": "crypto_showcase"})
-        assert response.status_code == 422
-        assert response.json()["code"] == "unsupported_source"
+        assert response.status_code == 200
+        body = response.json()
+        assert body["state"] != "unavailable"
+        assert body["badge"] == "DELAYED"
 
 
 class TestSectorBoomEndpoint:
@@ -387,19 +390,24 @@ class TestSectorBoomEndpoint:
             assert "rank" in sector
             assert sector["rank"] is not None
 
-    def test_unsupported_source_is_422(self, tmp_path: Path) -> None:
+    def test_unsupported_source_works_for_sector_boom(self, tmp_path: Path) -> None:
         context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
         context.chart.sectors_config_path = self._config(tmp_path)
         store = NewsStore(tmp_path / "data" / "news.db")
         context.news_store = store
+
+        store.add(self._news_item("n1", "Reliance rallies on strong earnings", ["NSE:RELIANCE"]))
 
         with make_chart_client(context) as client:
             response = client.get(
                 "/api/chart/zone/sector-boom", params={"source": "crypto_showcase"}
             )
 
-        assert response.status_code == 422
-        assert response.json()["code"] == "unsupported_source"
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ok"] is True
+        # Source-independent: badge reflects the NSE source used internally
+        assert body["badge"] == "DELAYED"
 
     def test_missing_news_store_returns_empty_sectors(self, tmp_path: Path) -> None:
         context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")

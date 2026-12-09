@@ -949,22 +949,16 @@ class ChartService:
         news_store: Any = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
-        """The read-only sector boom board for one NSE source."""
-        source = self.resolve_source(source_id)
-        if source.id not in ("nse_live", "nse_delayed"):
-            raise ChartError(
-                "The sector board is available for NSE sources only.",
-                status=422,
-                code="unsupported_source",
-            )
-        if not source.enabled:
-            disabled = self.source_info(source.id)
+        """The read-only sector boom board — source-independent (uses NSE data)."""
+        nse = self._get_nse_source()
+        if not nse.enabled:
+            disabled = self.source_info(nse.id)
             detail = f"{disabled.label} is not available right now."
             if disabled.reason or disabled.notice:
                 detail = f"{detail} {disabled.reason or disabled.notice}"
             raise ChartError(detail, status=422, code="source_disabled")
         settings = self.settings_provider()
-        board = self._sector_boards.get(source.id)
+        board = self._sector_boards.get(nse.id)
         if board is None:
             path = config_path or self.sectors_config_path or self._default_sectors_path()
             try:
@@ -972,8 +966,8 @@ class ChartService:
             except (OSError, ValueError) as exc:
                 return {
                     "ok": False,
-                    "source": source.id,
-                    "badge": source.badge,
+                    "source": nse.id,
+                    "badge": nse.badge,
                     "state": "unavailable",
                     "degraded_reason": f"Sector config unavailable: {exc}",
                     "sectors": [],
@@ -982,7 +976,7 @@ class ChartService:
                 }
 
             def fetch(symbol: str) -> tuple[Any, ...]:
-                series = source.fetch(symbol, 5, settings)
+                series = nse.fetch(symbol, 5, settings)
                 return tuple(series.candles)
 
             def news() -> list[dict[str, Any]]:
@@ -996,11 +990,11 @@ class ChartService:
                 clock=lambda: self.clock.now().timestamp(),
                 news_provider=news,
             )
-            self._sector_boards[source.id] = board
+            self._sector_boards[nse.id] = board
         payload = board.payload()
         payload.update(
-            source=source.id,
-            badge=source.badge,
+            source=nse.id,
+            badge=nse.badge,
             showcase=self._showcase_tiles(settings),
         )
         return payload
@@ -1013,23 +1007,11 @@ class ChartService:
         limit: int = 50,
         news_store: Any = None,
     ) -> dict[str, Any]:
-        """News-driven sector boom board for one NSE source.
+        """News-driven sector boom board — source-independent."""
 
-        Groups recent news items by sector using ``config/sectors.yaml``
-        (matched_tickers → sector), computes a sentiment score per sector from
-        headline sentiment, derives a badge via ``trust_for()``, and reports a
-        mover count from the watchlist. Read-only and display-only: never an
-        alert trigger and never sent to any external channel.
-        """
-        source = self.resolve_source(source_id)
-        if source.id not in ("nse_live", "nse_delayed"):
-            raise ChartError(
-                "The sector boom board is available for NSE sources only.",
-                status=422,
-                code="unsupported_source",
-            )
-        if not source.enabled:
-            disabled = self.source_info(source.id)
+        nse = self._get_nse_source()
+        if not nse.enabled:
+            disabled = self.source_info(nse.id)
             detail = f"{disabled.label} is not available right now."
             if disabled.reason or disabled.notice:
                 detail = f"{detail} {disabled.reason or disabled.notice}"
@@ -1042,8 +1024,8 @@ class ChartService:
         except (OSError, ValueError) as exc:
             return {
                 "ok": False,
-                "source": source.id,
-                "badge": source.badge,
+                "source": nse.id,
+                "badge": nse.badge,
                 "state": "unavailable",
                 "degraded_reason": f"Sector config unavailable: {exc}",
                 "sectors": [],
@@ -1068,8 +1050,8 @@ class ChartService:
                 if matched_sector is not None:
                     sector_items[matched_sector.id].append(item)
 
-        # Get watchlist symbols for mover counts
-        watchlist_result = self.watchlist(source_id)
+        # Get watchlist symbols for mover counts (from NSE source)
+        watchlist_result = self.watchlist(nse.id)
         watchlist_symbols = {item["symbol"] for item in watchlist_result.get("items", [])}
 
         # Build sector rows
@@ -1114,8 +1096,8 @@ class ChartService:
 
         return {
             "ok": True,
-            "source": source.id,
-            "badge": source.badge,
+            "source": nse.id,
+            "badge": nse.badge,
             "region": region,
             "ranked": len(rows) >= MIN_RANKED_SECTORS,
             "sectors": rows,

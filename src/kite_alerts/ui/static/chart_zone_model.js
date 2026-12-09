@@ -15,7 +15,7 @@ const STATE_TEXT = {
   insufficient_data: "Not enough clean 5-minute candles yet.",
   market_closed: "NSE is closed. No live projection is drawn.",
   stale: "The provider is stale; this is the last known range.",
-  unsupported: "NSE sessions only; no end-of-day range for this source.",
+  unsupported: "End-of-day range not applicable — this market trades 24×7.",
   unavailable: "Not available right now.",
 };
 

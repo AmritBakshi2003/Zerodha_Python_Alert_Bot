@@ -67,12 +67,25 @@ CP3 / CH1 sector boom (this branch, `fix/chart-sector-boom`): new
 returns ranked NSE sectors with sentiment score, trend badge and mover count.
 Reuses `NewsStore.recent()`, `sentiment_of()`, `trust_for()` and `watchlist()` for
 per-sector movers; distinct from the existing candle-based `/api/chart/sectors`.
-Failing-first: 7 `TestSectorBoomEndpoint` tests added in
-`tests/unit/test_chart_sectors.py`. Full gate green: full suite passing, coverage
-**88.47%** (floor 85%), ruff check, ruff format --check, black --check, mypy,
-alerts-only scanner clean.
+Also made source-independent: `sectors()` and `sector_boom()` no longer gate on an
+NSE chart source — they use `_get_nse_source()` internally regardless of the chart
+source, so the boom board talks about sectors only (not per-chart) and is
+news-RSS aware for the "why is this sector booming / going down" justification.
+And fixed the crypto showcase chart's "no range drawn" / "NSE sessions only"
+message for `state="unsupported"`: `stateText("unsupported")` now reads
+"End-of-day range not applicable — this market trades 24×7." (source-agnostic)
+instead of an NSE-specific message, and `renderProjection`/`renderCone` show
+`stateText(payload.state)` for unsupported sources. Frontend `refreshSectors()`
+no longer binds sectors to the chart source. Failing-first: updated
+`test_crypto_source_works_for_sectors` (200, badge "DELAYED") and
+`test_unsupported_source_works_for_sector_boom` (200, ok True, badge "DELAYED")
+plus a new JS test for `stateText("unsupported")`. Full gate green: full suite
+passing, coverage **89.76%** (floor 85%), ruff check, ruff format --check,
+black --check, mypy, alerts-only scanner clean.
 
 CI flakiness: injected test clock into build_context (this branch, `fix/chart-sector-boom`): build_context() now accepts an injectable Clock and passes it to AlertHistoryReader (matching reload()'s pattern), so date-sensitive routes (/api/ui-alerts/today, /api/alerts/history) are deterministic under tests instead of wall-clock dependent. Failing-first: 1 test added in tests/unit/test_alert_diagnostics.py failed on base (`TypeError: build_context() got an unexpected keyword argument 'clock'`), now green. Full gate green: full suite passing, coverage **89.76%** (floor 85%), ruff check, ruff format --check, black --check, mypy, alerts-only scanner clean.
+
+CI flakiness: e2e test `test_summary_follows_selection` hermetic by stubbing network-heavy chart endpoints (this branch, `fix/chart-sector-boom`): the Playwright test was timing out because Chromium's 6-connection-per-host limit starved `/api/chart/alerts` while sectors, watchlist, grid-eod, insights, projection and live endpoints performed real yfinance calls. Fixed by adding 8 `page.route` stubs for all network-heavy endpoints and making the `expect_response` predicate symbol-specific using `urllib.parse.quote`. Full gate green: full suite passing, coverage **89.73%** (floor 85%), ruff check, ruff format --check, black --check, mypy, alerts-only scanner clean.
 
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
