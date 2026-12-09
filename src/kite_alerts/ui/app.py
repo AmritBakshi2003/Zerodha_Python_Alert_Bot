@@ -54,6 +54,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..config.settings import Settings, load_settings
 from ..core.calendar import SessionWindow
+from ..core.clock import Clock, SystemClock
 from ..core.errors import ConfigError
 from ..news.defaults import DEFAULT_KEYWORDS, DEFAULTS_VERSION
 from ..news.store import NewsStore
@@ -538,6 +539,7 @@ def build_context(
     ticker_factory: Any = None,
     simulate_kite: bool = False,
     hosted: bool | None = None,
+    clock: Clock | None = None,
 ) -> UiContext:
     """Load settings once; a broken ``.env`` must not stop the practice replay."""
     settings: Settings | None = None
@@ -553,7 +555,7 @@ def build_context(
         if db_path is not None
         else (settings.db_path if settings is not None else Path("data/kite_alerts.db"))
     )
-    history = AlertHistoryReader(path)
+    history = AlertHistoryReader(path, clock=clock or SystemClock())
     status = StatusService(settings, probe=probe if probe is not None else http_probe)
     service_kwargs: dict[str, Any] = {"settings_error": settings_error}
     if notifier_factory is not None:
