@@ -10,7 +10,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ...core.clock import IST
+from ...core.clock import to_ist_ts
 from ...prediction.profiles import PREDICTION_PROFILES, enabled_prediction_profiles
 from ..hosted import write_guard
 from ..multi_source_alerts import SOURCE_PROFILES, enabled_sources, notify_sources
@@ -389,9 +389,10 @@ def alerts_router(context: UiContext) -> APIRouter:
             items.extend(store.recent(limit=200, source=source))
         # Enforce the retention window (current + previous IST day) on BOTH lanes,
         # not just the UI store (the bot store retains 365 days for the CLI).
-        cutoff = str(
-            (pd.Timestamp.now(tz=IST) - pd.Timedelta(days=SOURCE_ALERT_RETENTION_DAYS)).date()
-        )
+        # Use the injected clock (tests provide FixedClock) so the cutoff is
+        # deterministic and matches the seeded data.
+        now_ts = to_ist_ts(context.history.clock.now())
+        cutoff = str((now_ts - pd.Timedelta(days=SOURCE_ALERT_RETENTION_DAYS)).date())
         filtered_items = [
             row
             for row in items
@@ -471,7 +472,9 @@ def alerts_router(context: UiContext) -> APIRouter:
             raise HTTPException(status_code=422, detail="unknown market signal source")
         if side and str(side).upper() not in {"BUY", "SELL"}:
             raise HTTPException(status_code=422, detail="side must be BUY or SELL")
-        day = pd.Timestamp.now(tz=IST).strftime("%Y-%m-%d")
+        # Use the injected clock (tests provide FixedClock) so the day is
+        # deterministic and matches the seeded data.
+        day = to_ist_ts(context.history.clock.now()).strftime("%Y-%m-%d")
         store = context.ui_alert_store
         # Push source/symbol into the DB query so the LIMIT applies *after* filtering,
         # not before (defect: oldest alerts for a source+symbol were silently dropped).

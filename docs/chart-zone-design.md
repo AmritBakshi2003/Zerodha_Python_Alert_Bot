@@ -1,132 +1,100 @@
-# Chart page "new zone" — design and reuse map (CH1)
+# Chart page "new zone" — Phase CH1 design doc (reuse map + plan)
 
-Status: **CP0–CP5 + CP7** on branch `feat/chart-new-zone`.
-This page is **alerts only**. Nothing here places, modifies or cancels orders,
-and no new code imports the notifier or an alert writer.
+**Scope:** Add a "new zone" to the Chart page. Below ~1100px width, all zones stack vertically.
 
-## Layout contract
+## Layout (three zones, stacked vertically below ~1100px)
 
-Top to bottom on `#page-chart`:
+| Zone | Row A | Row B | Notes |
+|------|-------|-------|-------|
+| Zone 1 (top) | Existing Today alerts + Chart section (unchanged) | — | Reuses existing chart workstation |
+| Zone 2 (NEW) | "Live vs projected EOD" (wider, left) \| "Sector boom board" (right) | "Today vs expected EOD" chart grid (full width) | All-new |
+| Zone 3 (bottom) | Existing Signal meter \| Watchlist \| Market clock | — | Reuses existing watchlist + clock |
 
-1. Existing chart strip + Latest alerts details + existing Chart panel (unchanged).
-2. New zone:
-   * row A: **Live vs projected EOD** (wider) | **Sector boom board**
-   * row B: **Today vs expected EOD** chart grid (full width)
-3. Existing **Signal meter | Watchlist | Market clock (IST)** (unchanged, moved below the new zone).
+## Reuse map (capability → existing artifact → verdict)
 
-Below 1100 px the new zone stacks vertically (CSS grid media query).
+| Capability | Existing function / endpoint / table | Reuse as-is | Needs adapter | MISSING |
+|---|---|---|---|---|
+| OHLCV candles for a symbol | `ChartService.candles()` (service.py:481), `GET /api/chart/candles` | Yes (candles endpoint) | — | — |
+| Live ticks / feed status | `ChartService.live()`, `GET /api/chart/live`, `GET /api/chart/feed-status` | Yes | — | — |
+| Market clock (open/close/pre-open) | `ChartService.clock_payload()`, `GET /api/chart/clock` | Yes | — | — |
+| Watchlist / top movers | `ChartService.watchlist()`, `GET /api/chart/watchlist` | Yes (movers list) | — | — |
+| Change % (session vs session) | `transforms.change_percent()` (transforms.py:170) | — | **BUG FIX needed** — uses first close of latest session as base instead of previous session close | — |
+| EMA / RSI / MACD indicators | `indicators/ema.py`, `rsi.py`, `macd.py` | Yes | — | — |
+| Opening range (ORB) | `indicators/orb.py` `opening_range()` | Yes | — | — |
+| ATR indicator | — | — | — | **MISSING** (no ATR in indicators/) |
+| ADX / trend strength | — | — | — | **MISSING** |
+| Heikin-Ashi | `transforms.heikin_ashi()` | Yes | — | — |
+| Candle resampling | `transforms.resample_candles()`, `resample_bars()` | Yes | — | — |
+| IST labels / age text | `transforms.ist_label()`, `age_text()` | Yes | — | — |
+| Trading calendar (session state) | `core/calendar.py` `TradingCalendar`, `session_info()` | Yes | — | — |
+| Hosted read-only guard | `ui/hosted.py` `write_guard()`, `HostedReadOnlyError` | Yes | — | — |
+| Chart rate limiting | `chart_guard()` (routes/chart.py:29) | Yes | — | — |
+| Alert store (ui_alert_store) | `MultiSourceAlertStore` + `context.ui_alert_store` | Yes (read-only) | — | — |
+| Alert pairs / opt-in | `chart_alert_pairs.js`, `POST /api/alerts/sources` | Yes | — | — |
+| News store (sector sentiment) | `news/store.py` `NewsStore.recent(region="india")` | Yes | — | — |
+| Sentiment from headlines | `news/sentiment.py` `sentiment_of()` | Yes | — | — |
+| Trust badge / score | `news/trust.py` `trust_for()` | Yes | — | — |
+| Chart alert markers | `GET /api/chart/alerts` | Yes | — | — |
+| Static chart workstation (Lightweight Charts) | `ui/static/chart.js`, `app.js`, `dom.js`, etc. | Yes | — | — |
+| **NEW: "Live vs projected EOD" zone** | — | — | — | **MISSING** (new endpoint + UI zone) |
+| **NEW: "Sector boom board" zone** | — | — | — | **MISSING** (new endpoint + UI zone) |
+| **NEW: "Today vs expected EOD" chart grid** | — | — | — | **MISSING** (new endpoint + UI grid) |
+| **NEW: Responsive zone stacking <1100px** | — | — | — | **MISSING** (CSS/media queries) |
 
-## Verified reuse map
+## Known pre-existing defect to fix in this phase
 
-Every row was checked by reading the code (paths relative to `src/kite_alerts/`).
+`transforms.change_percent()` at `src/kite_alerts/ui/chart/transforms.py:170` computes
+change from the first close of the *latest* session instead of the previous session's
+close. This causes absurd watchlist percentages (e.g. NIFTY +411%, J&KBANK +24.04%).
+Fix: base = previous session close (last close of the day before `latest_day`).
 
-| Capability | Existing function/endpoint (file:line) | Decision |
-|---|---|---|
-| Session window, remaining minutes, holidays, half sessions | `core/calendar.py:134` `TradingCalendar`, `:178` `window_for`, `:201` `session_minutes_elapsed`, `:206` `session_info`, `:317` `next_open` | **reuse as-is** |
-| Candle type / epoch | `ui/chart/types.py:9` `Candle` | reuse as-is |
-| Change percent | `ui/chart/transforms.py:170` `change_percent` — used the **first close of the latest session**, which produced NIFTY +411% | **fixed in place** |
-| Candle sanity | none | **added `filter_candle_sanity`** |
-| Indicator frame (EMA/RSI/MACD/ORB) | `ui/chart/service.py:78` `indicator_frame` | reuse as-is |
-| Signal meter (five rules) | `ui/chart/service.py:123` `build_signal`, `:106` `SignalMeter` | reuse as-is (rules untouched) |
-| Chart candles / watchlist / clock | `ui/chart/service.py:481` `candles`, `:809` `watchlist`, `:673` `market_clock`, `:721` `clock_payload` | reuse + sanity filter |
-| Provider cache / TTL / stale | `ui/chart/sources.py:202` `DelayedNSESource` (`ProviderCache(ttl=8.0)` at `:210`) | reuse |
-| Alert markers for a chart | `ui/routes/chart.py` `GET /api/chart/alerts`; `ui/multi_source_alerts.py` | reuse |
-| Alert history win rate | `ui/history.py:262` `alert_insights` (`symbol_insights`) | reuse |
-| ATR / ADX maths | inline in `prediction/engine.py:126-160` inside `extract_features` | **extracted to `indicators/atr.py`, `indicators/adx.py`** (D6) |
-| ADX regime gate | `prediction/engine.py:827` `classify_market_regime` (ADX < 18 → choppy) | reuse as-is |
-| ATR-normalized target / sqrt time | `prediction/engine.py:863` `calculate_atr_normalized_target` | reuse the sqrt-time idea; projection has its own range maths |
-| Benchmark relative strength | `prediction/engine.py:844` `calculate_benchmark_relative_strength` | reuse as-is |
-| Isotonic calibration | `prediction/engine.py:889` `isotonic_calibrate` | reuse for Tier 1 confidence only |
-| Consecutive-loss breaker | `prediction/engine.py:975` `consecutive_loss_circuit_breaker` | reuse as-is |
-| EOD grading / target | `prediction/engine.py:241` `grade_eod`, `eod_atr_multiple` schema at `:220` | reuse as read-only input for Tier 1 |
-| Model training / metadata | `prediction/engine.py:393` `retrain_nightly`, `:611` `cold_start_bootstrap`, `:645/:657` `candles_nse/candles_crypto` | inspect only; **no training or writes** |
-| Prediction profiles | `prediction/profiles.py` `PREDICTION_PROFILES` (`nse_model`, `crypto_model`) | reuse metadata |
-| News items | `news/store.py:45` `NewsStore.recent`, `:133` `count` | reuse |
-| News sentiment | `news/sentiment.py:45` `sentiment_of` (small keyword list) | reuse in adapter; **not fixed here** |
-| News trust | `news/trust.py:13` `trust_for` | reuse; ignore low trust |
-| News routes | `ui/routes/news.py` | reuse (no changes) |
-| Sector radar (existing) | `ui/routes/alerts.py:50` `_compute_sector_radar` — **news-only**, no price/breadth | **adapter only**, not as-is |
-| EOD projection (existing) | `ui/routes/alerts.py:116` `_compute_eod_projections` — `price * 0.02` crude string, dashboard hero | **not reused**; Dashboard untouched |
-| Dashboard hero | `ui/routes/alerts.py:524` `/api/dashboard/hero` | out of scope |
-| Chart watchlist client state | `ui/static/chart.js:118-157` localStorage helpers | reused; grid items are the watchlist |
-| Chart-grid items / Q&A prefs | **not present** (`chartGrid`, `qa_prefs_*` absent) | **MISSING**, Q&A out of scope (D1) |
-| Help registry | **not present** | **added `static/help/chart-zone.json`** (D8) |
-| Hosted mode / write guard | `ui/hosted.py` `is_hosted`, `write_guard`; `/tmp` scratch in `ui/app.py:409-434` | reuse as-is |
-| Symbol resolution / safety | `ui/chart/symbols.py` `resolve_nse_symbol`, `is_safe_symbol`, `all_nse_symbols` | reuse |
-| NSE master list | `config/nse_symbols.csv`, loaded by `ui/chart/symbols.py:26` | reuse |
+## Design decisions
 
-## Decisions D1–D9
+### New backend endpoints (all under `chart_router` in `ui/routes/chart.py`)
 
-* **D1** Grid items are the existing chart watchlist. Up to 6 pinned symbols,
-  first 6 by default. Pinning/order uses one new localStorage key written in the
-  same style as `chart.js`. No server storage. Q&A goal/risk/timeframe chips are
-  out of scope.
-* **D2** CP0–CP5 + CP7 + the minimal help registry. **CP6/4E snapshots deferred**
-  (no snapshot store, no projection-snapshot flag).
-* **D3** "Today alerts" = the existing chart strip and latest-alerts details.
-* **D4** Tier 1 (`MODEL ESTIMATE`) requires a real model file with metadata
-  (`trained_at`, `n_samples`), ≥50 graded samples, beating naive baselines on
-  stored graded results, and no placeholder input. Features 11/12 are
-  placeholders, so Tier 1 does not appear today. No training or model writes.
-* **D5** `config/sectors.yaml` ships a Nifty-50-style default in the app symbol
-  format with `as_of` and a "verify against NSE" comment. No scraping.
-  Unresolvable symbols reduce coverage.
-* **D6** ATR/ADX moved to `indicators/atr.py` and `indicators/adx.py`; a
-  characterization test pins `extract_features` before/after.
-* **D7** Non-NSE sources: projection state `unsupported` (no cone). Sector board
-  shows crypto/forex as separate info-only tiles (change only, no score/badge).
-* **D8** `static/help/chart-zone.json` keyed by `data-help-id`, with `title`,
-  `what`, `data_source`, `status`, `where_used`. Tests enforce both directions.
-* **D9** Recorded follow-ups (not fixed here): feature 9 of `extract_features`
-  does not call `calculate_benchmark_relative_strength`; the Dashboard hero's EOD
-  projection is a crude string and its sector radar is news-only. A later
-  Dashboard PR should relabel or replace them.
+1. `GET /api/chart/zone/projected-eod` — Live vs projected EOD for a symbol.
+   - Input: source, symbol, interval
+   - Output: current price, projected EOD (based on session progress + trend), projection %, badge
+   - Reuses: `candles()`, `clock_payload()`, `change_percent()` (fixed), EMA indicator
 
-## Projection method (Tier 0)
+2. `GET /api/chart/zone/sector-boom` — Sector boom board.
+   - Input: region (default "india"), limit
+   - Output: ranked sectors with sentiment score, trend badge, mover count
+   - Reuses: `NewsStore.recent(region="india")`, `sentiment_of()`, `trust_for()`, `watchlist()` for movers per sector
 
-`ui/chart/projection.py`:
+3. `GET /api/chart/zone/today-vs-eod` — Today vs expected EOD chart grid.
+   - Input: source, symbols (comma-separated), interval
+   - Output: per-symbol candle grid data + expected EOD projection
+   - Reuses: `candles()`, `clock_payload()`
 
-* centre = current price, **no drift**;
-* sigma = MAD-robust standard deviation of 5-minute log returns over the last
-  10 sessions (`1.4826 * median(|r - median(r)|)`);
-* half-width = `z * sigma * sqrt(remaining_bars)`, `z=1.2816` (80%),
-  `z=0.6745` (50%);
-* remaining bars from the real calendar/session window, including weekends,
-  holidays and half sessions; zero remaining → zero-width bands;
-* self-check: for up to 30 earlier sessions, build the 80% range at 11:00 and
-  13:30 IST using only earlier data, then test the actual close. Below 20
-  sessions the panel says "not enough history";
-* states: `ok`, `opening`, `range_only`, `choppy`, `insufficient_data`,
-  `market_closed`, `stale`, `unsupported`, `unavailable`;
-* guardrails: ADX gate, benchmark alpha, 1-hour alignment, loss breaker.
+### New frontend
 
-Limits stated honestly: no intraday seasonality, no jump modelling; the range is
-a volatility envelope, not a forecast.
+- New HTML zone section in `ui/static/index.html` (or a new partial) — Zone 2 markup
+- New CSS media query: stack zones vertically below ~1100px
+- New JS module(s) for zone 2: projected EOD computation, sector board rendering, EOD chart grid
 
-## Sector scoring
+### Alerts-only constraint
 
-Equal-weighted **median** change vs previous close, breadth (share up), relative
-strength vs NIFTY, coverage. Rank = mean percentile rank of momentum, breadth and
-RS. Requires ≥5 sectors with data. News tone weight ≤15%, only when ≥2 distinct
-sources agree, word-boundary re-check, low-trust items ignored, labelled
-"keyword tone, low confidence". `BOOMING` requires rank 1–2, score ≥ threshold,
-breadth ≥60% and coverage ≥3. Otherwise `LEADING` or no badge. Crypto/forex are
-separate info-only tiles.
+No order/trade/position/holdings/GTT code. Zone 2 is read-only display: projected EOD is a diagnostic label, never an alert trigger and never sent to any external channel. Delayed/crypto/demo sources keep their DELAYED/SHOWCASE/DEMO badges.
 
-## Help registry / data-help-id
+## Checkpoints
 
-The JSON registry is loaded by `static/chart_zone.js` and tested by
-`tests/unit/test_chart_zone_help.py`. Each new panel, chip and metric carries a
-stable `data-help-id`; the registry explains what it does, where the data comes
-from, and whether it is live, partial or a placeholder.
+| CP | Goal | Test-first? | Key files |
+|----|------|-------------|-----------|
+| CP0 | Reuse map + design doc (this file) | N/A | `docs/chart-zone-design.md` |
+| CP1 | Fix `change_percent()` bug + failing test | Yes | `transforms.py`, `tests/` |
+| CP2 | Add `/api/chart/zone/projected-eod` endpoint + tests | Yes | `routes/chart.py`, `service.py`, `tests/` |
+| CP3 | Add `/api/chart/zone/sector-boom` endpoint + tests | Yes | `routes/chart.py`, `service.py`, `news/`, `tests/` |
+| CP4 | Add `/api/chart/zone/today-vs-eod` endpoint + tests | Yes | `routes/chart.py`, `service.py`, `tests/` |
+| CP5 | Frontend Zone 2 markup + CSS stacking <1100px | Yes | `ui/static/index.html`, `ui/static/*.css` |
+| CP6 | Frontend zone 2 JS (projected EOD, sector board, EOD grid) | Yes | `ui/static/*.js` |
+| CP7 | Full suite: pytest coverage ≥85%, ruff check+format, black, mypy strict, alerts-only | Yes | All |
 
-## Follow-ups / open risks
+## UNVERIFIED
 
-* Model files and graded samples are not present in this repo, so Tier 1 is
-  dormant by design.
-* The delayed provider has no true multi-symbol batch API; `SectorService` uses
-  one cached, single-flight refresh with a hard 60-symbol cap and a ≥60 s TTL,
-  then serves stale-while-revalidate on rate limiting.
-* `config/sectors.yaml` constituents must be verified against NSE by the owner.
-* Real provider/RSS, real Kite/Upstox, real Vercel and real browser appearance
-  are UNVERIFIED in this change (see the PR report).
+- Whether `NewsStore` is accessible from `UiContext` as `context.news_store` (need to confirm `app.py` wiring)
+- Whether `watchlist()` returns per-symbol data that can be grouped by sector (need to confirm symbol→sector mapping exists)
+- Whether the frontend static files are served from `ui/static/` via `StaticFiles` mount and how `index.html` is routed
+- Whether `py -3` is available on this machine (environment note says Python 3.14 system interpreter)
+- Whether the badge/tier/sector mapping for sector boom board needs a sector lookup table (not found in codebase yet)
+- Playwright e2e tests require a browser install; may not run in this environment

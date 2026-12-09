@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from kite_alerts.core.clock import IST
+from kite_alerts.news.store import NewsStore
 from kite_alerts.ui.chart.sectors import (
     NEWS_WEIGHT,
     Sector,
@@ -302,3 +303,185 @@ class TestSectorsEndpoint:
             response = client.get("/api/chart/sectors", params={"source": "crypto_showcase"})
         assert response.status_code == 422
         assert response.json()["code"] == "unsupported_source"
+
+
+class TestSectorBoomEndpoint:
+    def _config(self, tmp_path: Path) -> Path:
+        lines = [
+            "as_of: '2026-10-01'",
+            "threshold: 0.65",
+            "sectors:",
+            "  - id: energy",
+            "    name: Energy",
+            "    symbols: [NSE:RELIANCE, NSE:ONGC, NSE:BPCL]",
+            "  - id: it",
+            "    name: IT",
+            "    symbols: [NSE:TCS, NSE:INFY, NSE:WIPRO]",
+            "  - id: banking",
+            "    name: Banking",
+            "    symbols: [NSE:HDFCBANK, NSE:ICICIBANK, NSE:SBIN]",
+            "  - id: auto",
+            "    name: Auto",
+            "    symbols: [NSE:MARUTI, NSE:TATAMOTORS, NSE:M&M]",
+            "  - id: pharma",
+            "    name: Pharma",
+            "    symbols: [NSE:SUNPHARMA, NSE:DRREDDY, NSE:CIPLA]",
+        ]
+        path = tmp_path / "sectors.yaml"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def _news_item(
+        self,
+        guid: str,
+        title: str,
+        tickers: list[str],
+        tier: int = 2,
+        region: str = "india",
+    ) -> dict:
+        return {
+            "guid": guid,
+            "source": "source-a",
+            "region": region,
+            "title": title,
+            "link": f"https://example.com/{guid}",
+            "published_at": "2026-11-16 10:00:00",
+            "matched_keywords": [],
+            "matched_tickers": tickers,
+            "sentiment": "NEUTRAL",
+            "badge": "MEDIUM",
+            "tier": tier,
+            "score": 60,
+        }
+
+    def test_returns_ranked_sectors_with_sentiment_and_movers(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
+        store = NewsStore(tmp_path / "data" / "news.db")
+        context.news_store = store
+
+        # Bullish news for Energy (RELIANCE) and IT (TCS)
+        store.add(self._news_item("n1", "Reliance rallies on strong earnings", ["NSE:RELIANCE"]))
+        store.add(self._news_item("n2", "IT stocks surge on budget hopes", ["NSE:TCS"]))
+        store.add(self._news_item("n3", "Banking sector sees mixed cues", ["NSE:HDFCBANK"]))
+
+        with make_chart_client(context) as client:
+            response = client.get("/api/chart/zone/sector-boom", params={"source": "nse_delayed"})
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ok"] is True
+        assert body["region"] == "india"
+        assert body["badge"] == "DELAYED"
+        assert len(body["sectors"]) == 3
+        # Sectors ranked by sentiment_score descending
+        scores = [s["sentiment_score"] for s in body["sectors"]]
+        assert scores == sorted(scores, reverse=True)
+        # Each sector has required fields
+        for sector in body["sectors"]:
+            assert "id" in sector
+            assert "name" in sector
+            assert "sentiment_score" in sector
+            assert "badge" in sector
+            assert "mover_count" in sector
+            assert "rank" in sector
+            assert sector["rank"] is not None
+
+    def test_unsupported_source_is_422(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
+        store = NewsStore(tmp_path / "data" / "news.db")
+        context.news_store = store
+
+        with make_chart_client(context) as client:
+            response = client.get(
+                "/api/chart/zone/sector-boom", params={"source": "crypto_showcase"}
+            )
+
+        assert response.status_code == 422
+        assert response.json()["code"] == "unsupported_source"
+
+    def test_missing_news_store_returns_empty_sectors(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
+        # context.news_store is None by default
+
+        with make_chart_client(context) as client:
+            response = client.get("/api/chart/zone/sector-boom", params={"source": "nse_delayed"})
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ok"] is True
+        assert body["sectors"] == []
+        assert body["ranked"] is False
+
+    def test_missing_config_returns_unavailable(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = tmp_path / "missing.yaml"
+        store = NewsStore(tmp_path / "data" / "news.db")
+        context.news_store = store
+
+        with make_chart_client(context) as client:
+            response = client.get("/api/chart/zone/sector-boom", params={"source": "nse_delayed"})
+
+        assert response.status_code == 200
+        assert response.json()["state"] == "unavailable"
+
+    def test_region_parameter_filters_news(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
+        store = NewsStore(tmp_path / "data" / "news.db")
+        context.news_store = store
+
+        store.add(self._news_item("n1", "Reliance rallies", ["NSE:RELIANCE"], region="india"))
+        store.add(self._news_item("n2", "TCS surges", ["NSE:TCS"], region="us"))
+
+        with make_chart_client(context) as client:
+            response = client.get(
+                "/api/chart/zone/sector-boom",
+                params={"source": "nse_delayed", "region": "india"},
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        ids = {s["id"] for s in body["sectors"]}
+        assert "energy" in ids
+        assert "it" not in ids  # US region news should not match India sectors
+
+    def test_badge_from_trust_for(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
+        store = NewsStore(tmp_path / "data" / "news.db")
+        context.news_store = store
+
+        # Tier 1 item → VERIFIED badge
+        store.add(self._news_item("n1", "Reliance rallies", ["NSE:RELIANCE"], tier=1))
+
+        with make_chart_client(context) as client:
+            response = client.get("/api/chart/zone/sector-boom", params={"source": "nse_delayed"})
+
+        assert response.status_code == 200
+        body = response.json()
+        energy = next(s for s in body["sectors"] if s["id"] == "energy")
+        assert energy["badge"] == "VERIFIED"
+
+    def test_mover_count_from_watchlist(self, tmp_path: Path) -> None:
+        context, _fake = make_chart_context(tmp_path, clock_value="2026-11-16 12:00")
+        context.chart.sectors_config_path = self._config(tmp_path)
+        store = NewsStore(tmp_path / "data" / "news.db")
+        context.news_store = store
+
+        store.add(self._news_item("n1", "Reliance rallies", ["NSE:RELIANCE"]))
+
+        with make_chart_client(context) as client:
+            # Add RELIANCE to watchlist
+            client.post(
+                "/api/chart/watchlist",
+                json={"source": "nse_delayed", "symbol": "NSE:RELIANCE"},
+            )
+            response = client.get("/api/chart/zone/sector-boom", params={"source": "nse_delayed"})
+
+        assert response.status_code == 200
+        body = response.json()
+        energy = next(s for s in body["sectors"] if s["id"] == "energy")
+        assert energy["mover_count"] == 1  # RELIANCE is in watchlist and in Energy sector
