@@ -148,6 +148,9 @@ function renderProjection(payload) {
       rangeText(ranges["80"]) +
       " · " +
       remainingText(ranges.remaining_minutes);
+  } else if (payload.state === "unsupported") {
+    live.textContent =
+      "Now " + formatPriceValue(payload.current) + " · " + stateText(payload.state);
   } else {
     live.textContent =
       "Now " + formatPriceValue(payload.current) + " · no range drawn";
@@ -235,7 +238,10 @@ function renderCone(payload) {
   if (!points) {
     teardownCone();
     container.textContent = "";
-    container.setAttribute("aria-label", "No end-of-day range is drawn.");
+    container.setAttribute(
+      "aria-label",
+      payload.state === "unsupported" ? stateText(payload.state) : "No end-of-day range is drawn."
+    );
     return;
   }
   const label =
@@ -339,19 +345,14 @@ function showProjectionError(error) {
 /* ----------------------------------------------------------------- sectors */
 
 async function refreshSectors(selection) {
-  const params = new URLSearchParams({ source: selection.source });
   try {
-    const payload = await api("/api/chart/sectors?" + params.toString());
+    const payload = await api("/api/chart/sectors");
     if (requestedStillCurrent(selection)) {
       renderSectors(payload);
     }
   } catch (error) {
     renderSectorNote(
-      error && error.code === "unsupported_source"
-        ? "The sector board is available for NSE sources only."
-        : error && error.message
-          ? error.message
-          : "Sector board unavailable."
+      error && error.message ? error.message : "Sector board unavailable."
     );
   }
 }
