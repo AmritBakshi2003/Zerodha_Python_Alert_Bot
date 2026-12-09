@@ -29,3 +29,15 @@ def test_empty_copy_points_to_the_real_producers() -> None:
     assert "kite-alerts run" in EMPTY_MESSAGE
     assert "not saved here" in EMPTY_MESSAGE
     assert "Try the demo player" not in EMPTY_MESSAGE
+
+
+def test_build_context_injects_clock_into_history_reader(tmp_path: Path) -> None:
+    from kite_alerts.core.clock import FrozenClock
+
+    frozen = FrozenClock("2026-11-16 09:14:00")
+    context = build_context(
+        env_file=tmp_path / ".env",
+        db_path=tmp_path / "alerts.db",
+        clock=frozen,
+    )
+    assert context.history.clock is frozen
