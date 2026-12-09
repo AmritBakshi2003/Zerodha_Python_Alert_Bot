@@ -6,6 +6,7 @@ import socket
 import tempfile
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 import pandas as pd
@@ -82,16 +83,106 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
             browser = playwright.chromium.launch()
             try:
                 page = browser.new_page()
+                # Stub network-heavy chart endpoints to make the test hermetic/deterministic.
+                # These perform real yfinance calls (sectors, watchlist, grid, etc.) which can
+                # saturate Chromium's 6-connection limit and starve /api/chart/alerts.
+                # All callers wrap api() in try/catch, so minimal payloads are safe.
                 page.route(
                     "**/api/chart/clock*",
-                    lambda route: route.fulfill(
+                    lambda r: r.fulfill(
                         status=200,
                         json={
                             "market": {
                                 "label": "Closed — weekend",
                                 "state": "closed",
                                 "now_ist": str(now),
-                            }
+                            },
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/watchlist*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "items": [],
+                            "checked_at": "00:00",
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/sectors*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "state": "ok",
+                            "sectors": [],
+                            "showcase": [],
+                            "config_as_of": "test",
+                            "news_weight": 0,
+                            "benchmark": {"label": "NIFTY 50", "change_pct": None},
+                            "degraded_reason": "",
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/grid-eod*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "cards": [],
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/insights*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "insights": [],
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/projection*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "state": "unsupported",
+                            "badge": "DELAYED",
+                            "current": 0,
+                            "data_age_seconds": 0,
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/live*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "candles": [],
+                            "freshness": {},
+                            "signal": {},
+                            "message": "",
+                            "stale": False,
+                            "market": {},
+                        },
+                    ),
+                )
+                page.route(
+                    "**/api/chart/zone/sector-boom*",
+                    lambda r: r.fulfill(
+                        status=200,
+                        json={
+                            "ok": True,
+                            "state": "ok",
+                            "sectors": [],
                         },
                     ),
                 )
@@ -110,7 +201,14 @@ def test_summary_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
                         "() => document.querySelectorAll('#chart-symbol option').length > 1"
                     )
                     # Wait for the alert API response triggered by the symbol change.
-                    with page.expect_response("**/api/chart/alerts*"):
+                    # Use a predicate that matches the selected symbol in the query string
+                    # (URL-encoded) to avoid catching a stale response from the source change.
+                    encoded_symbol = urllib.parse.quote(symbol, safe="")
+                    with page.expect_response(
+                        lambda r: (
+                            "/api/chart/alerts" in r.url and f"symbol={encoded_symbol}" in r.url
+                        )
+                    ):
                         page.locator("#chart-symbol").select_option(symbol)
                     # Wait for the summary to render after the response.
                     # Use a source+symbol-specific string so we don't return early

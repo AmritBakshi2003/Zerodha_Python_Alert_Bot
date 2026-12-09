@@ -85,6 +85,8 @@ black --check, mypy, alerts-only scanner clean.
 
 CI flakiness: injected test clock into build_context (this branch, `fix/chart-sector-boom`): build_context() now accepts an injectable Clock and passes it to AlertHistoryReader (matching reload()'s pattern), so date-sensitive routes (/api/ui-alerts/today, /api/alerts/history) are deterministic under tests instead of wall-clock dependent. Failing-first: 1 test added in tests/unit/test_alert_diagnostics.py failed on base (`TypeError: build_context() got an unexpected keyword argument 'clock'`), now green. Full gate green: full suite passing, coverage **89.76%** (floor 85%), ruff check, ruff format --check, black --check, mypy, alerts-only scanner clean.
 
+CI flakiness: e2e test `test_summary_follows_selection` hermetic by stubbing network-heavy chart endpoints (this branch, `fix/chart-sector-boom`): the Playwright test was timing out because Chromium's 6-connection-per-host limit starved `/api/chart/alerts` while sectors, watchlist, grid-eod, insights, projection and live endpoints performed real yfinance calls. Fixed by adding 8 `page.route` stubs for all network-heavy endpoints and making the `expect_response` predicate symbol-specific using `urllib.parse.quote`. Full gate green: full suite passing, coverage **89.73%** (floor 85%), ruff check, ruff format --check, black --check, mypy, alerts-only scanner clean.
+
 Verified on branch `fix/a1-a5-alert-system` (multi-phase upgrade, Phase 6): full suite green, coverage **92.60%** (floor 85%), `ruff check`, `ruff format --check`, `black --check`, `mypy`, the alerts-only scanner and npm (42 tests) clean.
 
 H1 (PR #36, merged): hosted read-only mode, JSON storage errors, frontend gating,
