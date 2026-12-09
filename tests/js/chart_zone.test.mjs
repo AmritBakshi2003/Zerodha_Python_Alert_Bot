@@ -34,6 +34,13 @@ test("stateText never calls the range a prediction", () => {
   assert.match(stateText("ok"), /not predicted/i);
 });
 
+test("stateText('unsupported') is source-agnostic, not NSE-only", () => {
+  const text = stateText("unsupported");
+  assert.doesNotMatch(text, /NSE/i);
+  assert.doesNotMatch(text, /sessions?/i);
+  assert.match(text, /24.?×?7|end.of.day|not applicable/i);
+});
+
 test("togglePin adds, removes and respects the six-pin cap", () => {
   assert.deepEqual(togglePin([], "A"), ["A"]);
   assert.deepEqual(togglePin(["A", "B"], "A"), ["B"]);
