@@ -22,11 +22,11 @@ classifiers = [
 
 dependencies = [
   "kiteconnect>=5.0.1,<6",
-  "pandas>=2.0,<3",
+  "pandas>=2.0,<4",
   # numpy 2.5 deprecates generic timedelta units, which pandas 2.3.x still uses
   # internally (``pd.Timedelta(minutes=1)`` warns). Pin below it until pandas
   # releases support; otherwise every timestamp operation warns.
-  "numpy>=1.24,<2.5",
+  "numpy>=1.24,<2.6",
   "pydantic>=2.5,<3",
   "python-dotenv>=1.0",
   "PyYAML>=6.0",
