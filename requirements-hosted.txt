@@ -11,8 +11,8 @@
 # `pip install -e ".[dev]"`). If the owner points Vercel at this file instead,
 # `asgi.py` must still import: tests/unit/test_hosted_mode.py::test_t3_* proves
 # it does with kiteconnect, twisted and autobahn blocked.
-pandas>=2.0,<3
-numpy>=1.24,<2.5
+pandas>=2.0,<4
+numpy>=1.24,<2.6
 pydantic>=2.5,<3
 python-dotenv>=1.0
 PyYAML>=6.0
